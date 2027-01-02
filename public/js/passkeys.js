@@ -42,7 +42,7 @@
       if (currentPassword === null || disposed) return null;
       let code;
       if (root.dataset.twoFactor === "1") {
-        code = await App.prompt(labels.code);
+        code = await App.prompt(labels.code, "", { otp: true });
         if (code === null || disposed) return null;
       }
       return { currentPassword, code };
@@ -79,11 +79,11 @@
         const dates =
           labels.created +
           " " +
-          new Date(item.createdAt).toLocaleString() +
+          App.formatDateTime(item.createdAt) +
           " · " +
           labels.used +
           " " +
-          (item.lastUsedAt ? new Date(item.lastUsedAt).toLocaleString() : labels.never);
+          (item.lastUsedAt ? App.formatDateTime(item.lastUsedAt) : labels.never);
         info.append(node("div", dates, "text-muted fs-7"));
         info.append(
           node(

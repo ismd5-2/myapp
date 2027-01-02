@@ -26,6 +26,7 @@ const incidentSchema = new mongoose.Schema(
     normalizedGroup: { type: String, default: "", index: true, maxlength: 64 },
     assignee: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null, index: true },
     dueAt: { type: Date, default: null, index: true },
+    acknowledgement: { episode: Number, at: Date, actor: mongoose.Schema.Types.ObjectId, receipt: String },
     assignmentRevision: { type: Number, default: 0 }
   },
   { timestamps: true, versionKey: false }

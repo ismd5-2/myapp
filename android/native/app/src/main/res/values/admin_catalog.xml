@@ -1,0 +1,17 @@
+<resources>
+    <string name="catalog_draft">Create hidden product</string>
+    <string name="catalog_description">Product description</string>
+    <string name="catalog_delivery">Replace delivery content</string>
+    <string name="catalog_archive">Move to trash</string>
+    <string name="catalog_hidden">This product starts hidden. Check its content and category before listing it.</string>
+    <string name="catalog_sku">Product code (SKU)</string>
+    <string name="catalog_days">Days of access (0–3650, 0 for no expiry)</string>
+    <string name="catalog_duration">Duration in days (0 for no expiry) · %1$d</string>
+    <string name="catalog_contents">Content delivered to buyers</string>
+    <string name="catalog_future">Applies to new orders. Every buyer receives the same content. Never enter private keys or personal passwords.</string>
+    <string name="catalog_hide">Hide content</string>
+    <string name="catalog_show">Review new content</string>
+    <string name="catalog_blank">Leave the description blank</string>
+    <string name="catalog_empty_only">Only empty categories can be moved to trash. Check for products in the trash that still use this category.</string>
+    <string name="catalog_unsold_only">This hidden, unsold product will move to trash. The server also checks for affiliate links.</string>
+</resources>

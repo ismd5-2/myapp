@@ -7,6 +7,9 @@
     const tr = (vn, en) => (vi ? vn : en);
     const $ = selector => root.querySelector(selector);
     const settings = $("[data-bot-settings]");
+    import("/api/admin/assets/js/telegram-roles.js")
+      .then(() => window.watchTelegramRole(settings.elements.token, "addon"))
+      .catch(() => {});
     const composer = $("[data-bot-send]");
     const moderator = $("[data-bot-moderate]");
     const profile = $("[data-bot-profile]");
@@ -22,6 +25,44 @@
     settings.addEventListener("input", () => (settingsDirty = true));
     settings.addEventListener("change", () => (settingsDirty = true));
     let disposed = false;
+    const controller = new AbortController();
+    const area = $("[data-store-open]");
+    area?.addEventListener(
+      "toggle",
+      async () => {
+        if (disposed || !area.open || area.dataset.loaded) return;
+        area.dataset.loaded = "1";
+        const slot = $("[data-store-root]");
+        try {
+          const { data } = await App.request("/api/admin/core/telegram", { signal: controller.signal });
+          const bots = data.bots.filter(b => b.purpose === "storefront");
+          if (!bots.length) {
+            slot.textContent = tr("Chưa có bot cửa hàng.", "No storefront bots yet.");
+            return;
+          }
+          await import("/api/admin/assets/js/telegram-store.js");
+          if (disposed) return;
+          const picker = document.createElement("select"),
+            panel = document.createElement("div");
+          picker.className = "form-select mb-4";
+          picker.setAttribute("aria-label", tr("Bot cửa hàng", "Storefront bot"));
+          for (const b of bots) picker.add(new Option(b.name, b._id));
+          slot.replaceChildren(picker, panel);
+          picker.onchange = () => {
+            const host = document.createElement("div");
+            panel.replaceChildren(host);
+            window.renderTelegramStore(host, picker.value, controller.signal);
+          };
+          picker.onchange();
+        } catch (e) {
+          if (!disposed) {
+            delete area.dataset.loaded;
+            slot.textContent = e.message;
+          }
+        }
+      },
+      { signal: controller.signal }
+    );
     let refreshing = false;
     let refreshAgain = false;
     let botBusy = false;
@@ -48,7 +89,7 @@
       )
     ];
     const chatPattern = /^(?:-?(?!0+$)\d{1,20}|@[A-Za-z0-9_]{5,32})$/;
-    const when = value => (value ? new Date(value).toLocaleString() : "—");
+    const when = value => (value ? App.formatDateTime(value) : "—");
     const yesNo = value => (value ? tr("Có", "Yes") : tr("Không", "No"));
     const statusText = value => {
       const labels = {
@@ -367,9 +408,16 @@
       commandsHost.replaceChildren();
       for (const item of value.commands || []) addCommand(item);
       add.disabled = commandsHost.children.length >= 100;
-      $("[data-bot-token-status]").textContent = value.hasToken
-        ? tr("Token đã được lưu. Để trống để giữ token hiện có.", "A token is saved. Leave empty to keep it.")
-        : tr("Chưa lưu token.", "No token saved.");
+      const tokenStatus = $("[data-bot-token-status]");
+      tokenStatus.classList.toggle("text-danger", !!value.ownershipConflict);
+      tokenStatus.textContent = value.ownershipConflict
+        ? tr(
+            "Bot này trùng với bot đăng nhập hoặc bot Core. Addon đã tạm dừng gửi và nhận tin cho bot này. Hãy lưu token của một bot riêng. Cửa hàng Core vẫn hoạt động.",
+            "This bot is already assigned to Login or Core. Sending and receiving are paused for this bot. Save a separate bot token. Core stores remain available."
+          )
+        : value.hasToken
+          ? tr("Token đã được lưu. Để trống để giữ token hiện có.", "A token is saved. Leave empty to keep it.")
+          : tr("Chưa lưu token.", "No token saved.");
       settingsLoaded = true;
       settingsDirty = false;
     };
@@ -1321,6 +1369,7 @@
     const cleanup = () => {
       if (disposed) return;
       disposed = true;
+      controller.abort();
       chatGeneration += 1;
       chatRefreshVersion += 1;
       for (const helper of chatHelpers.values()) helper.destroy();

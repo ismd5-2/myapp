@@ -19,11 +19,11 @@ on:
         type: string
         required: true
       distribution_host:
-        description: Approved digest-identical app mirror
+        description: Use GitHub Releases and the digest-pinned GHCR image
         type: choice
         options:
-          - test.quangit.pro
-        default: test.quangit.pro
+          - github
+        default: github
         required: true
       evidence_transport:
         description: Actions evidence (public or private); draft evidence (private repository only)
@@ -266,7 +266,7 @@ jobs:
             --version "$(node -p 'require("./package.json").version')" --commit "$RELEASE_SHA" \
             --registry-app "$IMAGE_NAME@$PUBLISHED_DIGEST" \
             --registry-mongodb "$MONGODB_IMAGE" --registry-redis "$REDIS_IMAGE" \
-            --app-mirror "$DISTRIBUTION_HOST/ismd5-standalone@$PUBLISHED_DIGEST" \
+            --github-channel \
             --output "$RUNNER_TEMP/ismd5-image-release/release.zip"
 
       - name: Attest exact installer ZIP and bind evidence checksums

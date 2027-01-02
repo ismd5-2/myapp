@@ -352,6 +352,37 @@ def ready(port: int, expected_sha: str, *, timeout: int = 10) -> bool:
         return False
 
 
+def error_page_directory(install: Path, plan: dict) -> Path:
+    # Keep this directory outside the private installation and secret tree.
+    return install.parent.parent / "var/lib" / (project_name(plan) + "-error-pages")
+
+
+def prepare_error_pages(install: Path, plan: dict, *, resume=False):
+    if plan.get("staticErrorPages") is not True:
+        return
+    folder = error_page_directory(install, plan)
+    fixture = os.environ.get("ISMD5_INSTALLER_TESTING") == "1"
+    if fixture:
+        folder.parent.mkdir(parents=True, exist_ok=True)
+    if folder.parent.resolve(strict=True) != folder.parent:
+        raise ApplyError("Unsafe error page directory parent")
+    if os.path.lexists(folder):
+        if not resume or folder.is_symlink() or not folder.is_dir():
+            raise ApplyError("Unexpected error page directory")
+    else:
+        folder.mkdir(mode=0o755)
+    fd = os.open(folder, os.O_NOFOLLOW | os.O_DIRECTORY | os.O_RDONLY)
+    try:
+        info = os.fstat(fd)
+        if info.st_uid != os.geteuid() or info.st_mode & 0o002:
+            raise ApplyError("Unsafe error page directory owner or mode")
+        if not fixture:
+            os.fchown(fd, -1, 1000)
+        os.fchmod(fd, 0o775)
+    finally:
+        os.close(fd)
+
+
 def apply(args) -> dict:
     domain = fqdn(args.domain)
     if args.confirm != f"INSTALL-STANDALONE:{domain}:{args.commit}":
@@ -369,13 +400,17 @@ def apply(args) -> dict:
             raise ApplyError("Offline docker-save image loading not yet certified; online pinned images only")
         report = inspect_host(domain)
         selection = getattr(args, "image_selection", None)
-        plan = make_plan(release, report, selection)
+        plan = make_plan(release, report, selection, pusher_host=getattr(args, "pusher_host", None),
+                         static_pages=getattr(args, "static_pages", False))
         check_prepared(args.prepared, plan)
         ensure_no_project_resources()
         # Validate rendered Compose before creating any installation directories.
         # Use prepared directory so Docker sees correct relative secret references.
         compose(args.prepared, ["config", "--quiet"], timeout=35)
         ensure_install_path(install, fixture)
+        # A failed fresh install must never leave resumable state for an unrelated directory.
+        if plan.get("staticErrorPages") is True and os.path.lexists(error_page_directory(install, plan)):
+            raise ApplyError("Unexpected error page directory")
         install_id = uuid.uuid4().hex
         installation_copy(args.prepared, install, plan, install_id)
         up_attempted = False
@@ -394,6 +429,7 @@ def apply(args) -> dict:
                 raise ApplyError("Host network/aaPanel state changed while pulling images")
             ensure_no_project_resources()
             journal(install, state="installing", step="up", install_id=install_id, plan=plan)
+            prepare_error_pages(install, plan)
             up_attempted = True
             pull = ["--pull", "never"] if selection is not None else []
             compose(install, ["up", "-d", *pull, "--wait", "--wait-timeout", "240"], timeout=330)

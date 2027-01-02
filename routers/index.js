@@ -14,6 +14,7 @@ const support = require("./support");
 const searchRoutes = require("./search");
 const monitor = require("../services/apiMonitor");
 const wallet = require("./wallet");
+const realtimeApps = require("./realtimeApps");
 const affiliate = require("./affiliate");
 const commerce = require("./commerce");
 const deposits = require("./walletDeposits");
@@ -53,6 +54,8 @@ module.exports = app => {
   app.use("/api/wallet/deposits", deposits.api);
   app.use("/api/admin/deposits", deposits.admin);
   app.use("/api/wallet", wallet.api);
+  app.use("/api/realtime", realtimeApps.account);
+  app.use("/api/admin/realtime", realtimeApps.staff);
   app.use("/api/admin/wallets", wallet.admin);
   app.use("/api/auth/native", nativeAuthRoutes);
   app.use("/api/auth", authRoutes);
@@ -76,6 +79,7 @@ module.exports = app => {
   app.use("/api/admin/security-defense", require("./securityDefense"));
   app.use("/api/admin/android-devices", require("./androidDevices"));
   app.use("/api/admin/android-automation", require("./androidAutomation"));
+  app.use("/api/integrations/webhooks", require("./webhookReceiver"));
   app.use("/api/android-automation/hooks", require("./androidAutomationHooks"));
   app.use("/api/admin/support", support.staff);
   app.use("/api/admin", adminRoutes);

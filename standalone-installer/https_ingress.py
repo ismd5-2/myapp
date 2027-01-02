@@ -22,6 +22,7 @@ import time
 import urllib.request
 
 import cloudflare_real_ip
+import nginx_update
 from deploy_engine import fqdn, installed_project, PORT_LO, PORT_HI
 from install_session import SessionError, run
 from runtime_probe import NoRedirect, readiness_summary, accepted
@@ -114,7 +115,7 @@ def nginx_test(binary: str) -> None:
 
 def nginx_config(
     domain: str, port: int, webroot: Path, *, tls: bool, distribution_port=None, hash_bucket=None, local_tls=False,
-    cloudflare_real_ip_enabled=False,
+    cloudflare_real_ip_enabled=False, notifyvn=True, static_pages=False,
 ) -> bytes:
     fqdn(domain)
     if (
@@ -161,13 +162,42 @@ def nginx_config(
                     + route
                     + " {\n        proxy_pass http://127.0.0.1:8788;\n        proxy_set_header Host $host;\n    }\n"
                 )
+        if static_pages:
+            # Only Nginx-generated failures use these pages. Upstream status and API bodies pass through.
+            for code in (502, 503, 504):
+                text += (
+                    f"    location = /_error/{code}.html {{\n"
+                    f"        internal; root /var/lib/{CERT_NAME}-error-pages;\n"
+                    f"        disable_symlinks on; try_files /{code}.html ={code};\n"
+                    "        default_type text/html; charset utf-8;\n"
+                    '        add_header Cache-Control "no-store" always;\n'
+                    '        add_header X-Content-Type-Options "nosniff" always;\n'
+                    '        add_header Content-Security-Policy "default-src \'none\'; style-src \'unsafe-inline\'; '
+                    'script-src \'unsafe-inline\'; connect-src \'self\'; base-uri \'none\'; frame-ancestors \'none\'" always;\n'
+                    "    }\n"
+                )
+        route_start = len(text)
         text += "    location / {\n"
         text += "        proxy_pass http://127.0.0.1:" + str(port) + ";\n"
         text += "        proxy_http_version 1.1;\n        proxy_set_header Host $host;\n        proxy_set_header X-Real-IP $remote_addr;\n"
         forwarded_for = "$remote_addr" if cloudflare_real_ip_enabled else "$proxy_add_x_forwarded_for"
         text += f"        proxy_set_header X-Forwarded-For {forwarded_for};\n        proxy_set_header X-Forwarded-Proto https;\n"
         text += '        proxy_set_header Upgrade $http_upgrade;\n        proxy_set_header Connection "upgrade";\n'
-        text += "        proxy_read_timeout 600s;\n    }\n}\n"
+        text += "        proxy_read_timeout 600s;\n    }\n"
+        if static_pages:
+            route = text[route_start:]
+            rules = "".join(f"        error_page {code} /_error/{code}.html;\n" for code in (502, 503, 504))
+            text = text[:route_start] + route.replace("location / {\n", "location / {\n" + rules, 1)
+            route_start = len(text)
+            text += route.replace("location / {", "location ^~ /api/ {", 1)
+        if notifyvn:
+            # Keep every proxy and trusted-IP setting identical to the application route.
+            text += text[route_start:].replace(
+                "location ^~ /api/ {" if static_pages else "location / {",
+                "location = /api/core/v1/notifyvn/events {\n"
+                "        proxy_buffering off;\n        proxy_pass_header X-Accel-Buffering;", 1,
+            )
+        text += "}\n"
     else:
         # HTTP validation never exposes application setup, sessions or passwords.
         text += "    location / { return 503; }\n}\n"
@@ -202,6 +232,14 @@ def site_hashes(folder: Path, exclude: Path | None = None) -> dict:
 
 
 def ensure_packages() -> None:
+    ensure_https_packages()
+    try:
+        nginx_update.ensure(nginx_update.PANEL if Path("/www/server/panel").exists() else nginx_update.SYSTEM)
+    except nginx_update.SetupError as exc:
+        raise SessionError(str(exc)) from exc
+
+
+def ensure_https_packages() -> None:
     if shutil.which("certbot") and (
         Path("/usr/sbin/nginx").is_file() or Path("/www/server/nginx/sbin/nginx").is_file()
     ):
@@ -484,9 +522,11 @@ def completed(domain: str, port: int, commit: str, *, state=STATE) -> dict | Non
     candidates = {
         nginx_config(
             domain, port, state / "acme", tls=True, hash_bucket=bucket, local_tls=local,
-            cloudflare_real_ip_enabled="cloudflareRealIp" in report,
+            cloudflare_real_ip_enabled="cloudflareRealIp" in report, notifyvn=notifyvn,
+            static_pages=report.get("staticErrorPages") is True,
         )
         for bucket in (None, 128, 256, 512)
+        for notifyvn in (True, False)  # Pre-1.146.2 receipts pin the original vhost digest.
     }
     # Historical owned sites differ only in this comment; never rewrite them
     # merely to recognize an already completed installation.
@@ -511,10 +551,13 @@ def install(
     units_dir=Path("/etc/systemd/system"),
     recover=False,
     local_tls=None,
+    static_pages=None,
 ) -> dict:
     domain = fqdn(domain)
     if os.geteuid() != 0 or not PORT_LO <= port <= PORT_HI or not re.fullmatch(r"[a-f0-9]{40}", commit):
         raise SessionError("Invalid root/port/release ingress request")
+    if static_pages is None:
+        static_pages = not recover
     renewal = renewal_dir / (CERT_NAME + ".conf")
     owned_certificate = False
     recovering = state.exists() or state.is_symlink()
@@ -628,7 +671,7 @@ def install(
                 run(["chcon", "--reference=" + str(webroot), str(include)], timeout=30)
         final = nginx_config(
             domain, port, webroot, tls=True, hash_bucket=hash_bucket, local_tls=bool(local_tls),
-            cloudflare_real_ip_enabled=not local_tls,
+            cloudflare_real_ip_enabled=not local_tls, static_pages=static_pages,
         )
         if hashlib.sha256(site.read_bytes()).hexdigest() != owned_hash or site.is_symlink():
             raise SessionError("Owned vhost changed during certificate issuance")
@@ -665,6 +708,7 @@ def install(
             "domain": domain,
             "commit": commit,
             "existingSitesPreserved": True,
+            **({"staticErrorPages": True} if static_pages else {}),
             "certificateRenewalScheduled": not local_tls,
             "publicExactShaReadiness": not local_tls,
             **({"caMode": "supplied", "localExactShaReadiness": True} if local_tls else {}),

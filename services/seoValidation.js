@@ -242,9 +242,11 @@ function normalize(source) {
     invalid();
   global.index = bool(g.index);
   global.follow = bool(g.follow);
-  const locales = object(g.locales || { vi: {}, en: {} }, ["vi", "en"]);
+  const tags = new Set(["vi", "en", ...Object.keys(g.locales || {})]);
+  for (const tag of tags) if (require("./languageTags").canonical(tag) !== tag) invalid();
+  const locales = object(g.locales || { vi: {}, en: {} }, [...tags]);
   global.locales = Object.fromEntries(
-    ["vi", "en"].map(lang => {
+    [...tags].map(lang => {
       const v = object(locales[lang] || {}, ["title", "description"]);
       return [lang, { title: string(v.title || "", 200), description: string(v.description || "", 500) }];
     })

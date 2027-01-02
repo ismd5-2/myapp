@@ -23,8 +23,8 @@ class MainActivity : Activity() {
     private lateinit var store: AgentConfigStore
     private lateinit var body: FrameLayout
     private lateinit var pageScroll: ScrollView
-    private lateinit var footer: LinearLayout
-    private lateinit var badge: TextView
+    private lateinit var navigation:MorpheNavigation
+    private lateinit var overview:AgentOverview
     private lateinit var status: TextView
     private lateinit var preview: TextView
     private lateinit var updateStatus: TextView
@@ -54,7 +54,6 @@ class MainActivity : Activity() {
     private lateinit var notificationState: TextView
     private lateinit var tokenVisibility: Switch
     private lateinit var pages: List<LinearLayout>
-    private val tabs = mutableListOf<LinearLayout>()
     private var current = AgentConfig()
     private var tab = 0
     private var syncing = false
@@ -94,49 +93,30 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL; setPadding(ui.dp(20),ui.dp(16),ui.dp(20),ui.dp(16))
             setBackgroundColor(Color.TRANSPARENT)
         }
-        header.addView(ImageView(this).apply { setImageResource(R.drawable.ic_agent_header); imageTintList=android.content.res.ColorStateList.valueOf(ui.accent) }, LinearLayout.LayoutParams(ui.dp(40),ui.dp(40)))
-        header.addView(ui.column().apply {
-            setPadding(ui.dp(12),0,ui.dp(8),0)
-            addView(ui.label(getString(R.string.app_name),23f,true,ui.text))
-            addView(ui.label(getString(R.string.ui_header_subtitle),12f,tint=ui.muted))
+        header.addView(ui.icon(R.drawable.ic_mark,Color.WHITE).apply {
+            background=ui.shape(ui.accent,13)
+            setPadding(ui.dp(6),ui.dp(6),ui.dp(6),ui.dp(6))
+        }, LinearLayout.LayoutParams(ui.dp(36),ui.dp(36)))
+        header.addView(ui.label(getString(R.string.app_name),20f,true).apply {
+            setPadding(ui.dp(10),0,0,0)
         }, LinearLayout.LayoutParams(0,-2,1f))
-        badge = ui.label("",11f,true,ui.accent).apply { setPadding(ui.dp(10),ui.dp(7),ui.dp(10),ui.dp(7)); background = ui.shape(ui.color(R.color.agent_soft),28) }
-        header.addView(badge); root.addView(header)
-        pageScroll = ScrollView(this).apply { isFillViewport = true; clipToPadding=false; setPadding(ui.dp(16),ui.dp(20),ui.dp(16),ui.dp(20)) }
+        header.addView(ui.icon(R.drawable.ic_moon,ui.text).apply {
+            importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_YES
+            contentDescription=getString(R.string.appearance_theme)
+            background=ui.shape(ui.color(R.color.agent_surface),26)
+            setPadding(ui.dp(12),ui.dp(12),ui.dp(12),ui.dp(12))
+            isFocusable=true
+            setOnClickListener { appearanceThemeDialog() }
+        },LinearLayout.LayoutParams(ui.dp(48),ui.dp(48)))
+        root.addView(header)
+        pageScroll = ScrollView(this).apply { isFillViewport = true; clipToPadding=false; setPadding(ui.dp(16),ui.dp(3),ui.dp(16),ui.dp(12)) }
         body = FrameLayout(this); pageScroll.addView(body); root.addView(pageScroll,LinearLayout.LayoutParams(-1,0,1f))
-        pages = listOf(connectionPage(), inspectorPage(), notificationsPage(), settingsPage())
-        val foot = ui.column().apply { setPadding(ui.dp(18),ui.dp(8),ui.dp(18),ui.dp(8)) }
-        footer = LinearLayout(this).apply {
-            background=ui.shape(ui.color(R.color.agent_surface),40,ui.color(R.color.agent_stroke))
-            setPadding(ui.dp(5),ui.dp(5),ui.dp(5),ui.dp(5))
-            elevation=ui.dp(3).toFloat()
-        }
-        val names = listOf(R.string.ui_tab_connection,R.string.network_title,
-            R.string.ui_tab_notifications,R.string.local_footer_postman,
-            R.string.local_footer_automation,R.string.ui_tab_settings)
-        val icons = listOf(R.drawable.ic_link,R.drawable.ic_radar,R.drawable.ic_notifications,
-            R.drawable.ic_api_tools,R.drawable.ic_automation,R.drawable.ic_settings)
-        for (i in names.indices) {
-            val item = ui.column().apply {
-                gravity=Gravity.CENTER; isFocusable=true; isClickable=true; contentDescription=getString(names[i]); setPadding(ui.dp(2),ui.dp(7),ui.dp(2),ui.dp(7))
-                addView(ImageView(this@MainActivity).apply { setImageResource(icons[i]); importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO },LinearLayout.LayoutParams(ui.dp(22),ui.dp(22)))
-                addView(ui.label(getString(names[i]),10f,true).apply { gravity=Gravity.CENTER; maxLines=2 })
-                setOnClickListener {
-                    if(i<3 || i==5) showTab(if(i==5) 3 else i)
-                    else {
-                        startActivity(Intent(this@MainActivity,LocalToolsActivity::class.java)
-                            .putExtra("page",if(i==3) "api" else "scripts"))
-                        @Suppress("DEPRECATION")
-                        overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
-                    }
-                }
-            }
-            tabs.add(item); footer.addView(item,LinearLayout.LayoutParams(0,ui.dp(68),1f))
-        }
-        foot.addView(footer)
-        val version = runCatching { packageManager.getPackageInfo(packageName,0).versionName }.getOrDefault("")
-        foot.addView(ui.label(getString(R.string.ui_footer_version,version),10f,tint=ui.muted).apply { gravity=Gravity.CENTER; setPadding(0,ui.dp(4),0,ui.dp(4)) })
-        root.addView(foot); setContentView(root)
+        overview=AgentOverview(ui) {showTab(0)}
+        pages = listOf(connectionPage(), inspectorPage(), notificationsPage(), settingsPage(),overview.page,morePage())
+        navigation=MorpheNavigation(ui) { dest -> if(dest.page>=0) showTab(dest.page) else dest.open(ui) }
+        val foot=navigation.bar
+        root.addView(foot)
+        setContentView(root)
         updatePrompt=UpdatePrompt(this) { installAgentUpdate() }
         WindowCompat.setDecorFitsSystemWindows(window,false)
         WindowCompat.getInsetsController(window,root).apply {
@@ -154,9 +134,8 @@ class MainActivity : Activity() {
             override fun afterTextChanged(s:android.text.Editable?) {}
         }
         url.addTextChangedListener(watcher); token.addTextChangedListener(watcher)
-        showTab(if(intent?.getBooleanExtra("open_update",false)==true) 3
-            else intent?.getIntExtra("open_tab",-1)?.takeIf {it in 0..3}
-                ?: savedInstanceState?.getInt("tab") ?: 0)
+        showTab(savedInstanceState?.getInt("tab") ?: if(intent?.getBooleanExtra("open_update",false)==true) 3
+            else intent?.getIntExtra("open_tab",-1)?.takeIf {it in pages.indices} ?: 4)
         if(intent?.getBooleanExtra("open_update",false)==true)
             startActivity(Intent(this,MorpheUpdateActivity::class.java))
         AgentUpdateManager.checkOnOpen(applicationContext) {
@@ -177,7 +156,7 @@ class MainActivity : Activity() {
         if (intent.getBooleanExtra("open_update",false)) {
             showTab(3)
             startActivity(Intent(this,MorpheUpdateActivity::class.java))
-        } else intent.getIntExtra("open_tab",-1).takeIf { it in 0..3 }?.let { showTab(it) }
+        } else intent.getIntExtra("open_tab",-1).takeIf { it in pages.indices }?.let { showTab(it) }
     }
     private fun refreshHotStatus() {
         if (!::hotStatus.isInitialized) return
@@ -280,6 +259,12 @@ class MainActivity : Activity() {
             controlPrefs.remote=false
             startService(Intent(this@MainActivity,AgentService::class.java).setAction(AgentService.ACTION_STOP))
         }; sync() } }
+        ui.toggle(session,getString(R.string.reconnect)) {enabled->
+            if(controlPrefs.reconnect!=enabled) {
+                controlPrefs.reconnect=enabled
+                if(AgentService.connectionEnabled) startService(Intent(this@MainActivity,AgentService::class.java).setAction(AgentService.ACTION_CONTROL))
+            }
+        }.isChecked=controlPrefs.reconnect
         status=ui.label(getString(R.string.not_checked),12f,tint=ui.muted); session.addView(status)
         val permission=ui.card(this,getString(R.string.ui_ui_control))
         controlStatus=ui.label("",13f,true,ui.accent);permission.addView(controlStatus)
@@ -303,8 +288,16 @@ class MainActivity : Activity() {
         }}
         ui.button(permission,getString(R.string.control_setup)) {setupControl()}
         ui.button(permission,getString(R.string.inspect_local)) {inspect()}
-        val image=ui.card(this,getString(R.string.control_image_interval))
-        imageInterval=ui.select(image,intervals.map {getString(R.string.control_seconds,java.text.NumberFormat.getNumberInstance(resources.configuration.locales[0]).format(it/1000.0))}) {index ->
+        val image=ui.card(this,getString(R.string.screen_quality))
+        val manual=ui.column()
+        ui.toggle(image,getString(R.string.stream_auto)) { enabled->
+            controlPrefs.adaptive=enabled
+            manual.visibility=if(enabled) View.GONE else View.VISIBLE
+        }.isChecked=controlPrefs.adaptive
+        manual.visibility=if(controlPrefs.adaptive) View.GONE else View.VISIBLE
+        image.addView(manual)
+        manual.addView(ui.label(getString(R.string.control_image_interval)))
+        imageInterval=ui.select(manual,intervals.map {getString(R.string.control_seconds,java.text.NumberFormat.getNumberInstance(resources.configuration.locales[0]).format(it/1000.0))}) {index ->
             if(!syncing && current.frameIntervalMs!=intervals[index]) {
                 current=current.copy(frameIntervalMs=intervals[index]);changed()
             }
@@ -437,6 +430,28 @@ class MainActivity : Activity() {
         }
         dialog.show()
     }
+    private fun morePage()=page(R.string.nav_more,R.string.ui_tools).apply {
+        val tools=ui.column().apply {background=ui.shape(ui.color(R.color.agent_surface),22)}
+        addView(tools)
+        ui.item(tools,R.drawable.ic_radar,getString(R.string.network_title)) { showTab(1) }
+        ui.item(tools,R.drawable.ic_notifications,getString(R.string.ui_tab_notifications)) { showTab(2) }
+        ui.space(this)
+        val options=ui.column().apply {background=ui.shape(ui.color(R.color.agent_surface),22)}
+        addView(options)
+        ui.item(options,R.drawable.ic_moon,getString(R.string.appearance_title)) { appearanceThemeDialog() }
+        ui.item(options,R.drawable.ic_settings,getString(R.string.ui_tab_settings)) { showTab(3) }
+        val version=packageManager.getPackageInfo(packageName,0).versionName.orEmpty()
+        ui.space(this)
+        addView(ui.label(getString(R.string.ui_footer_version,version),12f,tint=ui.muted).apply {gravity=Gravity.CENTER})
+    }
+    @Deprecated("Activity navigation")
+    override fun onBackPressed() {
+        when(tab) {
+            1,2,3 -> showTab(5)
+            0,5 -> showTab(4)
+            else -> super.onBackPressed()
+        }
+    }
     private fun showTab(index:Int) {
         val selected = index.coerceIn(0, pages.lastIndex)
         if (selected == tab && body.childCount > 0) {
@@ -461,12 +476,8 @@ class MainActivity : Activity() {
             body.alpha = 1f
             body.translationY = 0f
         }
-        val selectedFooter=if(tab==3) 5 else tab
-        tabs.forEachIndexed { i,item ->
-            item.isSelected=i==selectedFooter; item.background=ui.shape(if(i==selectedFooter) ui.color(R.color.agent_soft) else Color.TRANSPARENT,34)
-            (item.getChildAt(0) as ImageView).imageTintList=android.content.res.ColorStateList.valueOf(if(i==selectedFooter) ui.accent else ui.muted)
-            (item.getChildAt(1) as TextView).setTextColor(if(i==selectedFooter) ui.accent else ui.muted)
-        }
+        navigation.highlight(when(tab) { 0->Destination.CONNECT; 4->Destination.HOME; else->Destination.MORE })
+        if(tab==4) overview.refresh()
         if(tab!=3) tokenVisibility.isChecked=false
         sync()
     }
@@ -488,8 +499,9 @@ class MainActivity : Activity() {
         networkChoice.isChecked=NetworkCapture.running
         notificationChoice.isChecked=current.notificationsEnabled && notificationAccess()
         networkChoice.isEnabled=!networkStarting
-        badge.text=getString(if(AgentService.connected) R.string.ui_connected else R.string.ui_offline)
         remoteState.text=getString(if(AgentService.connected) R.string.ui_connected else if(AgentService.connectionEnabled) R.string.ui_connecting else R.string.ui_session_off)
+        overview.status(controlMode.selectedItem?.toString().orEmpty(),controlStatus.text.toString(),
+            remoteState.text.toString(),controlPrefs.control && controlReady())
         networkState.text=getString(if(networkStarting) R.string.starting else if(NetworkCapture.running) R.string.network_active else R.string.network_stopped)
         notificationState.text=getString(if(!notificationAccess()) R.string.ui_access_missing else if(current.notificationsEnabled && NotificationRelay.listenerConnected) R.string.ui_notifications_active else if(current.notificationsEnabled) R.string.ui_notifications_waiting else R.string.ui_session_off)
         networkSummary.setPackages(current.effectiveNetworkPackages()); notificationSummary.setPackages(current.notificationPackages)
@@ -730,6 +742,7 @@ class MainActivity : Activity() {
         }
         if(notificationPermissionPending) { notificationPermissionPending=false; if(notificationAccess()) enableNotifications() }
         restoreControl();sync()
+        if(tab==4) overview.refresh()
         if (::updateStatus.isInitialized) refreshUpdateStatus()
         if (::hotStatus.isInitialized) refreshHotStatus()
     }

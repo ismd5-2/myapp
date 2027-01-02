@@ -38,6 +38,38 @@ function loadDictionary(lang) {
   const timeline = read(`change-timeline/${lang}.json`);
   Object.assign(dictionary.nc, timeline.messages);
   for (const [field, value] of Object.entries(timeline.help)) dictionary.core_help.incidents[field] += `\n${value}`;
+  const map = read(`system-map/${lang}.json`);
+  Object.assign(dictionary.vps, map.messages);
+  for (const [field, value] of Object.entries(map.help)) dictionary.core_help.loadbalancer[field] += `\n${value}`;
+  dictionary.language_catalog = read("language-catalog/" + lang + ".json");
+  const zalo = read("zalo/" + lang + ".json");
+  dictionary.zalo = zalo.messages;
+  dictionary.egress.zalo = zalo.messages.title;
+  dictionary.core_help.zalo = zalo.help;
+  Object.assign(dictionary.mcp, zalo.mcp);
+  dictionary.core_help.mcp.controls += "\n" + zalo.mcp.zalo_group_sendHint;
+  for (const [field, value] of Object.entries(zalo.mcpHelp)) dictionary.core_help.mcp[field] += "\n" + value;
+  const telegram = read("telegram/" + lang + ".json");
+  // Common console labels and separate Telegram instructions. Preserve OTP commands.
+  dictionary.telegram = { ...zalo.messages, ...telegram.messages, ...dictionary.telegram };
+  dictionary.egress.telegram = telegram.messages.title;
+  dictionary.core_help.telegram = telegram.help;
+  Object.assign(dictionary.mcp, telegram.mcp);
+  dictionary.core_help.mcp.controls += "\n" + telegram.mcp.telegram_group_sendHint;
+  for (const [field, value] of Object.entries(telegram.mcpHelp)) dictionary.core_help.mcp[field] += "\n" + value;
+  const chatgpt = read("chatgpt/" + lang + ".json");
+  Object.assign(dictionary.mcp, chatgpt.mcp);
+  for (const [field, value] of Object.entries(chatgpt.help)) dictionary.core_help.mcp[field] += "\n" + value;
+  const facebook = read("facebook/" + lang + ".json");
+  Object.assign(dictionary.mcp, facebook.mcp);
+  dictionary.egress.facebook = facebook.mcp.fbTitle;
+  dictionary.egress.packages = dictionary.packages.title;
+  dictionary.core_help.facebook = facebook.guide;
+  for (const [field, value] of Object.entries(facebook.help)) dictionary.core_help.mcp[field] += "\n" + value;
+  const redis = read("redis-manager/" + lang + ".json");
+  dictionary.redis_manager = redis.messages;
+  dictionary.core_help.redisManager = redis.help;
+  dictionary.core_help.cache.controls += "\n" + redis.messages.cacheLink;
   return dictionary;
 }
 

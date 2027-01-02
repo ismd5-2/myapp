@@ -25,7 +25,8 @@ async function tick() {
         if (state === "ready") {
           if (await AddonLock.exists({ _id: doc._id, expiresAt: { $gt: new Date() } })) {
             state = "busy";
-            await native.unload(doc._id);
+            // A lifecycle writer may still be waiting for a running child.
+            if (!(await require("./manager").hasActivity(doc._id))) await native.unload(doc._id);
           } else {
             await replicas.ensure(doc);
             if (doc.manifest.native) await native.load(doc);

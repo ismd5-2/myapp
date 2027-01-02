@@ -108,6 +108,9 @@ test(
       assert.equal(loaded.filter(src => src === "/api/admin/assets/js/admin.js").length, 1);
       assert.equal(loaded.filter(src => src === "/api/auth/admin-access/status").length, 2);
       assert.ok(loaded.includes("/api/admin/assets/js/admin/website.js"));
+      assert.ok(loaded.includes("/api/admin/assets/js/admin/website-settings.js"));
+      assert.ok(!loaded.includes("/api/admin/assets/js/admin/website-notifications.js"));
+      assert.ok(!loaded.includes("/api/admin/assets/js/document-studio.js"));
       assert.ok(loaded.includes("/api/admin/assets/js/login-methods-admin.js"));
       assert.equal(loaded.includes("/api/admin/assets/js/admin/system.js"), false);
       assert.ok(await page.$('[data-admin-subtab="notifications"]'));
@@ -216,7 +219,22 @@ test(
         await page.waitForSelector("[data-admin-users-body]");
         assert.equal(await page.$("[data-email-rows]"), null);
       }
-      assert.equal((await resources()).filter(path => path === "/api/admin/assets/js/admin-email.js").length, 1);
+      const scripts = await resources();
+      assert.ok(scripts.includes("/api/admin/assets/js/admin/system.js"));
+      for (const tab of ["cron", "backups", "journals"])
+        assert.ok(!scripts.includes("/api/admin/assets/js/admin/system-" + tab + ".js"), tab);
+      const emailAssets = await page.evaluate(() =>
+        performance
+          .getEntriesByType("resource")
+          .filter(entry => new URL(entry.name).pathname === "/api/admin/assets/js/admin-email.js")
+          .map(entry => {
+            const params = new URL(entry.name).searchParams;
+            return { type: entry.initiatorType, dictionary: params.has("scope"), versioned: params.has("v") };
+          })
+      );
+      assert.equal(emailAssets.filter(item => item.type === "script" && item.versioned).length, 1);
+      assert.equal(emailAssets.filter(item => item.type === "fetch" && item.dictionary).length, 1);
+      assert.equal(emailAssets.length, 2);
       assert.equal((await resources()).filter(path => path === "/api/admin/assets/js/admin.js").length, 1);
       const search = "[data-admin-feature-search] input";
       const results = "#admin-feature-results";
@@ -251,7 +269,14 @@ test(
         await readerView.page.evaluate(async () => (await fetch("/api/admin/assets/js/admin/code-editor.js")).status),
         403
       );
-      for (const name of ["admin/code-editor-preview", "core-storage-view"]) {
+      for (const name of [
+        "admin/code-editor-preview",
+        "core-storage-view",
+        "admin/system-cron",
+        "admin/website-settings",
+        "core-platform-storage",
+        "studio-pages"
+      ]) {
         assert.equal(
           await readerView.page.evaluate(
             async name => (await fetch("/api/admin/assets/js/" + name + ".js")).status,

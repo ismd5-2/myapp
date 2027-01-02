@@ -6,7 +6,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const AppError = require("../../services/appError");
 
-const source = fs.readFileSync(path.join(__dirname, "../../routers/admin.js"), "utf8");
+const source = fs.readFileSync(path.join(__dirname, "../../routers/adminBackups.js"), "utf8");
 const start = source.indexOf('router.post("/backups", async (req, res) => {');
 const end = source.indexOf('router.post("/backups/prune",', start);
 assert.ok(start > 0 && end > start);

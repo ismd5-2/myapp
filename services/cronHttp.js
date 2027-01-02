@@ -3,6 +3,8 @@ const https = require("node:https");
 const dns = require("node:dns");
 const net = require("node:net");
 const AppError = require("./appError");
+const policy = require("./egress/policy");
+const transport = require("./egress/transport");
 
 const MAX_TIMEOUT_SECONDS = 300;
 const MAX_RESPONSE_BYTES = 1024 * 1024;
@@ -93,7 +95,10 @@ function normalizeRequest(source = {}) {
     safeHeaders[name] = value;
   }
 
+  const outbound = source.outbound ?? "inherit";
+  if (!["inherit", "direct"].includes(outbound) && !policy.validId(outbound)) throw new AppError(400, "egress.invalid");
   return {
+    ...(outbound !== "inherit" ? { outbound } : {}),
     url,
     method,
     body,
@@ -128,17 +133,27 @@ function publicLookup(hostname, options, callback) {
   });
 }
 
-async function runHttp(source, { signal } = {}) {
+async function runHttp(source, { signal, scope } = {}) {
   const settings = normalizeRequest(source);
   const url = new URL(settings.url);
   const client = url.protocol === "http:" ? http : https;
   const started = Date.now();
 
+  const deadlineSignal = AbortSignal.any([
+    AbortSignal.timeout(settings.timeoutSeconds * 1000),
+    ...(signal ? [signal] : [])
+  ]);
+  const agent = await transport.agent(
+    scope,
+    url.protocol === "https:",
+    deadlineSignal,
+    scope === "cron" ? settings.outbound : undefined
+  );
   const result = await new Promise((resolve, reject) => {
     const request = client.request(
       url,
       {
-        signal,
+        ...(agent ? { agent, signal: deadlineSignal } : { signal }),
         method: settings.method,
         headers: settings.headers,
         timeout: settings.timeoutSeconds * 1000,

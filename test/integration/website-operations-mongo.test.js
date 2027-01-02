@@ -95,6 +95,11 @@ test(
         user: actor,
         body: { ...single, runAt: new Date(Date.now() + 60000).toISOString() }
       });
+      const queue = require("../../services/jobQueue");
+      const scheduledJob = await Job.findOne({ "payload.id": scheduled.id });
+      await queue.cancel(scheduledJob._id);
+      const retried = await queue.retry(scheduledJob._id);
+      assert.ok(retried.runAt >= new Date(scheduled.runAt));
       await delivery.run({ id: scheduled.id, offset: 0 }, lease);
       await delivery.cancel({ user: actor, params: { id: scheduled.id } });
       assert.equal((await delivery.list(actor._id))[0].status, "cancelled");
@@ -103,6 +108,42 @@ test(
       await delivery.run({ id: last.id, offset: 0 }, lease);
       assert.equal((await delivery.list(actor._id))[0].status, "failed");
       assert.equal(await Notice.countDocuments(), 1);
+    });
+    await t.test("NotifyVN resumes after an out-of-order insert without duplicates", async t => {
+      const feed = require("../../services/notifyVn");
+      const send = message => feed.send(first._id, "API", "fixture", { eventId: randomUUID(), message });
+      const initial = await feed.snapshot(first, "vi", "init");
+      const started = Promise.withResolvers(),
+        release = Promise.withResolvers();
+      const original = Notice.findOneAndUpdate;
+      t.mock.method(Notice, "findOneAndUpdate", async function (...args) {
+        if (args[1]?.$setOnInsert?.message === "A") {
+          started.resolve();
+          await release.promise;
+        }
+        return original.apply(this, args);
+      });
+      const a = send("A");
+      try {
+        await Promise.race([started.promise, a]);
+        await send("B");
+        const page = await feed.snapshot(first, "vi", initial.cursor);
+        assert.deepEqual(
+          page.items.map(item => item.message),
+          ["B"]
+        );
+        release.resolve();
+        await a;
+        const next = await feed.snapshot(first, "vi", page.cursor);
+        assert.deepEqual(
+          next.items.map(item => item.message),
+          ["A"]
+        );
+        assert.deepEqual((await feed.snapshot(first, "vi", next.cursor)).items, []);
+      } finally {
+        release.resolve();
+        await a;
+      }
     });
     await t.test("consent, duplicate install reports and error rate windows", async () => {
       const body = { eventId: randomUUID() };

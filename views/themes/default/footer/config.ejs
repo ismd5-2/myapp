@@ -9,6 +9,8 @@
             description: "<%=systemData.dynamicConfig.site_description%>",
             copyright: "<%=systemData.dynamicConfig.site_copyright%>",
             theme: "<%=systemData.dynamicConfig.site_theme%>",
+            timeZone: "<%=systemData.dynamicConfig.timeZone%>",
+            dateTimeFormat: "<%=systemData.dynamicConfig.dateTimeFormat%>",
             announcement: {
                 enabled: <%=systemData.dynamicConfig.site_announcement_enabled ? "true" : "false"%>,
                 version: <%-JSON.stringify(systemData.dynamicConfig.site_announcement_version || 1)%>
@@ -30,4 +32,5 @@
     };
 </script>
 
-<script src="/js/i18n.js?v=3"></script>
+<script src="/js/site-time.js?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>"></script>
+<script src="/js/i18n.js?v=4"></script>

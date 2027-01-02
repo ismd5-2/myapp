@@ -11,9 +11,11 @@ test("native A3 menu only includes server gated, fixed read-only API sections", 
   const sections = [
     ...contract.matchAll(/^\s{4}([A-Z_]+)\(AdminGroup\.\w+, (?:null|"[^"]+"), "(\/api\/admin[^"]*)"/gm)
   ];
-  assert.equal(sections.length, 23);
-  assert.equal(new Set(sections.map(item => item[2])).size, 23);
-  assert.match(contract, /access\.available && \(grant == null \|\| access\.can\(grant\)\)/);
+  assert.equal(sections.length, 81);
+  assert.equal(new Set(sections.map(item => item[2])).size, sections.length);
+  const gate = contract.split("fun permitted(access: AdminAccess): Boolean =")[1].split("\n}")[0];
+  assert.match(gate, /^\s*access\.available &&/);
+  assert.match(gate, /&&\s*\(grant == null \|\| access\.can\(grant\) \|\|/);
   assert.match(contract, /never render raw administrative JSON/);
   assert.doesNotMatch(contract, /password.*to|apiKey.*to|secret.*to/);
   assert.ok(sections.every(([, name, endpoint]) => name && endpoint.startsWith("/api/admin")));
@@ -63,10 +65,48 @@ test("every native section matches the backend grant registry", () => {
     .filter(line => line.includes("AdminGroup."))
     .map(line => line.match(/^\s+([A-Z_]+)\(AdminGroup\.\w+, (null|"[^"]+"), "([^"]+)"/))
     .filter(Boolean);
-  assert.equal(sections.length, 23);
+  assert.equal(sections.length, 81);
+  // These grants are enforced by the handler or its service after middleware admission.
+  const handlerGrants = new Map([
+    ["/api/admin/nginx/hosts", "nginx.read"],
+    ["/api/admin/nginx/history", "nginx.read"],
+    ["/api/admin/system/tasks/list", "tasks.read"],
+    ["/api/admin/system/tasks/stuck", "tasks.read"],
+    ["/api/admin/system/tasks/analytics", "tasks.read"],
+    ["/api/admin/system/tasks/locks", "system.read"],
+    ["/api/admin/system/tasks/coverage", "tasks.coverage.read"],
+    ["/api/admin/table-presentation", "settings.read"]
+  ]);
+  for (const [, endpoint, grant] of source("routers/adminOperations.js").matchAll(
+    /router\.get\("([^"]+)", check\("([^"]+)"\)/g
+  ))
+    handlerGrants.set("/api/admin/core/operations" + endpoint, grant);
+  assert.match(source("services/tasks/access.js"), /"tasks.read"\) \|\| permissions.can\(user, "system.read"/);
+  assert.match(source("services/tasks/readModel.js"), /locksSummary[^}]*[\s\S]{0,160}"system.read"/);
+  assert.ok(source("routers/nginx.js").includes('manager.allowed(req.user, "nginx.read")'));
+  assert.match(source("routers/admin.js"), /table === undefined \? "settings.read"/);
   for (const [, section, declared, endpoint] of sections) {
     const expected = declared === "null" ? null : declared.slice(1, -1);
     const actual = policy.forRequest({ originalUrl: endpoint, method: "GET" });
-    assert.equal(actual, expected, section + " must use server's effective grant");
+    if (section === "ZONES") {
+      assert.equal(endpoint, "/api/admin/cloudflare-manager/zones");
+      assert.equal(actual, "system.read");
+      assert.equal(expected, "cloudflare.read");
+      assert.ok(source("routers/cloudflareManager.js").includes("Z.allowed(req.user)"));
+      assert.ok(source("services/cloudflareManagerZones.js").includes('grant = "cloudflare.read"'));
+      assert.ok(contract.includes('this != ZONES || access.can("system.read")'));
+      continue;
+    }
+    if (section === "DOCKER") {
+      assert.equal(endpoint, "/api/admin/core/docker/inventory");
+      assert.equal(actual, "system.read");
+      assert.equal(expected, "docker.read");
+      assert.match(source("services/dockerInventory.js"), /permissions.can\(req.user, "docker.read"\)/);
+      assert.ok(contract.includes('this != DOCKER || access.can("system.read")'));
+      continue;
+    }
+    const delegated = handlerGrants.get(endpoint);
+    if (delegated) assert.equal(actual, null, section);
+    assert.equal(delegated ?? actual, expected, section + " must use server's effective grant");
   }
 });

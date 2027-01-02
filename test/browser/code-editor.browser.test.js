@@ -64,8 +64,12 @@ test(
         )
       );
       for (const session of sessions) await sessionCookies(base, session.token);
-      await require("../helpers/admin-action")(sessions[0].token);
-      await require("../helpers/admin-action")(sessions[1].token);
+      async function approveTestAdmins() {
+        const approve = require("../helpers/admin-action");
+        await approve(sessions[0].token);
+        await approve(sessions[1].token);
+      }
+      await approveTestAdmins();
       browser = await puppeteer.launch({
         executablePath: process.env.PASSKEY_BROWSER_BIN || "/usr/bin/chromium-browser",
         headless: true,
@@ -234,10 +238,24 @@ test(
               {},
               filename
             );
-            await page.evaluate(filename => {
-              const model = monaco.editor.getModels().find(m => m.uri.path.endsWith(filename));
-              model.setValue("const value = ;");
-            }, filename);
+            assert.equal(
+              await page.evaluate(filename => {
+                const tab = document.querySelector('[data-editor-file-tabs] [aria-selected="true"]');
+                const current = document.querySelector('[data-editor-path][aria-current="true"]');
+                const model = monaco.editor.getModels().find(m => m.uri.path.endsWith(filename));
+                model.setValue("const value = ;");
+                return (
+                  current?.dataset.editorPath === filename &&
+                  tab?.isConnected &&
+                  tab.title === filename &&
+                  tab.textContent.endsWith(" •") &&
+                  document.querySelector(".editor-empty").hidden &&
+                  document.querySelector(".editor-status").classList.contains("is-modified")
+                );
+              }, filename),
+              true,
+              stage + " typing preserves the active tab and marks the draft"
+            );
             await page.$eval('[data-editor-action="check"]', e => e.click());
             await page.waitForFunction(
               filename =>
@@ -273,6 +291,7 @@ test(
                 !document.querySelector('[role="tablist"] .nav-link.active')?.textContent.endsWith(" •")
             );
             const saved = await api(page, "/file?path=" + filename, null, "GET");
+            assert.equal(await page.$(".editor-status.is-modified"), null, stage + " saved draft indicator");
             assert.equal(saved.json.data.content, "const value = 2;\n");
             assert.equal(pushRequests, 0, "Save never pushes GitHub");
             assert.equal(await page.$("[data-editor-auto-publish]"), null);
@@ -627,6 +646,8 @@ test(
             assert.equal(await page.evaluate(() => monaco.editor.getModels().length), 0);
             await context.close();
           }
+      // The locale/theme/viewport matrix can consume the recent-action window on slow runners.
+      await approveTestAdmins();
       stage = "actual terminal socket auth and session";
       {
         const editorService = require("../../services/codeEditor");
@@ -873,6 +894,15 @@ test(
       };
       own.page.on("request", interceptPublication);
       const applySelector = '[data-editor-action="apply_release"]';
+      const releasesToggle = "[data-editor-releases] .dropdown-toggle";
+      // The extraction dialog can still be restoring focus after the file tree updates.
+      await own.page.waitForSelector(".swal2-container", { hidden: true });
+      await own.page.click(releasesToggle);
+      await own.page.waitForSelector(applySelector, { visible: true });
+      await own.page.focus(applySelector);
+      await own.page.keyboard.press("Escape");
+      await own.page.waitForSelector(applySelector, { hidden: true });
+      assert.equal(await own.page.$eval(releasesToggle, el => el.getAttribute("aria-expanded")), "false");
       const openApply = async () => {
         await own.page.waitForSelector(applySelector + ":enabled");
         await own.page.$eval(applySelector, e => e.click());

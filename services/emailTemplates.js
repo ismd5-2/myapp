@@ -1,8 +1,10 @@
+const tags = require("./languageTags");
 const editorPolicy = require("./adminEditorPolicy");
 /**
  * Mẫu email hệ thống, cấu hình trong Dashboard và dùng chung khi gửi thực tế.
  */
 const config = require("./config");
+const siteTime = require("./siteTime");
 const email = require("./email");
 const emailLayout = require("./emailLayout");
 const emailIncident = require("./emailIncident");
@@ -142,7 +144,13 @@ function validate(kind, source) {
   if (source.subjects || source.bodies) {
     result.subjects = {};
     result.bodies = {};
-    for (const lang of ["vi", "en"]) {
+    for (const lang of new Set([
+      "vi",
+      "en",
+      ...Object.keys(source.subjects || {}),
+      ...Object.keys(source.bodies || {})
+    ])) {
+      if (tags.canonical(lang) !== lang) throw new AppError(400, "errors.validation");
       const localized = validate(kind, {
         subject: source.subjects?.[lang] || subject,
         body: source.bodies?.[lang] || body
@@ -161,7 +169,8 @@ function validate(kind, source) {
       : kind === "login_approval"
         ? "{{code}}"
         : undefined;
-    for (const lang of ["vi", "en"]) {
+    for (const lang of new Set(["vi", "en", ...Object.keys(source.html || {})])) {
+      if (tags.canonical(lang) !== lang) throw new AppError(400, "errors.validation");
       const clean = documentHtml.validate(source.html?.[lang] ?? "", result.css, HTML_VARIABLES, {
         language: lang,
         required: true,
@@ -203,14 +212,15 @@ const escapeHtml = value =>
   );
 function render(kind, variables = {}, override = null) {
   const base = override ? validate(kind, override) : get(kind);
-  const selectedLanguage =
-    variables.language === "en" || (!variables.language && config.get("site_language", "vi") === "en") ? "en" : "vi";
+  const requested = variables.language || config.get("site_language", "vi");
+  const selectedLanguage = tags.match(requested, ["vi", "en", ...Object.keys(base.subjects || {})], "vi");
   const template = {
     ...base,
     subject: base.subjects?.[selectedLanguage] || base.subject,
     body: base.bodies?.[selectedLanguage] || base.body
   };
   const values = { appName: String(config.get("app_name", process.env.APP_NAME || "ISMD5")), ...variables };
+  if (values.time) values.time = siteTime.jsonReplacer("time", values.time);
   if (variables.expiryMinutes) {
     const minutes = variables.expiryMinutes;
     const hours = minutes % 60 === 0;
@@ -295,7 +305,7 @@ function render(kind, variables = {}, override = null) {
       : ""
   });
   if (template.mode === "full") {
-    const language = selectedLanguage;
+    const language = tags.match(requested, Object.keys(template.html), "vi");
     const document = require("./documentHtml");
     const body = document.substitute(template.html[language], {
       ...values,

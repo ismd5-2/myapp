@@ -132,8 +132,8 @@
         for (const [label, value] of [
           [t("HTTP", "HTTP"), item.lastStatusCode || "—"],
           [t("Thời gian", "Duration"), item.lastDurationMs == null ? "—" : item.lastDurationMs + " ms"],
-          [t("Lần kiểm tra", "Last check"), item.lastRunAt ? new Date(item.lastRunAt).toLocaleString() : "—"],
-          [t("Lần tiếp theo", "Next check"), item.nextRunAt ? new Date(item.nextRunAt).toLocaleString() : "—"]
+          [t("Lần kiểm tra", "Last check"), item.lastRunAt ? App.formatDateTime(item.lastRunAt) : "—"],
+          [t("Lần tiếp theo", "Next check"), item.nextRunAt ? App.formatDateTime(item.nextRunAt) : "—"]
         ]) {
           const cell = node("div", "", "col-6");
           cell.append(node("div", label, "text-muted fs-8"), node("div", String(value), "fw-semibold fs-7"));
@@ -202,7 +202,7 @@
           for (const row of [...item.history].reverse().slice(0, 10)) {
             const entry = node("div", "", "d-flex flex-wrap justify-content-between gap-2 border-bottom pb-2 fs-8");
             entry.append(
-              node("span", new Date(row.at).toLocaleString()),
+              node("span", App.formatDateTime(row.at)),
               node(
                 "span",
                 row.status.toUpperCase() +

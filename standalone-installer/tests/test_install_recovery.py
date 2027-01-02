@@ -50,7 +50,8 @@ class RecoveryTest(unittest.TestCase):
                 "appPort": "39080",
             },
         }
-        self.plan = deploy_engine.make_plan(self.manifest, report)
+        self.preview = deploy_engine.make_plan(self.manifest, report)
+        self.plan = deploy_engine.make_plan(self.manifest, report, static_pages=True)
         deploy_engine.prepare(self.plan, self.root)
         self.owner = {
             "schemaVersion": 1,
@@ -84,6 +85,31 @@ class RecoveryTest(unittest.TestCase):
             before,
             {str(p.relative_to(self.root)): p.read_bytes() for p in self.root.rglob("*") if p.is_file()},
         )
+
+    def test_fresh_install_shares_only_the_gateway_directory_and_keeps_legacy_plans_stable(self):
+        app = deploy_engine.build_compose(self.plan)["services"]["app"]
+        bind = "/var/lib/" + self.plan["project"] + "-error-pages"
+        self.assertIn(bind + ":/app/nginx-error-pages:rw,z", app["volumes"])
+        self.assertEqual(app["environment"]["ERROR_PAGES_STATIC_DIR"], "/app/nginx-error-pages")
+        previous = copy.deepcopy(self.plan)
+        del previous["staticErrorPages"]
+        self.assertEqual(self.preview, previous)
+        self.assertNotIn("nginx-error-pages", json.dumps(deploy_engine.build_compose(previous)))
+        with patch.dict(os.environ, ISMD5_INSTALLER_TESTING="1"):
+            install = self.parent / "srv" / self.plan["project"]
+            folder = self.parent / bind.lstrip("/")
+            apply_engine.prepare_error_pages(install, self.plan)
+            self.assertEqual(folder.stat().st_mode & 0o777, 0o775)
+            page = folder / "502.html"
+            page.write_text("existing")
+            with self.assertRaises(apply_engine.ApplyError):
+                apply_engine.prepare_error_pages(install, self.plan)
+            apply_engine.prepare_error_pages(install, self.plan, resume=True)
+            self.assertEqual(page.read_text(), "existing")
+            folder.rename(folder.with_name("saved"))
+            folder.symlink_to(self.root, target_is_directory=True)
+            with self.assertRaises(apply_engine.ApplyError):
+                apply_engine.prepare_error_pages(install, self.plan, resume=True)
 
     def test_wrong_domain_commit_and_install_identity_are_rejected(self):
         with self.assertRaises(SessionError):
@@ -197,12 +223,14 @@ class RecoveryTest(unittest.TestCase):
             stack.enter_context(patch.object(https_ingress, "STATE", self.parent / "absent-ingress"))
             stack.enter_context(patch.object(https_ingress, "completed", return_value=None))
             stack.enter_context(patch.object(apply_engine, "ready", return_value=ready))
+            pages = stack.enter_context(patch.object(apply_engine, "prepare_error_pages"))
             compose = stack.enter_context(patch.object(apply_engine, "compose"))
             ingress = stack.enter_context(
                 patch.object(https_ingress, "install", return_value={"status": "ready-https"})
             )
             stack.enter_context(redirect_stdout(io.StringIO()))
-            yield SimpleNamespace(preflight=preflight, compose=compose, ingress=ingress, marker=marker)
+            vpn = stack.enter_context(patch("vpn_host.provision", return_value="managed"))
+            yield SimpleNamespace(preflight=preflight, compose=compose, ingress=ingress, marker=marker, vpn=vpn, pages=pages)
 
     def test_https_resume_does_not_restart_healthy_databases_or_regenerate_secrets(self):
         before = (self.root / "secrets/app.env").read_bytes()
@@ -211,12 +239,14 @@ class RecoveryTest(unittest.TestCase):
             calls.compose.assert_not_called()
             calls.marker.assert_called_once_with(self.parent / "marker", False)
             calls.ingress.assert_called_once_with(
-                self.domain, 39080, self.sha, state=self.parent / "absent-ingress", recover=True
+                self.domain, 39080, self.sha, state=self.parent / "absent-ingress", recover=True, static_pages=True
             )
             self.assertEqual(
                 calls.preflight.call_args.kwargs["env"]["DOCKER_HOST"], "unix:///var/run/docker.sock"
             )
         self.assertEqual(result["commit"], self.sha)
+        calls.vpn.assert_called_once_with(self.plan["project"])
+        self.assertEqual(result["vpn"], "managed")
         self.assertTrue(result["volumesRetained"])
         self.assertEqual(before, (self.root / "secrets/app.env").read_bytes())
 
@@ -226,6 +256,7 @@ class RecoveryTest(unittest.TestCase):
         calls.preflight.assert_not_called()
         calls.compose.assert_not_called()
         calls.ingress.assert_not_called()
+        calls.vpn.assert_not_called()
 
     def test_recovered_health_is_durable_before_https_failure_and_missing_volume_retry(self):
         apply_engine.journal(
@@ -244,6 +275,7 @@ class RecoveryTest(unittest.TestCase):
             calls.ingress.side_effect = fail_https
             with self.assertRaisesRegex(SessionError, "HTTPS interrupted"):
                 recovery.resume(self.statement, self.manifest, self.domain, confirm=lambda _: "y")
+            calls.vpn.assert_not_called()
             calls.compose.assert_not_called()
         self.assertEqual(json.loads((self.root / "state.json").read_text())["state"], "ready-local")
         with self.assertRaisesRegex(SessionError, "data volume is missing"):
@@ -280,6 +312,8 @@ class RecoveryTest(unittest.TestCase):
             calls.preflight.assert_not_called()
             calls.compose.assert_not_called()
             calls.ingress.assert_not_called()
+        calls.vpn.assert_called_once_with(self.plan["project"])
+        self.assertEqual(result["vpn"], "managed")
         self.assertTrue(result["alreadyInstalled"])
         self.assertEqual(json.loads((self.root / "state.json").read_text())["state"], "ready-local")
 
@@ -288,10 +322,19 @@ class RecoveryTest(unittest.TestCase):
             apply_engine, "ready", side_effect=[False, False, True]
         ):
             result = recovery.resume(self.statement, self.manifest, self.domain, confirm=lambda _: "y")
+            calls.pages.assert_called_once_with(self.root, self.plan, resume=True)
             calls.compose.assert_called_once()
             calls.ingress.assert_called_once()
         self.assertTrue(result["resumed"])
         self.assertEqual(json.loads((self.root / "state.json").read_text())["state"], "ready-local")
+
+    def test_retired_mirror_recovery_never_pulls(self):
+        with self.controller() as calls, patch.object(
+            apply_engine, "ready", side_effect=[False, False, True]
+        ), patch.object(recovery, "VPS_MIRRORS", ("ghcr.io",)):
+            recovery.resume(self.statement, self.manifest, self.domain, confirm=lambda _: "y")
+            command = calls.compose.call_args.args[1]
+            self.assertEqual(command[command.index("--pull") + 1], "never")
 
     def test_resume_keeps_foreign_host_blockers_and_readiness_gates(self):
         for kwargs in ({"blockers": ["foreign Fleet or site"]}, {"ready": False}):
@@ -393,7 +436,7 @@ class RecoveryTest(unittest.TestCase):
         for bucket in (None, 128, 256, 512):
             for legacy in (False, True):
                 data = https_ingress.nginx_config(
-                    self.domain, 39080, state / "acme", tls=True, hash_bucket=bucket
+                    self.domain, 39080, state / "acme", tls=True, hash_bucket=bucket, notifyvn=not legacy
                 )
                 if legacy:
                     data = data.replace(b"Owned by Application Standalone.", b"Owned by ISMD5 Standalone.")

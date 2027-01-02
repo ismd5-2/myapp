@@ -1,0 +1,6 @@
+<% const contact = siteLayout.contact; %>
+<% if (contact.css) { %><style data-contact-style><%-contact.css%></style><% } %>
+<div data-contact-page><%-contact.html%></div>
+<% if (contact.js && (typeof studioFrame === "undefined" || studioFrame.contactScripts)) { %>
+  <script data-contact-script<% if (cspNonce) { %> nonce="<%=cspNonce%>"<% } %>><%-contact.js%></script>
+<% } %>

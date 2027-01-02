@@ -7,6 +7,7 @@ on:
     paths:
       - ".github/workflows/backup-recovery-acceptance.yml"
       - "routers/admin.js"
+      - "routers/adminBackups.js"
       - "services/backup*.js"
       - "services/disasterRecovery.js"
       - "services/recovery*.js"
@@ -21,7 +22,11 @@ on:
       - "services/tasks/**"
       - "admin-assets/js/task-center-v2.js"
       - "admin-assets/js/backup-recovery.js"
+      - "admin-assets/js/admin-backup-center.js"
+      - "admin-assets/js/admin-backup-library.js"
+      - "admin-assets/css/backup-center.css"
       - "admin-assets/js/admin/system.js"
+      - "admin-assets/js/admin/system-backups.js"
       - "locales/vi.json"
       - "locales/en.json"
       - "test/integration/backup-*-mongo.test.js"
@@ -30,12 +35,14 @@ on:
       - "test/browser/ui3-backups.browser.test.js"
       - "test/browser/ui3-tasks.browser.test.js"
       - "test/browser/backup-recovery-preview.browser.test.js"
+      - "test/browser/backup-library.browser.test.js"
       - "test/browser/task-center-restore-warning.browser.test.js"
   workflow_dispatch:
   pull_request:
     paths:
       - ".github/workflows/backup-recovery-acceptance.yml"
       - "routers/admin.js"
+      - "routers/adminBackups.js"
       - "services/backup*.js"
       - "services/disasterRecovery.js"
       - "services/recovery*.js"
@@ -50,7 +57,11 @@ on:
       - "services/tasks/**"
       - "admin-assets/js/task-center-v2.js"
       - "admin-assets/js/backup-recovery.js"
+      - "admin-assets/js/admin-backup-center.js"
+      - "admin-assets/js/admin-backup-library.js"
+      - "admin-assets/css/backup-center.css"
       - "admin-assets/js/admin/system.js"
+      - "admin-assets/js/admin/system-backups.js"
       - "locales/vi.json"
       - "locales/en.json"
       - "test/integration/backup-*-mongo.test.js"
@@ -59,6 +70,7 @@ on:
       - "test/browser/ui3-backups.browser.test.js"
       - "test/browser/ui3-tasks.browser.test.js"
       - "test/browser/backup-recovery-preview.browser.test.js"
+      - "test/browser/backup-library.browser.test.js"
       - "test/browser/task-center-restore-warning.browser.test.js"
 
 permissions:
@@ -140,6 +152,7 @@ jobs:
           export PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)"
           test -x "$PASSKEY_BROWSER_BIN"
           node --require ./test/helpers/env.js --test --test-concurrency=1 \
+            test/browser/backup-library.browser.test.js \
             test/browser/backup-recovery-preview.browser.test.js \
             test/browser/task-center-restore-warning.browser.test.js \
             test/browser/ui3-tasks.browser.test.js \

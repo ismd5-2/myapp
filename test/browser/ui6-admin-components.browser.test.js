@@ -53,7 +53,11 @@ test(
             await page.evaluate(() => {
               const panel = document.querySelector("#panel");
               panel.innerHTML =
-                '<form><label for="name">Name</label><input id="name" required maxlength="40" class="form-control"><label for="choice">Choice</label><select id="choice" class="form-select"><option value="a">Alpha</option><option value="b">Beta</option></select><textarea id="description" class="form-control" maxlength="100"></textarea><textarea class="form-control font-monospace" id="code">{"safe":"source"}</textarea><input id="date" class="form-control" type="datetime-local"><button id="submit" type="submit" class="btn btn-primary">Save</button></form><select id="outside-form"><option value="a">A</option></select><textarea id="outside-area"></textarea><div data-ui-native><select id="native-select"><option>A</option></select></div>';
+                '<form><label for="name">Name</label><input id="name" required maxlength="40" class="form-control"><label for="choice">Choice</label><select id="choice" class="form-select"><option value="a">Alpha</option><option value="b">Beta</option></select><textarea id="description" class="form-control" maxlength="100"></textarea><textarea class="form-control font-monospace" id="code">{"safe":"source"}</textarea><input id="date" class="form-control" type="datetime-local"><button id="submit" type="submit" class="btn btn-primary">Save</button></form><label class="d-block"><span>Kind</span><select id="outside-form" class="form-select"><option value="a">A</option><option value="b">B</option></select></label><textarea id="outside-area"></textarea><div data-ui-native><select id="native-select"><option>A</option></select></div>';
+              const outside = document.querySelector("#outside-form");
+              window.nativeClicks = window.outsideChanges = 0;
+              outside.addEventListener("click", () => window.nativeClicks++);
+              outside.addEventListener("change", () => window.outsideChanges++);
               window.submissions = 0;
               window.changes = 0;
               panel.querySelector("form").addEventListener("submit", event => {
@@ -66,6 +70,25 @@ test(
             assert.equal(await page.$eval("#native-select", e => !!e.dataset.uiSelect), false);
             assert.equal(await page.$eval("#code", e => e.value), "{" + '"safe":"source"}');
             assert.equal(await page.$eval("#code", e => e.hasAttribute("data-ui-autosize")), false);
+            // One pointer click must never activate the native picker behind Select2.
+            await page.click("#outside-form + .select2 .select2-selection");
+            assert.deepEqual(
+              await page.$eval("#outside-form", select => ({
+                open: jQuery(select).data("select2").isOpen(),
+                native: CSS.supports("selector(select:open)") && select.matches(":open"),
+                clicks: window.nativeClicks
+              })),
+              { open: true, native: false, clicks: 0 }
+            );
+            await page.click(".select2-results__option[role=option]:nth-child(2)");
+            assert.deepEqual(
+              await page.$eval("#outside-form", select => ({
+                value: select.value,
+                changes: window.outsideChanges,
+                open: jQuery(select).data("select2").isOpen()
+              })),
+              { value: "b", changes: 1, open: false }
+            );
             const inactive = await page.evaluate(async () => {
               const root = document.querySelector("[data-admin-root]"),
                 pane = document.createElement("section");

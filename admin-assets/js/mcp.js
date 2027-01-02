@@ -58,7 +58,10 @@ window.renderMcp = (panel, active) => {
   root.append(review, message, summary, workspace);
   panel.replaceChildren(root);
   const handle = /^#mcp-request=([\w-]{43})$/.exec(location.hash)?.[1];
-  if (handle) history.replaceState(history.state, "", location.pathname + location.search);
+  const planCallback = location.hash.startsWith("#chatgpt=")
+    ? Object.fromEntries(new URLSearchParams(location.hash.slice(9)))
+    : null;
+  if (handle || planCallback) history.replaceState(history.state, "", location.pathname + location.search);
   let timer,
     expires,
     clearPreview,
@@ -72,7 +75,27 @@ window.renderMcp = (panel, active) => {
     message.replaceChildren();
     if (msg) message.append(msg);
   }
+  const bots = ["zalo", "telegram"].map(channel => ({
+    channel,
+    api: window.mcpZalo({
+      channel,
+      snapshot: () => data,
+      editor,
+      el,
+      box,
+      row,
+      live,
+      request,
+      act,
+      refresh,
+      closeForm,
+      closeInspector,
+      date,
+      signal
+    })
+  }));
   function closeForm() {
+    for (const { api } of bots) api.clear();
     App.ui.unmount(editor);
     editor.replaceChildren();
     editor.hidden = true;
@@ -142,7 +165,7 @@ window.renderMcp = (panel, active) => {
     badge.dataset.mcpState = enabled ? "on" : "off";
     group.append(icon("shield-tick"), el("h3", t("access"), "fs-4 fw-bold mb-0"), badge);
     heading.append(group);
-    if (canSwitch && (endpoint || enabled)) {
+    if (canSwitch && !data.halted && (endpoint || enabled)) {
       heading.append(
         button(enabled ? "disable" : "enable", enabled ? "light-danger" : "primary", () =>
           act({
@@ -155,6 +178,49 @@ window.renderMcp = (panel, active) => {
       );
     }
     body.append(heading, el("p", t(enabled ? "online" : "offline"), "text-gray-700 mt-3 mb-5"));
+    if (data.halted) body.append(note("halted", "danger"));
+    if (canSwitch) {
+      const actions = box("d-flex flex-wrap gap-2 mb-4");
+      const change = action =>
+        act({
+          confirm: action + "Confirm",
+          perform: () => request("/control", "PUT", { action, revision, operationsRevision: data.operationsRevision }),
+          success: "savedControl"
+        });
+      if (!data.halted) {
+        const key = data.operations ? "disableOps" : "enableOps";
+        actions.append(button(key, "light-primary", () => change(key)));
+      }
+      const key = data.halted ? "releaseHalt" : "haltAll";
+      actions.append(button(key, "light-danger", () => change(key)));
+      body.append(actions);
+      if (data.operations && data.actions?.length) {
+        const toggles = el("details", "", "mb-4");
+        toggles.append(el("summary", t("approvals"), "fw-semibold text-gray-900 cursor-pointer"));
+        for (const item of data.actions) {
+          const entry = box(row + " py-3 border-bottom");
+          const key = item.revision ? "denyRequest" : "grantRequest";
+          entry.append(
+            el("span", t(item.name), "text-wrap"),
+            button(key, item.revision ? "light-danger" : "light-primary", () =>
+              act({
+                confirm: key + "Confirm",
+                success: "savedControl",
+                perform: () =>
+                  request("/action", "PUT", {
+                    name: item.name,
+                    operationsRevision: data.operationsRevision,
+                    previous: item.revision,
+                    enabled: !item.revision
+                  })
+              })
+            )
+          );
+          toggles.append(entry);
+        }
+        body.append(toggles);
+      }
+    }
     if (endpoint) {
       const address = box(row + " bg-light rounded p-4");
       address.append(
@@ -211,6 +277,13 @@ window.renderMcp = (panel, active) => {
     const redirect = input("redirectUri", 512, "url");
     redirect.placeholder = "https://app.example.com/callback";
     hint(redirect, "redirectHint");
+    if (data.canChatgpt && data.endpoint)
+      redirect.parentElement.append(
+        button("cg_preset", "light-primary", () => {
+          redirect.value = new URL(data.endpoint).origin + "/mcp/chatgpt/local";
+          if (!name.value) name.value = t("chatgpt");
+        })
+      );
     const choices = el("fieldset", "", "col-12");
     choices.append(el("legend", t("choose"), "form-label required"));
     const options = box("row g-3");
@@ -221,6 +294,11 @@ window.renderMcp = (panel, active) => {
     const nested = box("rounded border p-4 p-md-5");
     const checkList = box("row g-3");
     nested.append(el("h4", t("readTools"), "fs-5 mb-2"), el("p", t("readCount"), "text-gray-600 mb-4"), checkList);
+    const preset = el("select", "", "form-select form-select-solid mb-4");
+    preset.setAttribute("aria-label", t("presetGrant"));
+    preset.append(new Option(t("presetGrant"), ""));
+    for (const key of Object.keys(data.directory.profiles)) preset.append(new Option(t("label" + key), key));
+    nested.insertBefore(preset, checkList);
     const controls = [];
     for (const name of data.readTools) {
       const column = box("col-12 col-lg-6 min-w-0");
@@ -245,6 +323,32 @@ window.renderMcp = (panel, active) => {
       controls.push(check);
     }
     const selected = () => controls.filter(c => c.checked).map(c => c.value);
+    preset.addEventListener("change", () => {
+      if (!preset.value) return;
+      for (const c of controls) c.checked = data.directory.profiles[preset.value].includes(c.value);
+      choose("bundle");
+    });
+    const restrict = box("row g-4 mt-2");
+    for (const key of ["targetRef", "validMinutes"]) {
+      const group = box("col-12 col-lg-6"),
+        label = el("label", t(key), "form-label"),
+        field = el("input", "", "form-control form-control-solid");
+      field.id = label.htmlFor = "mcp-" + key;
+      field.name = key;
+      if (key === "validMinutes") {
+        field.type = "number";
+        field.min = 1;
+        field.max = 129600;
+      } else {
+        field.maxLength = 16;
+        field.pattern = "[0-9a-f]{16}";
+      }
+      group.append(label, field);
+      restrict.append(group);
+    }
+    nested.append(restrict, el("p", t("targetRefHelp"), "text-gray-600 mt-2 fs-7"), line("boundEnv", data.environment));
+    bundle.append(nested);
+    fields.append(bundle);
     const duration = box("d-flex flex-wrap gap-2 mt-2");
     const warning = note("longWarning");
     warning.classList.add("mt-3");
@@ -267,9 +371,9 @@ window.renderMcp = (panel, active) => {
       label.htmlFor = opt.id;
       duration.append(opt, label);
     }
-    nested.append(el("h4", t("duration"), "fs-5 mt-6"), duration, warning);
-    bundle.append(nested);
-    fields.append(bundle);
+    const lifetime = box("col-12");
+    lifetime.append(el("h4", t("duration"), "fs-5 mt-3"), duration, warning);
+    fields.append(lifetime);
     const task = input("taskId", 24);
     task.pattern = "[a-f0-9]{24}";
     hint(task, "taskHint");
@@ -351,7 +455,183 @@ window.renderMcp = (panel, active) => {
     phone.pattern = "[a-f0-9]{24}";
     phone.setAttribute("aria-label", phone.placeholder);
     fields.append(phone);
+    const facebook = el("fieldset", "", "col-12 vstack gap-3");
+    const channel = el("select", "", "form-select form-select-solid");
+    channel.id = "mcp-facebook-channel";
+    channel.name = "facebookChannel";
+    const fbLabel = el("label", t("facebookChannel"), "form-label required");
+    fbLabel.htmlFor = channel.id;
+    channel.append(new Option(t("facebookChoose"), ""));
+    for (const key of data.facebookChannels || []) channel.append(new Option(facebookLabel(key), key));
+    const option = key => {
+      const label = el("label", "", "form-check form-check-custom gap-2 align-items-start");
+      const input = el("input", "", "form-check-input flex-shrink-0");
+      input.type = "checkbox";
+      input.id = "mcp-" + key;
+      label.append(input, el("span", t(key), "form-check-label text-break"));
+      facebook.append(label);
+      return input;
+    };
+    facebook.append(fbLabel, channel, note("facebookNotice", "info"));
+    const facebookConversations = option("facebookConversations");
+    const facebookRecent = option("facebookRecent");
+    const facebookAck = option("facebookAck");
+    const facebookReply = option("facebookReply");
+    const facebookAttachments = option("facebookAttachments");
+    const facebookPhotos = option("facebookPhotos");
+    const syncPhotos = () => {
+      facebookPhotos.disabled = facebookAttachments.disabled || !facebookReply.checked;
+      if (facebookPhotos.disabled) facebookPhotos.checked = false;
+    };
+    facebookReply.addEventListener("change", syncPhotos);
+    const facebookNotify = data.facebookNotify && option("facebookNotify");
+    facebook.append(note("fbAgentHelp", "info"));
+    const flags = Object.fromEntries(
+      "context pageHistory pageInbox pageFaq pageTyping events handoff draft sources health media transcribe assets typing react read manage groups groupSend requests market notifications posts reports"
+        .split(" ")
+        .map(key => [key, option("fbGrant_" + key)])
+    );
+    const dependencies = {
+      groupSend: "groups",
+      draft: "context",
+      handoff: "context",
+      pageHistory: "context",
+      pageInbox: "pageHistory",
+      pageTyping: "pageHistory",
+      pageFaq: "pageInbox",
+      transcribe: "media"
+    };
+    const commerce = ["posts", "market", "notifications", "reports", "health"];
+    const managedOnly = [
+      "groups",
+      "groupSend",
+      "requests",
+      "market",
+      "notifications",
+      "posts",
+      "typing",
+      "react",
+      "read",
+      "assets",
+      "manage"
+    ];
+    function updateGrants() {
+      const slot = data.facebookSetup?.channels.find(c => c.slot === channel.value);
+      for (const [key, field] of Object.entries(flags)) {
+        const visible =
+          slot &&
+          (!key.startsWith("page") || slot.channel === "page") &&
+          (key !== "media" || slot.managed) &&
+          (key !== "transcribe" || slot.managed || slot.channel === "page") &&
+          (!managedOnly.includes(key) || slot.managed) &&
+          (!["typing", "read"].includes(key) || slot.e2ee);
+        field.parentElement.classList.toggle("d-none", !visible);
+        field.disabled =
+          !visible ||
+          (flags.posts.checked && !commerce.includes(key)) ||
+          (["draft", "manage", "pageTyping", "pageFaq"].includes(key) && !facebookReply.checked);
+        if (field.disabled) field.checked = false;
+      }
+      for (const input of [facebookReply, facebookAck, facebookNotify, facebookRecent, facebookConversations].filter(
+        Boolean
+      )) {
+        input.disabled =
+          flags.posts.checked ||
+          (input === facebookNotify && !slot?.notify) ||
+          (input === facebookRecent && !slot?.managed);
+        if (input.disabled) input.checked = false;
+      }
+    }
+    facebookAttachments.addEventListener("change", () => {
+      if (!facebookAttachments.checked) flags.transcribe.checked = false;
+    });
+    facebookReply.addEventListener("change", updateGrants);
+    for (const [key, input] of Object.entries(flags))
+      input.addEventListener("change", () => {
+        if (input.checked) {
+          if (key === "transcribe" && /^page(?:-|$)/.test(channel.value)) facebookAttachments.checked = true;
+          else {
+            for (let parent = dependencies[key]; parent; parent = dependencies[parent]) flags[parent].checked = true;
+            if (key === "pageFaq")
+              for (const needed of ["events", "handoff", "draft", "sources"]) flags[needed].checked = true;
+          }
+        } else {
+          for (const child of Object.keys(dependencies))
+            for (let parent = dependencies[child]; parent; parent = dependencies[parent])
+              if (key === parent) flags[child].checked = false;
+          if (["events", "handoff", "draft", "sources"].includes(key)) flags.pageFaq.checked = false;
+        }
+        updateGrants();
+      });
+    const resetChannel = () => {
+      facebookAck.checked = facebookReply.checked = facebookConversations.checked = facebookRecent.checked = false;
+      facebookRecent.disabled = !data.facebookSetup?.channels.some(c => c.slot === channel.value && c.managed);
+      facebookRecent.parentElement.classList.toggle("d-none", facebookRecent.disabled);
+      const page = /^page(?:-|$)/.test(channel.value);
+      for (const input of [facebookAttachments, facebookPhotos]) {
+        input.checked = false;
+        input.disabled = !page;
+        input.parentElement.classList.toggle("d-none", !page);
+      }
+      syncPhotos();
+      for (const input of Object.values(flags)) input.checked = false;
+      updateGrants();
+      if (facebookNotify) {
+        facebookNotify.checked = false;
+        const available = data.facebookSetup?.channels.some(c => c.slot === channel.value && c.notify);
+        facebookNotify.disabled = !available;
+        facebookNotify.parentElement.classList.toggle("d-none", !available);
+      }
+    };
+    channel.addEventListener("change", resetChannel);
+    resetChannel();
+    fields.append(facebook);
+    const destinations = bots.map(({ channel, api }) => {
+      const groups = box("col-12");
+      const options = data[channel + "Groups"] || [];
+      groups.append(note(options.length ? channel + "Groups" : channel + "Empty", "info"));
+      const choices = options.map(item => {
+        const line = box("d-flex flex-wrap gap-4 py-3 border-bottom");
+        const destination = el("label", "", "d-flex gap-2 align-items-center text-break");
+        const enabled = el("input", "", "form-check-input flex-shrink-0");
+        enabled.type = "checkbox";
+        enabled.checked = false;
+        const mode = el("label", "", "d-flex gap-2 align-items-center text-break");
+        const auto = el("input", "", "form-check-input flex-shrink-0");
+        auto.type = "checkbox";
+        auto.disabled = !enabled.checked || !data[channel + "GroupSend"];
+        enabled.addEventListener("change", () => {
+          auto.disabled = !enabled.checked || !data[channel + "GroupSend"];
+          if (!enabled.checked) auto.checked = false;
+        });
+        destination.append(enabled, el("span", item.bot + " · " + item.alias));
+        mode.append(auto, el("span", t(channel + "Auto")));
+        line.append(destination, mode);
+        groups.append(line);
+        return { item, enabled, auto };
+      });
+      const privateBot = api.registration(groups);
+      fields.append(groups);
+      return { channel, groups, choices, privateBot };
+    });
+    const target = el("textarea", "", "form-control font-monospace");
+    target.rows = 5;
+    target.maxLength = 1000;
+    target.setAttribute("aria-label", t("requestParams"));
+    const targetBox = box("col-12");
+    targetBox.append(el("span", t("requestParams"), "form-label"), target);
+    fields.append(targetBox);
+    target.addEventListener("input", () => target.setCustomValidity(""));
     const choose = tool => {
+      const action = data.actions?.find(x => x.name === tool);
+      targetBox.hidden = target.disabled = !action;
+      target.required = !!action;
+      target.value = action ? JSON.stringify(action.sample, null, 2) : "";
+      target.setCustomValidity("");
+      facebook.hidden = facebook.disabled = tool !== "facebook_messages_list";
+      facebook.classList.toggle("d-none", facebook.hidden);
+      channel.required = !facebook.disabled;
+      for (const { groups, channel } of destinations) groups.hidden = tool !== channel + "_group_send";
       phone.hidden = phone.disabled = tool !== "mika_task_propose";
       phone.required = !phone.disabled;
       reportRow.hidden = report.disabled = tool !== "addon_report";
@@ -430,7 +710,58 @@ window.renderMcp = (panel, active) => {
       const values = Object.fromEntries(new FormData(form));
       values.name = values.name.trim();
       values.redirectUri = values.redirectUri.trim();
+      values.durationHours = Number(values.durationHours);
       values.perMinute = Number(values.perMinute);
+      if (values.tool === "facebook_messages_list") {
+        const selected = Object.keys(flags).filter(k => flags[k].checked && !flags[k].disabled);
+        if (selected.length) values.facebookFeatures = selected;
+        values.facebookConversations = facebookConversations.checked;
+        values.facebookRecent = !facebookRecent.disabled && facebookRecent.checked;
+        values.facebookAck = facebookAck.checked;
+        values.facebookReply = facebookReply.checked;
+        values.facebookNotify = !!facebookNotify?.checked;
+        values.facebookAttachments = !facebookAttachments.disabled && facebookAttachments.checked;
+        values.facebookPhotos = !facebookPhotos.disabled && facebookPhotos.checked;
+      }
+      const destination = destinations.find(d => values.tool === d.channel + "_group_send");
+      if (destination) {
+        const { channel, choices, privateBot } = destination;
+        const checked = choices.filter(c => c.enabled.checked);
+        if (!checked.length && privateBot?.value) {
+          const bot = data[channel + "Bots"].find(b => b.botRef === privateBot.value);
+          if (!bot) return App.toast(t(channel + "Empty"), true);
+          values[channel + "BotRef"] = bot.botRef;
+          values.privatePolicy = {
+            ...bot.defaults,
+            allowInitiate: false,
+            audience: "linked",
+            readIncoming: true,
+            ackIncoming: true,
+            allowReply: true
+          };
+        } else if (privateBot?.value || checked.length > 20 || new Set(checked.map(c => c.item.botRef)).size !== 1)
+          return App.toast(t(channel + "Groups"), true);
+        values[channel + "Groups"] = checked.map(c => ({
+          groupRef: c.item.groupRef,
+          automatic: c.auto.checked,
+          ...(!data[channel + "GroupSend"] && {
+            policy: {
+              ...data[channel + "Bots"].find(b => b.botRef === c.item.botRef).defaults,
+              allowInitiate: false,
+              readIncoming: true
+            }
+          })
+        }));
+      }
+      if (!target.disabled) {
+        try {
+          values.parameters = JSON.parse(target.value);
+        } catch {
+          target.setCustomValidity(t("requestParams"));
+          target.reportValidity();
+          return;
+        }
+      }
       if (!ids.disabled) values.taskIds = parseIds();
       if (values.tool === "addon_report") {
         const binding = reports.find(item => item.revision === values.report);
@@ -442,8 +773,11 @@ window.renderMcp = (panel, active) => {
       if (values.tool === "task_retry_request") values.alertRequests = !alertRow.hidden && alertBox.checked;
       if (values.tool === "bundle") {
         values.tools = selected();
+        values.boundary = data.environment;
+        if (!values.targetRef) delete values.targetRef;
+        if (values.validMinutes) values.validMinutes = Number(values.validMinutes);
+        else delete values.validMinutes;
         if (!values.tools.length || values.tools.length > 12) return App.toast(t("readCount"), true);
-        values.durationHours = Number(values.durationHours);
         values.allowedIps = ips.value
           .trim()
           .split(/[\s,]+/)
@@ -472,7 +806,33 @@ window.renderMcp = (panel, active) => {
       line("redirectUri", client.redirectUri, true),
       line("scope", client.scope, true)
     );
+    if (client.facebookChannel) {
+      fields.append(
+        line("facebookChannel", facebookLabel(client.facebookChannel)),
+        line("permission", client.tools.map(t).join(" · ")),
+        note("facebookNotice", "info")
+      );
+      if (client.tools.includes("facebook_conversations_list")) fields.append(note("facebookConversations", "info"));
+      if (client.tools.includes("facebook_recent_conversations")) fields.append(note("facebookRecent"));
+      if (client.facebookNotify) fields.append(note("facebookNotify", "info"));
+      if (client.tools.includes("facebook_reply_send")) fields.append(note("facebookReply"));
+      if (client.tools.includes("facebook_attachment_read")) fields.append(note("facebookAttachments"));
+      if (client.tools.includes("facebook_photo_upload")) fields.append(note("facebookPhotos"));
+    }
+    for (const { channel, api } of bots)
+      if (client[channel]) {
+        fields.append(
+          note(channel + "_group_sendHint"),
+          line(channel + "Bot", client[channel].bot),
+          line(channel + "Daily", client[channel].daily),
+          line(channel + "Rate", client[channel].groupRate),
+          note(channel + "Session", "info")
+        );
+        api.summary(fields, client);
+      }
     if (client.extension) fields.append(line("extensionSelect", reportLabel(client.extension), true));
+    if (client.parameters)
+      fields.append(line("requestParams", JSON.stringify(client.parameters), true), line("boundEnv", client.boundary));
     if (client.taskId) fields.append(line("taskId", client.taskId, true));
     if (client.alertRequests) fields.append(note("alertRequests", "info"));
     if (client.taskIds?.length) {
@@ -481,11 +841,12 @@ window.renderMcp = (panel, active) => {
       for (const id of client.taskIds) selected.append(el("code", id, "text-gray-900 fs-7 " + wrap));
       fields.append(selected);
     }
+    fields.append(line("duration", t("duration" + (client.durationHours ?? 8))));
     if (client.tool === "bundle") {
-      fields.append(
-        line("readTools", client.tools.map(t).join(" · ")),
-        line("duration", t("duration" + client.durationHours))
-      );
+      fields.append(line("readTools", client.tools.map(t).join(" · ")));
+      if (client.validUntil) fields.append(line("untilGrant", date(client.validUntil)));
+      if (client.boundary) fields.append(line("boundEnv", client.boundary));
+      if (client.targetRef) fields.append(line("targetRef", client.targetRef, true));
       if (client.allowedIps?.length) fields.append(line("allowedIps", client.allowedIps.join(", "), true));
       if (client.perHour) fields.append(line("perHour", client.hourlyUsed + " / " + client.perHour));
       if (client.perDay) fields.append(line("perDay", client.dailyUsed + " / " + client.perDay));
@@ -522,6 +883,9 @@ window.renderMcp = (panel, active) => {
       client.originChanged,
       client.authorizedUntil,
       client.sessions?.map(g => g.id),
+      client.durationHours,
+      client.durationRevision,
+      data.canSwitch,
       data.revision,
       data.canAudit,
       canPreview(client),
@@ -531,7 +895,30 @@ window.renderMcp = (panel, active) => {
   function toolArgs(client, name) {
     if (name === "task_retry_request") return { eventId: "example-1" };
     if (name === "knowledge_fetch") return { id: "ops:connect" };
-    if (name === "dns_list") return { zoneRef: "0000000000000000" };
+    if (name === "incident_timeline") return { incidentId: "0".repeat(24) };
+    if (name === "github_pr_details") return { number: 1 };
+    if (name === "release_compare") return { from: { runId: 1, attempt: 1 }, to: { runId: 2, attempt: 1 } };
+    if (name === "recovery_preview") return { store: "local" };
+    if (
+      [
+        "release_assessment",
+        "github_ci_diagnostics",
+        "deployment_timeline",
+        "rollback_preview",
+        "deployment_verify"
+      ].includes(name)
+    )
+      return { runId: 1, attempt: 1 };
+    const refs = {
+      vps_maintenance_preview: "nodeRef",
+      vps_capacity_forecast: "reporterRef",
+      docker_diagnostics: "containerRef"
+    };
+    if (Object.hasOwn(refs, name)) return { [refs[name]]: "0000000000000000" };
+    if (name === "dns_change_preview")
+      return { zoneRef: "0".repeat(16), recordRef: "0".repeat(16), version: "0".repeat(16), ttl: 300 };
+    if (["domain_health", "cloudflare_traffic", "dns_diagnostics", "dns_list"].includes(name))
+      return { zoneRef: "0000000000000000" };
     return name === "task_status" ? { taskId: client.taskId } : {};
   }
   function showInspector(client) {
@@ -590,6 +977,40 @@ window.renderMcp = (panel, active) => {
     }
     const sending = client.tool === "notifyvn_send";
     const config = tab("connection");
+    if (connected(client) && client.tool !== "bundle" && client.durationHours !== 8)
+      config.append(note(client.independent ? "independentGrant" : "legacyGrant", "info"));
+    if (data.canSwitch && !client.paused && client.durationRevision) {
+      const label = el("label", t("duration"), "form-label");
+      const select = el("select", "", "form-select form-select-sm w-auto mw-100");
+      select.id = label.htmlFor = "mcp-edit-duration";
+      for (const hours of [8, 24, 168, 720, 2160, 0])
+        select.append(new Option(t("duration" + hours), String(hours), false, hours === client.durationHours));
+      const save = button("saveDuration", "primary", () => {
+        const durationHours = Number(select.value);
+        act({
+          confirm: client.telegram
+            ? "confirmTelegramDuration"
+            : client.zalo
+              ? "confirmZaloDuration"
+              : "confirmDuration",
+          perform: async () => {
+            await request(path + "/duration", "PUT", { revision: client.durationRevision, durationHours });
+            if (attached()) closeInspector();
+          },
+          success: "durationSaved"
+        });
+      });
+      const warning = note("longWarning");
+      const sync = () => {
+        save.disabled = Number(select.value) === client.durationHours;
+        warning.hidden = select.value === "8";
+      };
+      select.addEventListener("change", sync);
+      sync();
+      const controls = box("d-flex flex-wrap gap-2 align-items-center mb-3");
+      controls.append(select, save);
+      config.append(label, controls, warning);
+    }
     if (!data.endpoint || client.originChanged) config.append(note("originChanged"));
     else {
       const settings = {
@@ -662,6 +1083,7 @@ window.renderMcp = (panel, active) => {
       for (const session of client.sessions) {
         const container = box("d-flex flex-wrap gap-5 py-4 border-top align-items-end");
         container.append(
+          ...(session.background ? [note(session.independent ? "independentGrant" : "legacyGrant", "info")] : []),
           line("sessionStart", date(session.issuedAt)),
           line("sessionRenewed", date(session.renewedAt)),
           line("lastCall", date(session.lastRequestAt)),
@@ -681,7 +1103,13 @@ window.renderMcp = (panel, active) => {
         pane.append(container);
       }
     }
-    if (data.canManage && !sending && client.tool !== "task_retry_request") {
+    if (
+      data.canManage &&
+      !sending &&
+      !client.parameters &&
+      client.tool !== "task_retry_request" &&
+      client.tool !== "chatgpt_exchange"
+    ) {
       const preview = tab("preview");
       if (canPreview(client)) {
         const result = box("mt-4");
@@ -754,7 +1182,32 @@ window.renderMcp = (panel, active) => {
                     line("elapsed", elapsed),
                     button("clear", "light", clear)
                   );
-                  result.replaceChildren(caption, code);
+                  result.replaceChildren(caption);
+                  if (selected === "deployment_timeline") {
+                    const comparison = box("row g-3 mb-4");
+                    for (const key of ["before", "after"]) {
+                      const sampleWindow = sample.result[key],
+                        col = box("col-12 col-md-6");
+                      const tile = box("border rounded p-3 h-100");
+                      tile.append(el("h5", t("window_" + key)));
+                      if (sampleWindow?.ratePct != null) {
+                        const bar = el("progress", "", "w-100");
+                        bar.max = 100;
+                        bar.value = sampleWindow.ratePct;
+                        bar.setAttribute("aria-label", t("errorRate"));
+                        tile.append(
+                          line("errorRate", sampleWindow.ratePct.toFixed(2) + "%"),
+                          bar,
+                          line("p95Ms", sampleWindow.worstP95Ms ?? "—"),
+                          line("sampleTime", date(sampleWindow.at))
+                        );
+                      } else tile.append(note("unmeasured", "info"));
+                      col.append(tile);
+                      comparison.append(col);
+                    }
+                    result.append(comparison);
+                  }
+                  result.append(code);
                   clearPreview = setTimeout(clear, 60000);
                 } catch (err) {
                   if (attached()) clear();
@@ -900,6 +1353,7 @@ window.renderMcp = (panel, active) => {
     );
     body.append(head, meta);
     if (client.originChanged) body.append(note("originChanged"));
+    for (const { channel, api } of bots) if (client[channel] && data.canManage) api.openButton(body, client);
     body.append(identity(client));
     const footer = box(row + " border-top border-gray-200 pt-4 mt-auto");
     footer.append(
@@ -916,20 +1370,58 @@ window.renderMcp = (panel, active) => {
     column.append(card);
     return column;
   }
+  function facebookLabel(key) {
+    const slot = data.facebookSetup?.channels.find(item => item.slot === key);
+    return [t("facebook_" + (slot?.channel || key.split("-")[0])), slot?.label, slot?.account]
+      .filter(Boolean)
+      .join(" · ");
+  }
+  let selectedFacebook = /^#facebook-register=((?:page|personal)(?:-[\w-]{24})?)$/.exec(location.hash)?.[1];
+  if (selectedFacebook) history.replaceState(history.state, "", location.pathname + location.search);
+  function openFacebook() {
+    const key = selectedFacebook;
+    selectedFacebook = null;
+    if (
+      !data.canManage ||
+      !data.enabled ||
+      !data.endpoint ||
+      !data.facebookChannels?.includes(key) ||
+      data.clients.some(c => c.facebookChannel === key)
+    )
+      return;
+    registration();
+    editor.querySelector("#mcp-facebook_messages_list")?.click();
+    const select = editor.querySelector("#mcp-facebook-channel");
+    if (select) {
+      select.value = key;
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+  }
+  const batchSize = 24;
+  let visibleClients = batchSize;
   function showClients() {
     const header = box(row + " mb-4");
     const tools = box("d-flex flex-wrap gap-2");
     tools.append(button("reload", "light", () => refresh(), "arrows-circle"));
-    const { clients, limit, canManage, endpoint } = data;
-    if (canManage && endpoint && data.tools.length && clients.length < limit)
-      tools.append(button("new", "light-primary", registration, "plus"));
-    header.append(el("h3", t("clients") + " (" + clients.length + "/" + limit + ")", "fs-4 fw-bold mb-0"), tools);
+    const { clients, canManage, endpoint } = data;
+    if (canManage && endpoint && data.tools.length) tools.append(button("new", "light-primary", registration, "plus"));
+    header.append(el("h3", t("clients") + " (" + clients.length + ")", "fs-4 fw-bold mb-0"), tools);
     list.replaceChildren(header);
-    if (!canManage || !data.tools.length || !endpoint || clients.length >= limit) closeForm();
+    if (!canManage || !data.tools.length || !endpoint) closeForm();
+    for (const { api } of bots) api.reconcile(clients);
     if (clients.length) {
       const grid = box("row gy-4 mx-0");
-      for (const client of clients) grid.append(clientCard(client));
       list.append(grid);
+      const more = button("moreClients", "light-primary", () => {
+        visibleClients += batchSize;
+        appendCards();
+      });
+      function appendCards() {
+        for (const client of clients.slice(grid.childElementCount, visibleClients)) grid.append(clientCard(client));
+        more.hidden = grid.childElementCount >= clients.length;
+      }
+      appendCards();
+      list.append(more);
     } else {
       const empty = box("rounded border border-dashed text-center py-8 px-4");
       empty.append(
@@ -940,7 +1432,6 @@ window.renderMcp = (panel, active) => {
       list.append(empty);
     }
     if (canManage && !data.tools.length) list.append(note("noTools"));
-    if (clients.length >= limit) list.append(note("limit"));
     list.hidden = false;
   }
   const pages = window.mcpWorkspace({
@@ -962,6 +1453,16 @@ window.renderMcp = (panel, active) => {
     note,
     signal,
     snapshot: () => data,
+    registerReport: revision => {
+      if (!editor.hidden || !data.canManage) return;
+      registration();
+      editor.querySelector('input[name="tool"][value="addon_report"]')?.click();
+      const select = editor.querySelector("#mcp-addon-report");
+      if (select) {
+        select.value = revision;
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+    },
     dismiss: () => {
       closeForm();
       closeInspector();
@@ -998,6 +1499,7 @@ window.renderMcp = (panel, active) => {
       showSummary();
       showClients();
       pages.update();
+      if (selectedFacebook) openFacebook();
       if (!data.enabled || !data.canManage) expireReview();
     } catch {
       if (!live()) return;
@@ -1045,27 +1547,31 @@ window.renderMcp = (panel, active) => {
       const proposing = client.tool === "task_retry_request";
       if (client.mikaDevice)
         card.append(line("mikaDevice", client.mikaDevice), note("mika_task_proposeHint", "warning"));
+      if (client.parameters) card.append(note(client.tool + "Hint", "warning"));
       if (proposing) card.append(note("task_retry_requestHint"));
       if (sending) card.append(note("notifyvn_sendHint"));
-      const background = client.tool === "bundle" && client.durationHours !== 8;
+      if (client.tool === "chatgpt_exchange") card.append(note("chatgpt_exchangeHint"));
+      const background = (client.durationHours ?? 8) !== 8;
       card.append(note(background ? "longWarning" : "loginWarning", background ? "warning" : "info"));
       const decide = accept =>
         act({
           secure: accept,
           confirm: accept
-            ? proposing
-              ? "confirmRequests"
-              : background
-                ? "confirmBackground"
-                : sending
-                  ? "confirmSend"
-                  : "confirmApprove"
+            ? background
+              ? "confirmBackground"
+              : client.parameters
+                ? "confirmApp"
+                : proposing
+                  ? "confirmRequests"
+                  : sending
+                    ? "confirmSend"
+                    : "confirmApprove"
             : null,
           perform: async () => {
             const { redirect } = await request("/consent/decide", "POST", {
               request: handle,
               accept,
-              ...(accept && background ? { background: true } : {})
+              ...(accept && background ? { background: true, independent: true } : {})
             });
             if (!live()) return;
             const url = new URL(redirect);
@@ -1113,9 +1619,22 @@ window.renderMcp = (panel, active) => {
   socket?.on("permissions:changed", permissionsChanged);
   for (const event of ["mcp:changed", "connect"]) socket?.on(event, changed);
   loading();
-  refresh().then(inspect);
+  refresh().then(async () => {
+    if (planCallback && data?.canChatgpt && live()) {
+      const pane = root.querySelector("#mcp-nav-chatgpt");
+      await act({
+        perform: async () => {
+          const state = await request("/chatgpt/view", "POST", {});
+          const res = await request("/chatgpt/finish", "POST", { ...planCallback, revision: state.revision });
+          App.toast(t(res.error ? "cg_" + res.error : "cg_connected"), !!res.error);
+        }
+      });
+      if (live() && pane) window.bootstrap.Tab.getOrCreateInstance(pane).show();
+    } else await inspect();
+  });
   return () => {
     controller.abort();
+    closeForm();
     pages.clear();
     closeInspector();
     socket?.off("permissions:changed", permissionsChanged);

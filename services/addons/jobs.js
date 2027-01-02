@@ -2,6 +2,7 @@
 const queue = require("../jobQueue");
 const CoreJob = require("../../models/CoreJob");
 const AppError = require("../appError");
+const limitService = require("./limits");
 
 module.exports = (id, limits) => {
   const prefix = "addon." + id + ".";
@@ -59,10 +60,14 @@ module.exports = (id, limits) => {
         count = 0;
       }
       if (limits.jobsPerMinute && ++count > limits.jobsPerMinute) throw new AppError(429, "addons.budget_exceeded");
-      return queue.enqueue(name, payload, {
-        ...options,
-        dedupeKey: options.dedupeKey ? "addon:" + id + ":" + String(options.dedupeKey).slice(0, 100) : undefined
-      });
+      // The queue can start its next drain timer here. Never retain the
+      // submitting request's policy or user in that recurring loop.
+      return limitService.context.run(undefined, () =>
+        queue.enqueue(name, payload, {
+          ...options,
+          dedupeKey: options.dedupeKey ? "addon:" + id + ":" + String(options.dedupeKey).slice(0, 100) : undefined
+        })
+      );
     },
     async state(jobId) {
       if (!/^[a-f0-9]{24}$/.test(String(jobId))) return null;

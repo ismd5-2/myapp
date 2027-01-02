@@ -14,7 +14,12 @@ const { COOKIE_NAME, ANALYTICS_VALUE } = require("../../services/cookieConsent")
 test(
   "analytics vi/en mobile/desktop shows authenticated identities and affiliate sources live with safe text",
   { timeout: 600000 },
-  async () => {
+  async t => {
+    const lookups = [];
+    t.mock.method(require("../../services/cronHttp"), "runHttp", async ({ url }) => {
+      lookups.push(url);
+      return { response: JSON.stringify({ ip: "8.8.8.8", org: "Example <img onerror=attack()>", country: "US" }) };
+    });
     const uri = process.env.UI3_COMPLETION_MONGO_URI || process.env.WALLET_MONGO_URI || "";
     if (process.env.UI3_COMPLETION_MONGO_URI)
       assert.equal(uri, "mongodb://127.0.0.1:37179/app_ci?directConnection=true");
@@ -72,7 +77,11 @@ test(
         await page.setBypassServiceWorker(true);
         await page.setViewport({ width, height: 850 });
         await page.evaluateOnNewDocument(theme => localStorage.setItem("data-bs-theme", theme), matrixTheme);
-        await page.setUserAgent("Mozilla/5.0 Chrome/130.0.0.0 Safari/537.36");
+        await page.setUserAgent(
+          index === 1
+            ? "Mozilla/5.0 (Linux; Android 16; SM-A576B) AppleWebKit/537.36 Chrome/159.0.0.0 Mobile Safari/537.36"
+            : "Mozilla/5.0 Chrome/130.0.0.0 Safari/537.36"
+        );
         await page.setCookie(
           ...(await sessionCookies(base, sessions[index].token)),
           { name: "lang", value: lang, url: base },
@@ -99,6 +108,15 @@ test(
           member.on("pageerror", e => errors.push(e.message));
           await member.goto(base + "/?utm_source=google&utm_campaign=qa", { waitUntil: "domcontentloaded" });
           await member.waitForFunction(() => App.socket?.connected);
+          if (lang === "vi" && matrixTheme === "light" && width === 390) {
+            const status = await member.evaluate(() =>
+              App.request("/api/admin/analytics/ip-info", { method: "POST", body: { ip: "8.8.8.8" } }).catch(
+                error => error.status
+              )
+            );
+            assert.equal(status, 403);
+            assert.equal(lookups.length, 0);
+          }
           await admin.goto(base + "/admin?tab=analytics", { waitUntil: "domcontentloaded" });
           await admin.waitForSelector("[data-analytics-sources]");
           await admin.waitForFunction(() =>
@@ -178,6 +196,44 @@ test(
             document.querySelector("[data-admin-panel]")?.textContent.includes(App.t("analytics_v2.current_account"))
           );
           assert.ok((await admin.$eval("[data-admin-panel]", e => e.textContent)).includes("Known Member"));
+          await admin.waitForFunction(() =>
+            document.querySelector("[data-analytics-visits]")?.textContent.includes("Samsung Galaxy A57")
+          );
+          await admin.evaluate(() => {
+            const row = [...document.querySelectorAll("[data-analytics-visits] tbody tr")].find(row =>
+              row.textContent.includes("Samsung Galaxy A57")
+            );
+            row.querySelector("button").click();
+          });
+          const detailText = await admin.$eval("[data-visit-detail]", row => row.textContent);
+          assert.match(detailText, /Samsung Galaxy A57/);
+          assert.match(detailText, /Android 16/);
+          assert.doesNotMatch(detailText, /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/);
+          assert.doesNotMatch(await admin.$eval("[data-admin-panel]", el => el.textContent), /Mozilla\/5\.0/);
+          assert.ok(await admin.$("[data-analytics-ip-info]:disabled"));
+          assert.equal(lookups.length, 0);
+          await admin.evaluate(() => {
+            const item = { visitorId: "ip-fixture", ip: "8.8.8.8", network: { kind: "client" } };
+            const detail = { visitors: 1, items: [item] };
+            window.dispatchEvent(new CustomEvent("analytics:online", { detail }));
+          });
+          const ipButton = await admin.waitForSelector("[data-analytics-ip-info]:enabled");
+          assert.equal(
+            await ipButton.evaluate(el => el.textContent),
+            lang === "vi" ? "Xem thông tin IP" : "View IP info"
+          );
+          assert.equal(lookups.length, 0);
+          await ipButton.evaluate(button => {
+            button.click();
+            button.click();
+          });
+          await admin.waitForFunction(() =>
+            document.querySelector(".swal2-html-container")?.textContent.includes("Example <img onerror=attack()>")
+          );
+          assert.deepEqual(lookups.splice(0), ["https://ipinfo.io/8.8.8.8/json"]);
+          assert.equal(await admin.$(".swal2-html-container img"), null);
+          await admin.click(".swal2-confirm");
+          await admin.waitForSelector(".swal2-popup", { hidden: true });
           await admin.screenshot({
             path: "/tmp/analytics-shots/" + lang + "-" + matrixTheme + "-" + width + ".png",
             fullPage: true

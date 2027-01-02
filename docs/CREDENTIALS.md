@@ -1,6 +1,16 @@
-# Secrets / Credentials Center — core 1.25.0
+# Bí mật / Thông tin xác thực · 1.193.0
 
-Admin → **Hệ Thống Nâng Cao** → **Secrets / Credentials**. Hệ Thống Nâng Cao là tab riêng ở Admin Dashboard, không còn nằm trong Hệ thống. Giữ ID core và đường dẫn /admin?tab=core; các tab chức năng lõi cũ giữ ID/API hiện tại.
+Admin → Hệ thống nâng cao → API & kết nối → **Bí mật / Thông tin xác thực** (`/admin?tab=core&coreTab=credentials`).
+
+## Lọc và xử lý
+
+Bốn số đếm luôn tính trên toàn danh sách mà người dùng được xem. Nhấn một số để lọc, nhấn lại để bỏ lọc nhanh. **Đã cấu hình** và **Chưa cấu hình** chia danh sách theo việc đã có giá trị hay chưa. Dịch vụ không dùng có thể để trống. **Chưa mã hóa** và **Cần kiểm tra** là các tập con có thể trùng nhau trong nhóm đã cấu hình.
+
+- **Chưa mã hóa** chỉ tính cấu hình cũ lưu dạng văn bản thuần. Chọn **Thao tác → Mã hóa bản ghi cũ** và xác nhận để giữ nguyên giá trị đang dùng.
+- **Cần kiểm tra** gồm mục đã có giá trị nhưng chưa kiểm tra, cần kiểm tra lại sau thay đổi hoặc lần kiểm tra cuối thất bại. Các mục do phân hệ khác hoặc máy chủ tự quản lý không thuộc nhóm này. Chọn **Kiểm tra** và đọc phương thức trong hộp xác nhận trước khi tiếp tục.
+- Tìm theo nhà cung cấp, phân hệ, nhãn hoặc ID (ví dụ `smtp_password`). Có thể gõ tiếng Việt không dấu và kết hợp với bộ lọc nhà cung cấp, lưu trữ, kết quả kiểm tra. Không nhập bí mật vào ô tìm kiếm. **Làm mới** giữ bộ lọc và trang hiện tại khi phân trang. **Xóa bộ lọc** đưa về trang đầu.
+- Chọn **Thêm** cho mục còn trống hoặc **Thay giá trị** trong menu của mục đã cấu hình. Ô nhập luôn bắt đầu trống. Nếu dịch vụ đang dùng biến môi trường, lưu tại đây tạo cấu hình ưu tiên trong ứng dụng. Biến môi trường gốc giữ nguyên.
+- **Khóa mã hóa** đưa tới kho khóa hệ thống và sao lưu bên dưới. Xem ID đang ghi và các ID giữ để đọc. Xem trước chuyển đổi hiển thị khóa đích, máy chủ, thời hạn và số giá trị cần chuyển trên tổng đã mã hóa theo trường. Hủy bản xem trước nếu chưa sẵn sàng. Chỉ xác nhận chạy sau khi bảo quản khóa cũ độc lập. Xem trước lại sau 5 phút hoặc khi kho khóa thay đổi. Lịch sử chỉ gồm các lượt của người đang đăng nhập. Dừng ở ranh giới bản ghi không hoàn tác phần đã đổi.
 
 ## Phạm vi và quyền
 
@@ -15,7 +25,7 @@ secrets.read xem inventory metadata; secrets.write bao gồm quyền xem, cập 
 | S3/R2/MinIO | Config.backup_s3_access_key + backup_s3_secret_key | Cục bộ: đọc/giải mã và định dạng; kiểm tra bucket trong Sao lưu ngoài VPS |
 | Pusher | Config.pusher_secret | Cục bộ: đọc/giải mã và định dạng; không phát event |
 
-Google Login Client Secret, Facebook App Secret, Google reCAPTCHA Secret Key và Telegram Webhook Secret bổ sung từ core 1.26.0, dùng validation Cục bộ. Cấu hình/bật chức năng trong Website; xem AUTH_METHODS.md.
+Các mục đăng nhập, CAPTCHA, webhook, dịch thuật, Search Console và Object Storage dùng kiểm tra cục bộ. Khi có đích lưu trữ đang hoạt động, người có quyền ghi vẫn có thể kiểm tra cục bộ hai khóa của đích đó. Thay đổi khóa của đích đang dùng phải qua [quy trình lưu trữ](OBJECT_STORAGE.md).
 
 Server JWT, khóa mã hóa TOTP/credential, override khóa backup và MongoDB URI chỉ hiển thị có/chưa có từ môi trường, không có thời gian cập nhật đáng tin trong app. Sửa môi trường theo DEPLOYMENT.md rồi recreate app. Không thay khóa mã hóa trực tiếp trong dashboard. Web Push và Webhooks hiển thị inventory theo module; signing key webhook vẫn dùng lifecycle ở tab Webhooks. Không xoay riêng VAPID private key khiến public key/subscription mất tương thích. API Management quản lý key băm một chiều; không chuyển các key đó thành credential có thể đọc.
 
@@ -31,7 +41,15 @@ Giữ nguyên TOTP_ENCRYPTION_KEY cùng toàn bộ database khi backup/chuyển 
 
 ## Hành vi và API
 
-GET /api/admin/core/credentials hỗ trợ search/provider/page, luôn limit=10. Trả provider/module/label, fixed mask, presence/source/storage, updatedAt và trạng thái kiểm tra. Không có API đọc plaintext hoặc ciphertext.
+`GET /api/admin/core/credentials` hỗ trợ `search`, `provider`, `page` và `limit` (1–100, mặc định API là 10). Bảng `admin.credentials` sử dụng chế độ và kích thước trang hoặc lô của Admin. Ba bộ lọc bổ sung được áp dụng đồng thời trước khi phân trang.
+
+| Tham số | Giá trị |
+| --- | --- |
+| `scope` | `configured`, `missing`, `legacy`, `needsCheck` |
+| `storage` | `encrypted`, `environment`, `legacy`, `missing` |
+| `validation` | `valid`, `invalid`, `stale`, `unverified`, `managed` |
+
+Bỏ trống để không lọc. Giá trị không hỗ trợ trả HTTP 400. `total` là số kết quả khớp, còn `summary` chứa tổng toàn danh sách và số lượng từng nhóm `scope`. Mỗi dòng cho biết trạng thái lưu trữ, phiên bản khi áp dụng, dấu che cố định, lần cập nhật, cách kiểm tra, kết quả và khả năng thao tác. Không có API đọc giá trị gốc hoặc bản mã.
 
 PATCH /api/admin/core/credentials/:id nhận value mới và version từ inventory. Không nhận chuỗi rỗng, ciphertext có sẵn hoặc control characters. Secret provider dạng token/key không nhận whitespace; token Telegram kiểm tra cấu trúc. Center không tạo token bên nhà cung cấp: người vận hành thay token ở provider rồi nhập giá trị mới.
 
@@ -42,4 +60,4 @@ Version HMAC gồm giá trị, timestamp và cấu hình liên quan. CAS trên d
 
 Cache-Control no-store cho toàn router. Audit credential.update/protect/validate chỉ có provider/storage/status/mode. Socket admin:credentials chỉ invalidation rỗng gửi tới secrets.read; dùng App.socket, hủy listener khi rời tab, tải lại khi reconnect/visible và không polling.
 
-Giao diện Metronic dùng App.actionMenu, input password không điền secret cũ, xác nhận trước ghi/kiểm tra. Hủy không gọi API; clear input sau thao tác và khi rời trang. Bảng tải 10 dòng, append 10 bằng App.infiniteTable. Reader không có thao tác ghi. Kiểm thử gồm MongoDB quyền/CAS/encryption/fallback/stale validation/audit/socket và browser điều hướng/Hủy/Lưu/protect/reader/mobile/cleanup.
+Biểu mẫu xóa giá trị khi hủy, sau mỗi lần gửi và khi rời trang. Thay đổi đồng thời trả HTTP 409, người thao tác cần xem lại dòng mới trước khi nhập lại. Trên điện thoại mỗi dòng chuyển thành thẻ, vẫn dùng cùng bộ lọc, phân trang và quyền truy cập.

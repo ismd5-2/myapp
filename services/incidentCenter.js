@@ -84,16 +84,17 @@ async function updatePolicies(req, input) {
     if (!definition(id).auto || typeof enabled !== "boolean") throw new AppError(400, "errors.validation");
     rules[id] = enabled;
   }
+  const audited = await require("./audit").record(req, {
+    action: "incident.policy",
+    resource: "incident",
+    metadata: { paused: input.paused, rules, expectedRevision: input.revision }
+  });
+  if (!audited) throw new AppError(503, "repair_center.audit_unavailable");
   await Policy.updateOne(
     { _id: "global" },
     { $setOnInsert: { revision: 0, paused: false, rules: {} } },
     { upsert: true }
   );
-  await require("./audit").record(req, {
-    action: "incident.policy",
-    resource: "incident",
-    metadata: { paused: input.paused, rules, expectedRevision: input.revision }
-  });
   const changed = await Policy.findOneAndUpdate(
     { _id: "global", revision: input.revision },
     {
@@ -246,8 +247,8 @@ async function detail(req, id, query = {}) {
       logs: "/admin?tab=logs",
       health: "/admin?tab=health",
       jobs: "/admin?tab=tasks&taskTab=queue",
-      email: "/admin?tab=email",
-      fleet: "/admin?tab=vps"
+      email: "/admin?tab=emails",
+      fleet: "/admin?tab=core&coreTab=loadbalancer"
     }
   };
 }

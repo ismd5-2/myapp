@@ -13,7 +13,7 @@ window.renderReleaseSmoke = (panel, vi, options = {}) => {
     return el;
   };
   const request = async (path, options) => (await App.request(path, options)).data;
-  const fmt = value => (value ? new Date(value).toLocaleString(vi ? "vi-VN" : "en-US") : "—");
+  const fmt = value => (value ? App.formatDateTime(value) : "—");
   const shortSha = value => (value ? String(value).slice(0, 9) : "UNKNOWN");
   const statusMeta = status =>
     ({

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import io
 import json
 from pathlib import Path
 import re
@@ -26,6 +27,25 @@ def checksum(path: Path) -> tuple[str, int]:
             size += len(chunk)
             sha.update(chunk)
     return sha.hexdigest(), size
+
+
+def github_client(bootstrap: bytes, client: bytes, repository: str, repository_id: str):
+    """Bind the source verified by Actions before inventory hashing and signing."""
+    from online_install import REPO_SLUG, REPO_ID
+
+    if (not REPO_SLUG.fullmatch(repository) or ".." in repository or repository.endswith("/.")
+            or not REPO_ID.fullmatch(repository_id)):
+        raise DistributionError("Invalid GitHub channel identity")
+    old_pin = hashlib.sha256(client).hexdigest().encode()
+    for key, value in (("CHANNEL_REPOSITORY", repository), ("CHANNEL_ID", repository_id)):
+        marker = f'{key} = "" or '.encode()
+        if client.count(marker) != 1:
+            raise DistributionError("Missing GitHub client template")
+        client = client.replace(marker, f'{key} = "{value}" or '.encode())
+    if bootstrap.count(b"channel_repository=''") != 1 or bootstrap.count(b"client_sha256='" + old_pin + b"'") != 1:
+        raise DistributionError("Bootstrap and client source mismatch")
+    bootstrap = bootstrap.replace(b"channel_repository=''", f"channel_repository='{repository}'".encode())
+    return bootstrap.replace(old_pin, hashlib.sha256(client).hexdigest().encode()), client
 
 
 def build(args) -> dict:
@@ -50,6 +70,16 @@ def build(args) -> dict:
                 continue
             key = "payload/" + str(source.relative_to(root)).replace("\\", "/")
             members[validate_relative(key)] = source
+    rendered = {}
+    if getattr(args, "github_channel", False):
+        from online_install import REPOSITORY, REPOSITORY_ID
+
+        if args.app_mirror:
+            raise DistributionError("GitHub releases must use the original GHCR digest")
+        boot, client = ("payload/standalone-installer/" + name for name in ("bootstrap.sh", "online_install.py"))
+        rendered[boot], rendered[client] = github_client(
+            members[boot].read_bytes(), members[client].read_bytes(), REPOSITORY, REPOSITORY_ID
+        )
     images = {}
     for name in ("app", "mongodb", "redis"):
         image_path = getattr(args, name)
@@ -72,7 +102,10 @@ def build(args) -> dict:
     files = {}
     total = 0
     for name, source in members.items():
-        sha, size = checksum(source)
+        if name in rendered:
+            sha, size = hashlib.sha256(rendered[name]).hexdigest(), len(rendered[name])
+        else:
+            sha, size = checksum(source)
         total += size
         if total > MAX_BYTES:
             raise DistributionError("Package exceeds 12 GiB limit")
@@ -94,7 +127,8 @@ def build(args) -> dict:
             info = zipfile.ZipInfo(name, (1980, 1, 1, 0, 0, 0))
             info.external_attr = 0o100600 << 16
             info.compress_type = zipfile.ZIP_STORED if name.endswith(".tar") else zipfile.ZIP_DEFLATED
-            with archive.open(info, "w", force_zip64=True) as output, source.open("rb") as src:
+            stream = io.BytesIO(rendered[name]) if name in rendered else source.open("rb")
+            with stream as src, archive.open(info, "w", force_zip64=True) as output:
                 for chunk in iter(lambda: src.read(1024 * 1024), b""):
                     output.write(chunk)
     sha, length = checksum(args.output)
@@ -110,6 +144,7 @@ def main() -> int:
     parser.add_argument("--version", required=True)
     parser.add_argument("--commit", required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--github-channel", action="store_true", help="Bind the verified Actions source to public clients")
     parser.add_argument("--app-mirror", help="Approved HTTPS registry mirror with the identical app digest")
     for name in ("app", "mongodb", "redis"):
         parser.add_argument("--" + name, type=Path, help="Verified docker save tar file")

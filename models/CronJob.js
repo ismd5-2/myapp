@@ -52,6 +52,7 @@ const cronJobSchema = new mongoose.Schema(
       body: { type: String, default: "" },
       timeoutSeconds: { type: Number, min: 1, max: 300, default: 10 },
       redirectSuccess: { type: Boolean, default: false },
+      outbound: { type: String, maxlength: 36, default: "inherit" },
       saveResponse: { type: Boolean, default: true }
     },
     runId: { type: String, default: null },

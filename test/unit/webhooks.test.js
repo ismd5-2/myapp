@@ -74,3 +74,39 @@ test("callbacks use public-address validation and webhook-specific permissions",
     "webhooks.write"
   );
 });
+
+test("webhook rules preserve types, use own fields and reject ambiguous policies", () => {
+  const rules = require("../../services/webhookRules");
+  const envelope = { event: "order.created", data: { value: 42, paid: true, tag: 'one"two' } };
+  const config = rules.normalize({
+    headers: { "X-Team": "ops" },
+    conditions: [
+      { field: "data.paid", op: "eq", value: true },
+      { field: "data.value", op: "gt", value: 40 },
+      { field: "data.tag", op: "contains", value: "two" }
+    ],
+    template: { content: "{{event}} · {{data.tag}}", nested: [{ n: "{{data.value}}", missing: "{{data.none}}" }] }
+  });
+  assert.equal(rules.matches(config, envelope), true);
+  assert.equal(rules.matches(config, { ...envelope, data: { ...envelope.data, paid: "true" } }), false);
+  assert.deepEqual(rules.render(config.template, envelope), {
+    content: 'order.created · one"two',
+    nested: [{ n: 42, missing: null }]
+  });
+  for (const headers of [
+    { "X-Webhook-Signature": "bypass" },
+    { "X-Test": "a\nb" },
+    { Host: "a" },
+    { "X-Api-Key": "abc" },
+    { "X-Test": "one", "x-test": "two" }
+  ])
+    assert.throws(() => rules.normalize({ headers }), { statusCode: 400 });
+  for (const input of [
+    { conditions: [{ op: "exists", field: "data.__proto__.x" }] },
+    { template: { id: "{{data.constructor}}" } },
+    { pauseAfter: 1, alertAfter: 2 },
+    { probeMinutes: 0 },
+    { conditions: [{ field: "data.foo", op: "eval" }] }
+  ])
+    assert.throws(() => rules.normalize(input), { statusCode: 400 });
+});

@@ -32,8 +32,13 @@ function clean(value, key = "", depth = 0) {
   if (typeof value === "string")
     return value
       .slice(0, key === "stack" ? 12000 : key === "body" ? 20000 : 4000)
+      .replace(/mcpc_[\w-]{43}/g, "[client]")
+      .replace(/(\/api\/admin\/core\/(?:zalo|telegram|mcp\/facebook)\/api\/)[\w%-]+/g, "$1[account]")
+      .replace(/(\/(?:zalo|telegram-bot|telegram)\/webhook\/)[\w%-]+/g, "$1[bot]")
+      .replace(/(\/verify\s+)[\w-]{24}/g, "$1[redacted]")
       .replace(/(Bearer\s+)\S+/gi, "$1[redacted]")
       .replace(/(\b(?:mongodb(?:\+srv)?|https?):\/\/)[^/@\s]+@/gi, "$1[redacted]@")
+      .replace(/\/bot\d+(?::|%3A)[^/\s]+/gi, "/bot[redacted]")
       .replace(/\b(password|secret|token|(?:api|access)[_-]?key)\s*[:=]\s*[^\s,}]+/gi, "$1=[redacted]")
       .replace(/((?:[?&]|&amp;)(?:token|key|secret|password|code)=)[^\s&#]+/gi, "$1[redacted]")
       .replace(/[\r\n\u0000-\u001f]/g, " ");

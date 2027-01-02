@@ -9,6 +9,7 @@ const crypto = require("crypto");
 const ejs = require("ejs");
 const navigation = require("./pageNavigation");
 const registration = require("./registrationPolicy");
+const siteTime = require("./siteTime");
 
 const preview = process.env.STAGING_SANDBOX === "true" && process.env.CODE_EDITOR_PREVIEW_SANDBOX === "true";
 const cache = process.env.NODE_ENV === "production" && !preview;
@@ -59,6 +60,7 @@ function siteConfig() {
     site_theme: ["light", "dark", "system"].includes(c.site_theme) ? c.site_theme : "system",
     site_page_loader: c.site_page_loader === "metronic" ? "metronic" : "skeleton",
     site_language: require("./i18n").normalize(c.site_language),
+    ...siteTime.settings(),
     custom_code_version: Number(c.custom_code_version || 1) || 1,
     registration_enabled: registration.enabled(),
     site_announcement_enabled: c.site_announcement_enabled === true,
@@ -70,6 +72,7 @@ function legacyData(req, data = {}, renderContent = "home/content") {
   const user = req?.user || null;
   return {
     siteLayout: {},
+    formatDateTime: siteTime.formatDateTime,
     ...data,
     user,
     configs: globalThis.configs || {},
@@ -82,6 +85,8 @@ function legacyData(req, data = {}, renderContent = "home/content") {
     csrfToken: req?.csrfToken ? req.csrfToken() : "",
     cspNonce: req?.cspNonce || "",
     cspScope: req?.res?.get?.("X-App-CSP-Scope") || null,
+    realtimeAppsVisible:
+      require("./realtimeApps/policy").configured && require("./realtimeApps/policy").permitted(user),
     adminGrants: require("./permissionEngine").effective(user).grants,
     i18n: { language: req?.lang || "vi", t, messages: {} },
     systemData: {
@@ -186,13 +191,21 @@ function page(pageName, title, options = {}) {
       if (
         pageName !== "admin" &&
         !pageName.startsWith("wallet/") &&
+        !pageName.startsWith("realtime/") &&
         !pageName.startsWith("shop/") &&
         !pageName.startsWith("affiliate/") &&
         !pageName.startsWith("support/") &&
         !pageName.startsWith("mobile/") &&
         !AUTH_MAP[pageName]
       )
-        data.siteLayout = await require("./siteLayout").published({ user: req.user, title: resolvedTitle });
+        data.siteLayout = await require("./siteLayout").published({
+          user: req.user,
+          title: resolvedTitle,
+          contact: mapped === "contact/content",
+          t: data.t,
+          lang: data.lang,
+          contactEmail: data.systemData.dynamicConfig.site_contact_email
+        });
       if (data.siteLayout?.publicationRevision)
         data.systemData.dynamicConfig.custom_code_version = data.siteLayout.publicationRevision;
       const standalone = Boolean(AUTH_MAP[pageName]) || pageName === "maintenance";

@@ -698,6 +698,7 @@ async function readProduction(force = false) {
       result = { ...cachedProduction, transportError: productionTransport(error).vars };
     }
     if (epoch !== profileEpoch) throw Error("production_source_changed");
+    require("./productionUpdate").observe(result);
     cachedProduction = result;
     productionReadAt = Date.now();
     pendingProduction = null;
@@ -721,6 +722,8 @@ function publishProduction(data) {
 }
 
 function productionRunning(data) {
+  if (data?.recovery && !data.recovery.stale && !["active", "rolled_back", "blocked"].includes(data.recovery.phase))
+    return true;
   return data?.runs?.some(run =>
     ["queued", "in_progress", "waiting", "pending", "requested", "requested_unconfirmed"].includes(run.status)
   );
@@ -792,6 +795,8 @@ async function productionAction(command) {
   const setup = command.startsWith("production-setup ");
   try {
     const result = await run(command);
+    if (command.startsWith("production-deploy ") && result.started === true)
+      require("./productionUpdate").signal(result.job, true);
     if (setup) {
       setupFailure = null;
       emitAll("system:updates:setup", acceptSetup(result));
@@ -882,7 +887,8 @@ async function publishChanges(data, { forceMeta = false } = {}) {
     lastPublished = data;
     return;
   }
-  if (data?.production) publishProduction(data.production);
+  // A slower status/CI response may predate a run already seen by the socket.
+  if (data?.production && data.production === cachedProduction) publishProduction(data.production);
 
   const previous = lastPublished;
   if (!previous) {
@@ -922,18 +928,21 @@ async function publishChanges(data, { forceMeta = false } = {}) {
 async function check() {
   let data;
   try {
-    data = normalized({
-      ...(await run("check")),
-      safety: await require("./releaseAssessment")
-        .safety()
-        .catch(() => null)
-    });
+    const epoch = profileEpoch;
+    const [snapshot] = await Promise.all([run("check"), readProduction(true)]);
+    const safety = await require("./releaseAssessment")
+      .safety()
+      .catch(() => null);
+    if (epoch !== profileEpoch) throw Error("production_source_changed");
+    // A live refresh can finish while the version or recovery checks are pending.
+    data = normalized({ ...snapshot, production: cachedProduction, safety });
   } catch (error) {
     throw productionTransport(error, "check_git_origin");
   }
   last = data;
   await publishChanges(data, { forceMeta: true });
-  if (["queued", "running"].includes(data?.state?.status) && watchers.size) startTimer();
+  if (watchers.size && (["queued", "running"].includes(data.state?.status) || productionRunning(data.production)))
+    startTimer();
   return data;
 }
 

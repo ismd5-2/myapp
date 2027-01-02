@@ -22,6 +22,8 @@ const schema = new mongoose.Schema(
     lastError: { type: String, default: "" },
     statusCode: { type: Number, default: 0 },
     durationMs: { type: Number, default: 0 },
+    probeKey: String,
+    sendAfter: Date,
     jobId: { type: mongoose.Schema.Types.ObjectId, ref: "CoreJob", default: null },
     finishedAt: { type: Date, default: null }
   },

@@ -12,6 +12,74 @@ spec.loader.exec_module(host)
 
 
 class NginxHostTest(unittest.TestCase):
+    def test_source_install_configures_only_app_once_and_rolls_back(self):
+        domain = 'app.example.org'
+        url = 'https://' + domain
+        neighbor = 'server { server_name other.example.org; location / { proxy_pass http://127.0.0.1:3100; } }\n'
+        original = neighbor + (
+            'server {\n server_name app.example.org;\n # proxy_pass_header X-Accel-Buffering;\n'
+            ' location / { proxy_pass http://127.0.0.1:3100; }\n'
+            ' location ^~ /api/ { deny 192.0.2.0/24; add_header Foo "}"; proxy_pass http://127.0.0.1:3100; }\n}\n'
+        )
+        candidate = original.replace('3100; }\n}', '3100; proxy_pass_header X-Accel-Buffering; }\n}')
+        self.assertEqual(host.notifyvn_route(original, domain, 3100), candidate)
+        self.assertIsNone(host.notifyvn_route(original, domain, 3000))
+        self.assertIsNone(host.notifyvn_route(original, 'wrong.example.org', 3100))
+        with self.assertRaisesRegex(ValueError, 'ambiguous'):
+            host.notifyvn_route(original, None, 3100)
+        self.assertIsNone(host.notifyvn_route(original.replace(domain, domain + ' alias.test'), domain, 3100))
+        self.assertIsNone(host.notifyvn_route('# ' + neighbor, 'other.example.org', 3100))
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            binary = str(root / 'nginx')
+            Path(binary).touch()
+            path = root / 'app.conf'
+            dump = '# configuration file ' + str(path) + ':\n' + original
+            path.write_text(original)
+            path.chmod(0o640)
+            with (
+                patch.object(host, 'NGINX_SITES', {binary: (root,)}),
+                patch.object(host, 'trusted', side_effect=lambda path: Path(path)),
+                patch.object(host, 'policy', return_value={}),
+                patch.object(host.os, 'geteuid', return_value=0),
+                patch.object(host, 'command', return_value=(0, dump)) as command,
+            ):
+                self.assertEqual(host.setup_notifyvn(url, 3100), 'configured')
+                self.assertEqual(path.read_text(), candidate)
+                self.assertEqual(path.stat().st_mode & 0o777, 0o640)
+                self.assertEqual(host.setup_notifyvn(url, 3100), 'current')
+                self.assertEqual([call.args[0][1:] for call in command.call_args_list],
+                                 [['-T'], ['-t'], ['-s', 'reload'], ['-T']])
+                path.write_text(original)
+                command.return_value = (0, dump + 'proxy_ignore_headers X-Accel-Buffering;')
+                self.assertEqual(host.setup_notifyvn(url, 3100), 'custom-header-policy')
+                for failure in ([(0, dump), ValueError('test')], [(0, dump), (0, ''), ValueError('reload'),
+                                                                    (0, ''), (0, '')]):
+                    command.side_effect = failure
+                    with self.assertRaises(ValueError):
+                        host.setup_notifyvn(url, 3100)
+                    self.assertEqual(path.read_text(), original)
+                with patch.object(host.os, 'geteuid', return_value=1000):
+                    self.assertEqual(host.setup_notifyvn(url, 3100), 'requires-root')
+                with patch.object(host, 'policy', return_value={'autoProvision': False}):
+                    self.assertEqual(host.setup_notifyvn(url, 3100), 'disabled')
+
+    def test_installer_and_manager_routes_do_not_bypass_auth_or_duplicate(self):
+        domain = 'app.example.org'
+        config = host.https_config(domain, 'http://127.0.0.1:3100', app=True)
+        self.assertEqual(config.count('proxy_buffering off;'), 1)
+        self.assertEqual(config.count('proxy_set_header Host $host;'), 2)
+        self.assertEqual(host.notifyvn_route(config, domain, 3100), config)
+        self.assertNotIn(host.NOTIFYVN_PATH, host.https_config(domain, 'http://127.0.0.1:3100'))
+        self.assertNotIn(host.NOTIFYVN_PATH, host.https_config(domain))
+        for name, port in [('nginx.ismd5.conf.example', 3000), ('nginx.lb-a.https.example', 13000)]:
+            template = (Path(__file__).resolve().parents[2] / 'deploy' / name).read_text()
+            site = 'server { server_name app.example.org;\n' + template + '}\n'
+            self.assertEqual(site.count('proxy_buffering off;'), 1)
+            self.assertEqual(host.notifyvn_route(site, domain, port), site)
+        site = 'server { server_name test.example; location / { proxy_pass http://localhost:3000/; } }'
+        self.assertIn(host.NOTIFYVN_PASS, host.notifyvn_route(site, None, 3000))
+
     def test_cloudflare_trust_scope_and_forwarded_header_are_idempotent(self):
         path = '/etc/nginx/ismd5-cloudflare-real-ip-fixture.inc'
         redirect = 'server {\n    listen 80;\n    server_name example.com;\n    return 301 https://example.com;\n}\n'
@@ -444,6 +512,7 @@ class NginxHostTest(unittest.TestCase):
             path, text = host.validate_site(valid)
             self.assertEqual(path, Path('/etc/nginx/conf.d/ismd5-managed-hello.conf'))
             self.assertTrue(text.startswith(host.MARKER))
+            self.assertEqual(text.count(host.NOTIFYVN_PASS), 1)
             for key, value in [('key', '../escape'), ('domain', 'x;load_module /tmp/a;'), ('upstream', 'http://evil'), ('port', 80), ('timeout', True)]:
                 with self.subTest(key=key), self.assertRaises(ValueError):
                     host.validate_site({**valid, key: value})

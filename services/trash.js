@@ -269,7 +269,7 @@ async function discard(resource, filter, req, own = false, options = {}) {
     if (!options.session?.inTransaction()) throw new AppError(409, "errors.validation");
     // Includes soft-deleted products, so restoring one cannot introduce a dangling category.
     if (await require("../models/CommerceProduct").exists({ category: current._id }).session(options.session))
-      throw new AppError(409, "errors.validation");
+      throw new AppError(409, "shop.category_in_use");
   }
   if (resource === "core.permission-roles") {
     if (!options.session?.inTransaction()) throw new AppError(409, "errors.validation");
@@ -306,7 +306,17 @@ async function discard(resource, filter, req, own = false, options = {}) {
         ...(resource === "core.cron-jobs"
           ? { enabled: false, nextRunAt: null, archivedAt: tombstone.deletedAt, updatedAt: tombstone.deletedAt }
           : {}),
-        ...(resource === "core.webhooks" ? { enabled: false, updatedAt: tombstone.deletedAt } : {}),
+        ...(resource === "core.webhooks"
+          ? {
+              enabled: false,
+              inboundAction: "off",
+              inboundEncrypted: "",
+              inboundOwner: null,
+              pausedUntil: null,
+              failureCount: 0,
+              updatedAt: tombstone.deletedAt
+            }
+          : {}),
         ...(resource === "core.products" ? { active: false, updatedAt: tombstone.deletedAt } : {})
       },
       ...(resource === "core.webhooks" ? { $inc: { deliveryGeneration: 1 } } : {}),

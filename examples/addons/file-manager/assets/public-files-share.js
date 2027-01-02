@@ -119,7 +119,7 @@
         meta.textContent =
           item.kind === "folder"
             ? tr("Thư mục", "Folder")
-            : size(item.bytes) + " · " + new Date(item.updatedAt).toLocaleString();
+            : size(item.bytes) + " · " + App.formatDateTime(item.updatedAt);
 
         info.append(title, meta);
         row.append(info);

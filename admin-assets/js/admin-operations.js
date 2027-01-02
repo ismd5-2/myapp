@@ -16,6 +16,7 @@
     active,
     request,
     reload,
+    onPurged,
     remote = false,
     signal
   }) => {
@@ -135,7 +136,7 @@
           warning += "\n" + App.t("frontend.trash.backup_purge_early_warning", { count: earlyCount, replacement });
         warning += " · " + total(selection) + "\n" + items.map(item => item.id).join("\n");
         if (!(await App.confirm(warning, { signal })) || !current()) return;
-        const auth = early ? { sensitive: true, strict: true, force: true, signal } : { signal };
+        const auth = early ? { sensitive: true, signal } : { signal };
         if (!(await App.ensureRecentAuth(auth)) || !current()) return;
         submitted = true;
         // A fast worker may finish over Socket.IO before HTTP 202 arrives.
@@ -197,6 +198,7 @@
         if (!list.childElementCount && !hasMore)
           list.append(node("p", App.t("frontend.trash.trash_is_empty_or_you_have_no_resource_access"), "text-muted"));
         App.toast(App.t("frontend.trash.backup_purge_done", { count: deleted }));
+        await onPurged?.();
       } catch (error) {
         if (!active()) return;
         App.toast(error.message, true);
@@ -388,6 +390,7 @@
                 const current = () => active() && generation === remoteGeneration;
                 const wrap = node("div", "", "table-responsive");
                 const table = node("table", "", "table table-row-dashed align-middle gy-4");
+                table.classList.add("backup-remote-table");
                 table.style.minWidth = "600px";
                 const head = node("thead"),
                   tr = node("tr", "", "text-muted fs-7 text-uppercase");
@@ -431,11 +434,9 @@
                             "text-success fs-8 fw-semibold"
                           )
                         );
-                      row.append(
-                        point,
-                        node("td", App.formatDateTime(item.at, vi ? "vi-VN" : "en-US")),
-                        node("td", String(item.bytes || 0) + " B")
-                      );
+                      const size = node("td", options.formatBytes?.(item.bytes) || String(item.bytes || 0) + " B");
+                      size.dataset.tableExport = String(item.bytes ?? "");
+                      row.append(point, node("td", App.formatDateTime(item.at, vi ? "vi-VN" : "en-US")), size);
                       const cell = node("td");
                       let busy = false;
                       const operate = async work => {
@@ -799,11 +800,8 @@
         [App.t("frontend.admin_operations.recipient"), detail.to],
         [App.t("login_security.state"), statusText(detail.status)],
         [App.t("frontend.admin_operations.attempts"), String(detail.attempts || 0)],
-        [
-          App.t("frontend.admin_operations.created"),
-          detail.createdAt ? new Date(detail.createdAt).toLocaleString() : ""
-        ],
-        [App.t("frontend.admin_operations.sent_2"), detail.sentAt ? new Date(detail.sentAt).toLocaleString() : ""]
+        [App.t("frontend.admin_operations.created"), detail.createdAt ? App.formatDateTime(detail.createdAt) : ""],
+        [App.t("frontend.admin_operations.sent_2"), detail.sentAt ? App.formatDateTime(detail.sentAt) : ""]
       ]) {
         const col = node("div", "", "col-md-6"),
           card = node("div", "", "border rounded p-3 h-100");
@@ -849,7 +847,11 @@
           body.append(node("div", label + ": " + (value || "—"), "text-break mb-2"));
         if (delivery.error)
           body.append(
-            node("pre", JSON.stringify(delivery.error, null, 2), "bg-light-danger rounded p-4 overflow-auto")
+            node(
+              "pre",
+              JSON.stringify(delivery.error, App.siteTime.jsonReplacer, 2),
+              "bg-light-danger rounded p-4 overflow-auto"
+            )
           );
       }
       const instance = bootstrap.Modal.getOrCreateInstance(modal);
@@ -1405,6 +1407,7 @@
     };
     retry.addEventListener("click", refresh);
     App.socket?.on("operations:changed", onUpdate);
+    const stopFeed = App.watchAdminFeed?.("operations", onConnect);
     App.socket?.on("connect", onConnect);
     onConnect();
     return () => {
@@ -1414,6 +1417,7 @@
       controllers.clear();
       retry.removeEventListener("click", refresh);
       form.onsubmit = null;
+      stopFeed?.();
       App.socket?.off("operations:changed", onUpdate);
       App.socket?.off("connect", onConnect);
     };

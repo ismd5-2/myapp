@@ -1,0 +1,36 @@
+<resources>
+    <string name="clock_archived">Đã lưu trữ</string>
+    <string name="clock_backup">Sao lưu</string>
+    <string name="clock_backup_verify">Xác minh bản sao lưu</string>
+    <string name="clock_disaster_recovery_drill">Diễn tập khôi phục</string>
+    <string name="clock_http">Yêu cầu HTTP</string>
+    <string name="clock_tmproxy">TMProxy</string>
+    <string name="clock_backup_cleanup">Dọn bản sao lưu</string>
+    <string name="clock_audit_cleanup">Dọn nhật ký kiểm toán</string>
+    <string name="clock_analytics_cleanup">Dọn dữ liệu phân tích</string>
+    <string name="clock_email_cleanup">Dọn email</string>
+    <string name="clock_system_log_cleanup">Dọn nhật ký hệ thống</string>
+    <string name="clock_retention_cleanup">Dọn theo thời hạn lưu</string>
+    <string name="clock_interval">Lặp theo khoảng</string>
+    <string name="clock_daily">Hằng ngày</string>
+    <string name="clock_weekly">Hằng tuần</string>
+    <string name="clock_monthly">Hằng tháng</string>
+    <string name="clock_scope">Phạm vi lịch</string>
+    <string name="clock_task">Loại tác vụ</string>
+    <string name="clock_details">Chi tiết lịch</string>
+    <string name="clock_seconds">Mỗi %1$d giây</string>
+    <string name="clock_weekdays">CN|T2|T3|T4|T5|T6|T7</string>
+    <string name="clock_expiry">Hết hạn · %1$s</string>
+    <string name="clock_last">Chạy gần nhất · %1$s</string>
+    <string name="clock_elapsed">Thời lượng · %1$d ms</string>
+    <string name="clock_forecast">Xem trước 5 mốc chạy</string>
+    <string name="clock_query">Tìm trạng thái hoặc thông báo</string>
+    <string name="clock_trigger">Nguồn kích hoạt</string>
+    <string name="clock_note">Mô phỏng từ hiện tại theo lịch đã chọn, kể cả lịch đang tắt. Giờ hiển thị theo thiết bị. Thao tác này không chạy tác vụ.</string>
+    <string name="clock_total">Tổng trong phạm vi</string>
+    <string name="clock_enabled">Đang bật</string>
+    <string name="clock_running">Đang chạy</string>
+    <string name="clock_failed">Lần cuối lỗi</string>
+    <string name="clock_overview">Số liệu toàn phạm vi trước khi tìm và lọc. Tổng kết quả là số lịch khớp.</string>
+    <string name="clock_matches">Tổng kết quả</string>
+</resources>

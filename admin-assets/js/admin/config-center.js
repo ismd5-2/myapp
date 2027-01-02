@@ -689,15 +689,16 @@ window.renderConfigCenter = async (host, ctx) => {
             row.append(cell);
           }
           const actions = node("td");
-          if (writable)
+          const manager =
+            { "email-studio": "layout", "website-settings": "site" }[item.meta.manager] || item.meta.manager;
+          if (manager ? ctx.canView(manager) : writable)
             actions.append(
               App.actionMenu([
                 {
-                  label: t(item.meta.manager ? "config_open_manager" : "config_edit"),
-                  action: () =>
-                    item.meta.manager ? ctx.show(item.meta.manager === "email-studio" ? "layout" : "site") : edit(item)
+                  label: t(manager ? "config_open_manager" : "config_edit"),
+                  action: () => (manager ? ctx.show(manager) : edit(item))
                 },
-                ...(!item.meta.manager
+                ...(!manager
                   ? [
                       {
                         label: t("config_reset"),
@@ -774,8 +775,8 @@ window.renderConfigCenter = async (host, ctx) => {
       append: (items, { target }) => {
         for (const item of items) {
           const row = node("tr");
-          [new Date(item.createdAt).toLocaleString(), item.actor || "—", item.keys.join(", "), item.note].forEach(
-            text => row.append(node("td", text, "text-break"))
+          [App.formatDateTime(item.createdAt), item.actor || "—", item.keys.join(", "), item.note].forEach(text =>
+            row.append(node("td", text, "text-break"))
           );
           const actions = node("td");
           const diff = node("div", "", "text-break mt-2");

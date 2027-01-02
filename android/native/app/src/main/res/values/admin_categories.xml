@@ -1,0 +1,16 @@
+<resources>
+    <string name="cat_title">Product categories</string>
+    <string name="cat_list">Browse products</string>
+    <string name="cat_new">Create category</string>
+    <string name="cat_edit">Edit category</string>
+    <string name="cat_name">Category name</string>
+    <string name="cat_slug">Category slug</string>
+    <string name="cat_help">2–60 lowercase letters, digits, underscores or hyphens. Start with a letter or digit.</string>
+    <string name="cat_desc">Description</string>
+    <string name="cat_note">Changes affect the storefront and require recent authentication.</string>
+    <string name="cat_count">Products · %1$d</string>
+    <string name="cat_select">Choose a category</string>
+    <string name="cat_clear">Remove category assignment</string>
+    <string name="cat_change">Change category</string>
+    <string name="cat_confirm">Update product category?</string>
+</resources>

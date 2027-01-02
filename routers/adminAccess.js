@@ -6,7 +6,7 @@ const auth = require("../services/auth");
 const audit = require("../services/audit");
 const AppError = require("../services/appError");
 const AuthSession = require("../models/AuthSession");
-const { fresh } = require("../middleware/adminAction");
+const { ACTION_WINDOW_MS, fresh, optional } = require("../middleware/adminAction");
 const rateLimit = require("../middleware/rateLimit");
 
 router.use((req, res, next) => {
@@ -42,19 +42,21 @@ router.use("/action", async (req, res, next) => {
   next();
 });
 router.get("/action/status", async (req, res) => {
+  const recent = fresh(req);
   res.apiSuccess({
-    recent: fresh(req),
-    credentialRecent: fresh(req) || req.adminActionContext.credentialRecent === true,
+    recent,
+    credentialRecent: recent || req.adminActionContext.credentialRecent === true,
     reauthRequired: req.adminActionContext.reauthRequired !== false,
     passwordAvailable: req.user.passwordSet !== false,
     passkey: await passkeys.availableFor(req),
     twoFactor: req.user.settings?.f2a?.active === true
   });
 });
-// Changing the preference never bypasses its own fresh, strong verification.
+// Switching from On to Off requires an actual, unexpired Admin verification.
 router.put("/action/policy", async (req, res) => {
   const required = req.body?.required;
   if (typeof required !== "boolean") throw new AppError(400, "admin_device.policy_invalid");
+  if (!required && optional(req)) return res.apiSuccess({ reauthRequired: false });
   if (!required && !fresh(req)) throw new AppError(403, "auth.reauthentication_required");
   const { device, version, at } = req.adminActionContext;
   await audit.transaction(
@@ -69,7 +71,7 @@ router.put("/action/policy", async (req, res) => {
           expiresAt: { $gt: new Date() },
           adminDevice: device,
           adminTrustVersion: version === undefined ? { $exists: false } : version,
-          ...(!required ? { adminActionAt: { $eq: at, $gt: new Date(Date.now() - 5 * 60000) } } : {})
+          ...(!required ? { adminActionAt: { $eq: at, $gt: new Date(Date.now() - ACTION_WINDOW_MS) } } : {})
         },
         { $set: { adminReauthRequired: required } },
         { session }

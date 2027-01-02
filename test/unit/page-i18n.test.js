@@ -64,6 +64,13 @@ test("login/register/reset/verify/setup/error HTML use only page scripts, never 
           bundle.messages["frontend.scripts.your_login_session_has_ended_please_sign_in_again"],
           i18n.translate(lang, "frontend.scripts.your_login_session_has_ended_please_sign_in_again")
         );
+        for (const key of [
+          "auth.use_recovery_code",
+          "auth.use_authenticator_code",
+          "login_methods.link_required",
+          "login_methods.email_required"
+        ])
+          assert.equal(bundle.messages[key], i18n.translate(lang, key));
         const key = "frontend.cookie_consent.title";
         assert.equal(bundle.messages[key], i18n.translate(lang, key));
         assert.ok(!raw.includes(bundle.messages[key]));
@@ -302,11 +309,17 @@ test("lazy API management translations survive adjacent empty string literals", 
     assert.ok(keys.includes(key), key);
 });
 test("VPS lifecycle lazy renderer includes its complete scoped operation/form/help translations", () => {
-  const keys = scoped.select(["/api/admin/assets/js/core-platform.js"]);
+  const keys = scoped.select(["/api/admin/assets/js/core-platform-loadbalancer.js"]);
+  assert.ok(!scoped.select(["/api/admin/assets/js/core-platform.js"], [], [], true).includes("vps.bootstrap_help"));
   for (const key of [
     "vps.title",
     "vps.bootstrap_help",
     "vps.confirm_enroll",
+    "vps.continue_ssh",
+    "vps.health_states.ready",
+    "vps.metrics.ready",
+    "vps.errors.invalid_private_key",
+    "vps.errors.invalid_fingerprint",
     "vps.steps.bootstrap",
     "vps.errors.worker_requires_app_peer",
     "vps.manual.review_failed_node_and_retry",

@@ -14,7 +14,7 @@ function sample(language = "vi") {
     ip: "192.0.2.1",
     userAgent: "Preview",
     code: "123456",
-    language: language === "en" ? "en" : "vi",
+    language: require("./languageTags").canonical(language) || "vi",
     year: new Date().getFullYear(),
     title: "Preview",
     description: "Preview",
@@ -29,14 +29,17 @@ function emailSample(kind, variables) {
 function render(id, source, language, { editor = false } = {}) {
   const draft = templates.validate(id, source),
     variables = sample(language);
-  variables.subject = draft.subjects?.[variables.language] || draft.subject || "Preview";
-  if (editor) return { html: html.document(draft.html[variables.language], draft.css, {}, [], { editor: true }) };
+  const { match } = require("./languageTags");
+  const htmlLanguage = match(variables.language, Object.keys(draft.html || {}), "vi");
+  variables.subject =
+    draft.subjects?.[match(variables.language, Object.keys(draft.subjects || {}), "vi")] || draft.subject || "Preview";
+  if (editor) return { html: html.document(draft.html[htmlLanguage], draft.css, {}, [], { editor: true }) };
   return templates.definition(id).layout
     ? {
         subject: variables.subject,
         text: "Preview",
         html: html.document(
-          draft.html[variables.language],
+          draft.html[htmlLanguage],
           draft.css,
           { ...variables, body: "<h1>Preview</h1><p>Example</p>" },
           ["body"]

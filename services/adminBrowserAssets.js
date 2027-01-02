@@ -10,7 +10,10 @@ const files = {
   "css/admin-navigation.css": {
     entry: true
   },
+  "css/backup-center.css": { grants: ["backups.read"] },
+  "css/database-explorer.css": { grants: ["database.read"] },
   "css/workflow-studio.css": { grants: ["updates.read"] },
+  "css/github-center.css": { grants: ["updates.read"] },
   "css/task-center-header.css": {
     grants: ["system.read", "tasks.read"]
   },
@@ -32,6 +35,9 @@ const files = {
   "js/admin-browser-storage.js": {
     grants: ["storage.read"]
   },
+  "js/redis-manager.js": { grants: ["redis.read"] },
+  "js/redis-editor.js": { grants: ["redis.read"] },
+  "js/redis-operations.js": { grants: ["redis.read"] },
   "js/admin-cache-monitor.js": {
     grants: ["cache.read"]
   },
@@ -54,6 +60,7 @@ const files = {
     grants: ["email.read", "users.read"]
   },
   "js/admin-navigation.js": {},
+  "js/egress.js": { grants: ["*"] },
   "js/admin-operations-tools.js": {
     grants: ["system.read", "layout.code", "cache.read", "capacity.read", "database.performance.read"]
   },
@@ -66,9 +73,12 @@ const files = {
   },
   "js/workflow-studio.js": { grants: ["updates.read"] },
   "js/workflow-edits.js": { grants: ["layout.code"] },
+  "js/packages.js": { grants: ["updates.read"] },
   "js/admin-github-center.js": { grants: ["updates.read"] },
   "js/admin-github-configuration.js": { grants: ["updates.read"] },
   "js/admin-release-progress.js": { grants: ["layout.code", "updates.read", "backups.read"] },
+  "js/admin-updates-ci.js": { grants: ["updates.read"] },
+  "js/admin-updates-center.js": { grants: ["updates.read"] },
   "js/admin-updates.js": {
     grants: ["updates.read"]
   },
@@ -114,6 +124,7 @@ const files = {
   "js/admin/code-editor-session.js": {
     grants: ["layout.code"]
   },
+  "js/admin/code-editor-publication.js": { grants: ["layout.code"] },
   "js/admin/code-editor.js": {
     grants: ["layout.code"]
   },
@@ -145,7 +156,11 @@ const files = {
   "js/admin/seo.js": {
     grants: ["seo.read"]
   },
+  "js/admin/system-cron.js": { grants: ["cron.read"] },
+  "js/admin/system-backups.js": { grants: ["backups.read"] },
+  "js/admin/system-journals.js": { grants: ["system.read", "audit.read"] },
   "js/admin/system.js": {},
+  "js/admin-backup-center.js": { grants: ["backups.read"] },
   "js/admin-backup-library.js": { grants: ["backups.read"] },
   "js/admin/users.js": {
     grants: ["users.read"]
@@ -153,6 +168,8 @@ const files = {
   "js/admin/wallets.js": {
     grants: ["wallets.read"]
   },
+  "js/admin/website-settings.js": { grants: ["settings.read"] },
+  "js/admin/website-notifications.js": { grants: ["notifications.write"] },
   "js/admin/website.js": {},
   "js/api-management.js": {
     grants: ["api.read"]
@@ -168,7 +185,17 @@ const files = {
   },
   "js/core-platform-guide.js": {},
   "js/core-storage-view.js": { grants: ["storage.read"] },
+  "js/core-platform-loadbalancer.js": { grants: ["loadbalancer.read"] },
+  "js/core-platform-database.js": { grants: ["database.read"] },
+  "js/core-platform-permissions.js": { grants: ["permissions.read"] },
+  "js/core-platform-modules.js": { grants: ["modules.read"] },
+  "js/core-platform-cache.js": { grants: ["cache.read"] },
+  "js/core-platform-storage.js": { grants: ["storage.read"] },
+  "js/core-platform-migrations.js": { grants: ["migrations.read"] },
+  "js/core-platform-features.js": { grants: ["features.read"] },
+  "js/core-platform-incidents.js": { grants: ["incidents.read"] },
   "js/core-platform.js": {},
+  "css/credentials.css": { grants: ["secrets.read"] },
   "js/credentials.js": {
     grants: ["secrets.read"]
   },
@@ -211,6 +238,8 @@ const files = {
   "js/document-studio.js": {
     grants: ["settings.read", "layout.read", "email.read"]
   },
+  "css/incident-center.css": { grants: ["incidents.read"] },
+  "js/incident-filters.js": { grants: ["incidents.read"] },
   "js/incident-center.js": {
     grants: ["incidents.read"]
   },
@@ -231,7 +260,21 @@ const files = {
     grants: ["settings.read"]
   },
   "js/fcm.js": { grants: ["secrets.read"] },
+  "js/telegram-roles.js": { grants: ["telegram.read"] },
+  "js/telegram-api.js": { grants: ["telegram.read"] },
+  "js/telegram-fields.js": { grants: ["telegram.read"] },
+  "js/telegram-store.js": { grants: ["telegram.read"] },
+  "js/channel-api.js": { grants: ["zalo.read", "mcp.write"] },
+  "js/zalo-photo.js": { grants: ["zalo.read", "telegram.read", "mcp.write"] },
+  "js/zalo-format.js": { grants: ["zalo.read", "telegram.read"] },
+  "js/zalo-composer.js": { grants: ["zalo.read", "telegram.read"] },
+  "js/zalo.js": { grants: ["zalo.read", "telegram.read"] },
+  "js/mcp-chatgpt.js": { grants: ["mcp.read"] },
   "js/mcp.js": { grants: ["mcp.read"] },
+  "js/mcp-zalo.js": { grants: ["mcp.read"] },
+  "js/facebook-tools.js": { grants: ["mcp.write"] },
+  "js/facebook.js": { grants: ["mcp.write"] },
+  "js/mcp-desk.js": { grants: ["mcp.read"] },
   "js/mcp-workspace.js": { grants: ["mcp.read"] },
   "js/management.js": {
     grants: ["modules.read"]
@@ -245,6 +288,8 @@ const files = {
   "js/release-smoke.js": {
     grants: ["system.read"]
   },
+  "css/repair-center.css": { grants: ["repair.read"] },
+  "js/repair-recovery.js": { grants: ["repair.read"] },
   "js/repair-center.js": {
     grants: ["repair.read"]
   },
@@ -258,6 +303,12 @@ const files = {
   "js/slo-capacity.js": {
     grants: ["system.read"]
   },
+  "js/studio-assets.js": { grants: ["layout.read"] },
+  "js/studio-history.js": { grants: ["layout.read"] },
+  "js/studio-pages.js": { grants: ["layout.read"] },
+  "js/studio-publication.js": { grants: ["layout.read"] },
+  "js/studio-source.js": { grants: ["layout.read"] },
+  "js/studio-system-pages.js": { grants: ["layout.read"] },
   "js/studio-blocks.js": { grants: ["layout.read"] },
   "js/studio-builder.js": { grants: ["layout.read"] },
   "js/studio-conflicts.js": { grants: ["layout.read"] },
@@ -272,6 +323,8 @@ const files = {
     grants: ["layout.read"]
   },
   "js/system-guide.js": {},
+  "css/system-health.css": { grants: ["system.read"] },
+  "js/system-health-metrics.js": { grants: ["system.read"] },
   "js/system-health.js": {
     grants: ["system.read"]
   },
@@ -295,6 +348,12 @@ const files = {
     grants: ["trash.read"]
   },
   "js/ui-admin.js": {},
+  "js/system-map.js": {
+    grants: ["loadbalancer.read"]
+  },
+  "js/vps-enrollment.js": {
+    grants: ["vps.provision", "vps.configure"]
+  },
   "js/vps-fleet.js": {
     grants: ["loadbalancer.read", "capacity.read"]
   },

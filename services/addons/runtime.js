@@ -8,6 +8,7 @@ const pkg = require("./package");
 const publicShares = require("./publicShares");
 const governance = require("./governance");
 const editorContent = require("./editorContent");
+const { addonScope } = require("../egress/scopes");
 let active = 0;
 const counts = new Map();
 const DEFAULT_STORAGE_BYTES = 64 * 1024;
@@ -49,7 +50,7 @@ async function storage(addon, owner, action, key, value, quotaBytes = DEFAULT_ST
 }
 async function hostCall(definition, user, method, args, state = {}) {
   const permissions = new Set(definition.permissions);
-  const limits = governance.budget(definition, user);
+  const limits = state.limits || governance.budget(definition, user);
   if (method === "noteContent" && definition.id === "personal-notes" && permissions.has("storage:own") && user?.id) {
     const max = limits.noteBodyChars ?? 10000;
     return editorContent(args[0], max || Infinity, () => new Error("INVALID_TEXT"));
@@ -89,11 +90,15 @@ async function hostCall(definition, user, method, args, state = {}) {
       throw new AppError(429, "addons.budget_exceeded");
     const input = args[0];
     if (!input || typeof input !== "object" || Array.isArray(input)) throw new AppError(400, "errors.validation");
-    return require("../cronHttp").runHttp({
-      ...input,
-      timeoutSeconds: Math.max(1, Math.min(10, Number(input.timeoutSeconds) || 10)),
-      saveResponse: input.saveResponse !== false
-    });
+    return require("../cronHttp").runHttp(
+      {
+        ...input,
+        outbound: "inherit",
+        timeoutSeconds: Math.max(1, Math.min(10, Number(input.timeoutSeconds) || 10)),
+        saveResponse: input.saveResponse !== false
+      },
+      { scope: addonScope(definition.id) }
+    );
   }
   if (method === "log") {
     logger.info("addon.message", { addon: definition.id, message: String(args[0]).slice(0, 1000) });
@@ -107,7 +112,7 @@ async function run(directory, definition, request = {}, validateOnly = false) {
     (limits.nodeConcurrency && active >= limits.nodeConcurrency) ||
     (limits.maxConcurrent && (counts.get(definition.id) || 0) >= limits.maxConcurrent)
   )
-    throw new AppError(429, "addons.busy");
+    throw governance.capacityError();
   if (limits.bodyBytes && Buffer.byteLength(JSON.stringify(request.body || {})) > limits.bodyBytes)
     throw new AppError(413, "errors.payload_too_large");
   active++;
@@ -133,7 +138,7 @@ async function run(directory, definition, request = {}, validateOnly = false) {
       let settled = false,
         calls = 0,
         loggedBytes = 0;
-      const hostState = { networkRequests: 0 };
+      const hostState = { limits, networkRequests: 0 };
       const finish = (error, value) => {
         if (settled) return;
         settled = true;

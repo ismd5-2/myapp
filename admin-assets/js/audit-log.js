@@ -246,7 +246,11 @@ window.renderAuditLog = (panel, vi, watchJournal, canReadSystemLogs, canManageAl
     });
   }
   const value = data =>
-    data === null || data === undefined ? "—" : typeof data === "string" ? data : JSON.stringify(data, null, 2);
+    data === null || data === undefined
+      ? "—"
+      : typeof data === "string"
+        ? App.siteTime.jsonReplacer("", data)
+        : JSON.stringify(data, App.siteTime.jsonReplacer, 2);
   function add(item, rowHost) {
     const row = node("tr");
     row.dataset.auditId = item._id;
@@ -437,7 +441,7 @@ window.renderAuditLog = (panel, vi, watchJournal, canReadSystemLogs, canManageAl
       )
     );
     content.append(node("small", t("record_id") + " " + item._id, "text-muted d-block"));
-    if (item.userAgent) content.append(node("small", item.userAgent, "text-muted d-block"));
+    if (item.deviceLabel) content.append(node("small", item.deviceLabel, "text-muted d-block text-break"));
     if (item.requestId && canReadSystemLogs) {
       const link = node("a", App.t("admin_journals.related_system"), "btn btn-sm btn-light-primary mt-2");
       link.href = "/admin?tab=logs&requestId=" + encodeURIComponent(item.requestId);
@@ -455,7 +459,7 @@ window.renderAuditLog = (panel, vi, watchJournal, canReadSystemLogs, canManageAl
     for (const [key, input] of Object.entries(inputs))
       if (input.value.trim()) {
         if (key === "from" || key === "to") {
-          const date = new Date(input.value);
+          const date = new Date(App.siteTime.parseInput(input.value));
           if (!Number.isFinite(date.getTime())) return;
           next.set(key, date.toISOString());
         } else next.set(key, input.value.trim());

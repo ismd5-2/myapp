@@ -11,6 +11,8 @@ const UserAddon = require("../models/UserAddon");
 const manager = require("../services/addons/manager");
 const catalog = require("../services/addons/catalog");
 const example = require("../services/addons/example");
+const pkg = require("../services/addons/package");
+const coreVersion = require("../package.json").version;
 const audit = require("../services/audit");
 const systemTasks = require("../services/systemTasks");
 const AppError = require("../services/appError");
@@ -99,35 +101,54 @@ administration.get("/example.zip", async (req, res) => {
     .send(await example("personal-notes"));
 });
 administration.get("/examples", async (req, res) => {
-  const samples = await example.list();
+  const samples = await example.list({ includeManifest: true });
   const installed = await Addon.find({ _id: { $in: samples.map(item => item.id) } })
     .select("_id manifest enabled")
     .lean();
   const byId = new Map(installed.map(item => [item._id, item]));
-  const items = await Promise.all(
-    samples.map(async item => {
-      const current = byId.get(item.id);
-      const installedVersion = current?.manifest?.version || null;
-      const action = !installedVersion
-        ? "install"
-        : semver.gt(item.version, installedVersion)
-          ? "update"
-          : semver.eq(item.version, installedVersion)
-            ? "installed"
-            : "newer";
-      const policy = manager.policy(await example.manifest(item.id), current?.manifest || null);
+  const items = samples.map(({ manifest, ...item }) => {
+    const current = byId.get(item.id);
+    const installedVersion = current?.manifest?.version || null;
+    const row = {
+      ...item,
+      kind: "addon",
+      coreVersion,
+      core: manifest.core,
+      compatible: pkg.compatible(manifest),
+      installedVersion,
+      installedCore: current?.manifest?.core || null,
+      enabled: current?.enabled === true,
+      trust: { trusted: true, source: "official", allowNative: true }
+    };
+    if (!row.compatible)
       return {
-        ...item,
-        kind: "addon",
-        installedVersion,
-        enabled: current?.enabled === true,
-        action,
-        trust: { trusted: true, source: "official", allowNative: true },
-        capabilityDiff: policy.capabilityDiff,
-        budget: policy.budget
+        ...row,
+        installedCompatible: current ? pkg.compatible(current.manifest || {}) : null,
+        action: "blocked"
       };
-    })
-  );
+    let policy;
+    try {
+      policy = manager.policy(manifest, current ? current.manifest || {} : null);
+    } catch (error) {
+      // A malformed registry entry must not hide the rest of the library or offer an unchecked upgrade.
+      if (!(error instanceof AppError) || error.statusCode !== 400) throw error;
+      return { ...row, installedCompatible: current ? false : null, action: "blocked" };
+    }
+    const action = !installedVersion
+      ? "install"
+      : semver.gt(item.version, installedVersion)
+        ? "update"
+        : semver.eq(item.version, installedVersion)
+          ? "installed"
+          : "newer";
+    return {
+      ...row,
+      installedCompatible: policy.installedCompatible,
+      action,
+      capabilityDiff: policy.capabilityDiff,
+      budget: policy.budget
+    };
+  });
   return res.apiSuccess(items);
 });
 

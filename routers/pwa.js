@@ -11,13 +11,13 @@ const { pipeline } = require("node:stream/promises");
 const router = express.Router();
 const mobileApp = require("../services/mobileApp");
 const nativeCertificate = require("../android/native/debug-certificate.json");
-const nativeMorpheCertificate = require("../android/native/review-certificate.json");
+const nativeBuilds = require("../android/native/review-certificate.json");
 const nativeLink = {
   relation: ["delegate_permission/common.handle_all_urls"],
   target: {
     namespace: "android_app",
     package_name: nativeCertificate.packageName,
-    sha256_cert_fingerprints: [nativeCertificate.sha256, nativeMorpheCertificate.sha256]
+    sha256_cert_fingerprints: [nativeCertificate.sha256, nativeBuilds.sha256, nativeBuilds.nativeSha256]
   }
 };
 
@@ -50,17 +50,18 @@ async function sendIcon(res, key, fallback) {
 
 // Preserve TWA/old A3 bindings; include the owner-approved fresh-install Morphe identity.
 router.get("/.well-known/assetlinks.json", (req, res) => {
+  const credentials = require("../services/nativePasskeyOrigin").fingerprints();
   res
     .set("Cache-Control", "no-store")
     .type("application/json")
     .send([
       ...mobileApp.assetLinks(),
       nativeLink,
-      ...(require("../services/nativePasskeyOrigin").available()
+      ...(credentials.length
         ? [
             {
               relation: ["delegate_permission/common.get_login_creds"],
-              target: { ...nativeLink.target, sha256_cert_fingerprints: [nativeMorpheCertificate.sha256] }
+              target: { ...nativeLink.target, sha256_cert_fingerprints: credentials }
             }
           ]
         : [])
@@ -97,7 +98,7 @@ router.get("/manifest.webmanifest", (req, res) => {
     name,
     short_name: name,
     description: String(c.siteDescription || c.site_description || name),
-    lang: c.site_language === "en" ? "en" : "vi",
+    lang: require("../services/i18n").normalize(c.site_language),
     start_url: "/app",
     scope: "/",
     display: "standalone",

@@ -137,6 +137,8 @@ test(
           await page.waitForFunction(() => document.querySelector("[data-lb-inventory]")?.textContent.includes("<img"));
           await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
         } else {
+          assert.equal(await page.$("[data-vps-install]"), null);
+          assert.equal(await page.$("[data-vps-field]"), null);
           assert.equal(await page.$eval("[data-lb-save]", el => el.hidden), true);
           assert.equal(await page.$eval("[data-lb-toggle]", el => el.disabled), true);
           assert.equal(await page.$('[data-core-tab="permissions"]'), null);

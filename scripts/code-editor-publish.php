@@ -815,7 +815,7 @@ function editorWorker(string $id, string $base): void {
             editorCommit($tree, $id, $details);
             $sha = editorGit(['rev-parse', 'HEAD'], $tree);
             $set('checking', ['sha' => $sha, 'pendingFiles' => $pendingFiles,
-                'reviewGateFiles' => $mode === 'push' && editorChangesReleaseGate($paths)]);
+                'reviewGateFiles' => $mode === 'push' && (editorChangesReleaseGate($paths) || ($submission['requireReview'] ?? false) === true)]);
             $set('checking', ['step' => 'runner']);
             // Candidate tests cannot access host GitHub/SSH credentials, network, Docker socket or production writes.
             $runner = 'ismd5-editor-checks:' . $id;

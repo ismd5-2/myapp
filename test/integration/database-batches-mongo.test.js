@@ -48,7 +48,7 @@ test(
     await col.insertMany(rows);
     const raw = async () => (await col.find({}, options).sort({ _id: 1 }).toArray()).map(row => serialize(row));
     const original = await raw();
-    const items = (await col.find().sort({ _id: 1 }).toArray()).map(select);
+    const items = (await col.find({}, options).sort({ _id: 1 }).toArray()).map(select);
     const payload = { ...scope, items, op: "rename", field: "tag", to: "label" };
     await assert.rejects(batch.preview(author, { ...payload, field: "token" }), { statusCode: 400 });
     await assert.rejects(batch.preview(author, { ...payload, items: [items[0], items[0]] }), { statusCode: 400 });
@@ -117,7 +117,7 @@ test(
     const reviewer = await account("batch_reviewer");
     const record = { _id: new ObjectId(), amount: Long.fromNumber(1), x: "a", y: "b", secret: "never" };
     await col.insertOne(record);
-    const selected = async () => select(await col.findOne({}));
+    const selected = async () => select(await col.findOne({}, options));
     const item = await selected();
     const change = async set => documents.mutate({ user, body: { ...scope, ...(await selected()), set } }, "update");
     const one = await change({ amount: 5, x: "initial" });

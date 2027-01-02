@@ -17,6 +17,8 @@ const product = {
 };
 test("commerce products validate exact prices, stable targets and private delivery", () => {
   assert.equal(commerce.productInput(product).name, "Sample");
+  assert.equal(commerce.productInput({ ...product, sku: " SP-01 " }).sku, "sp-01");
+  assert.throws(() => commerce.productInput({ ...product, delivery: "   " }), { i18nKey: "shop.delivery_required" });
   for (const bad of [
     { price: 0 },
     { price: 1.1 },

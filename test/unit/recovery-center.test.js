@@ -212,7 +212,7 @@ test(
     assert.equal(result.migrations, "20261201_test " + digest(data));
   }
 );
-test("restore scope is explicit, custom components are unique and inventory dates are UTC", () => {
+test("restore scope is explicit and custom components are unique", () => {
   for (const value of [
     {},
     { scope: "custom" },
@@ -223,7 +223,15 @@ test("restore scope is explicit, custom components are unique and inventory date
   ])
     assert.throws(() => control.explicitSelection(value));
   assert.equal(control.explicitSelection({ scope: "runtime-files" }).database, false);
-  const filter = inventory.filters({ origin: "release", since: "2026-12-01", until: "2026-12-01", sha: "AAAA" });
+});
+test("inventory searches use inclusive website dates, origin and release SHA", t => {
+  const previous = globalThis.configs;
+  t.after(() => {
+    globalThis.configs = previous;
+  });
+  globalThis.configs = { site_time_zone: "UTC" };
+  const query = { origin: "release", since: "2026-12-01", until: "2026-12-01", sha: "AAAA" };
+  const filter = inventory.filters(query);
   const row = {
     releaseSha: sha,
     origin: inventory.category("before-aws-source-release"),
@@ -231,6 +239,13 @@ test("restore scope is explicit, custom components are unique and inventory date
   };
   assert.ok(inventory.matches(row, filter));
   assert.ok(!inventory.matches({ ...row, releaseSha: base }, filter));
+  globalThis.configs = { site_time_zone: "Asia/Ho_Chi_Minh" };
+  const local = inventory.filters(query);
+  assert.equal(inventory.matches(row, local), false);
+  assert.equal(inventory.matches({ ...row, createdAt: "2026-11-30T17:00:00Z" }, local), true);
+  assert.equal(inventory.matches({ ...row, createdAt: "2026-12-01T16:59:59.999Z" }, local), true);
+  assert.equal(inventory.matches({ ...row, createdAt: "2026-12-01T17:00:00Z" }, local), false);
+  assert.equal(inventory.matches({}, inventory.filters({ until: query.until })), false);
   assert.equal(inventory.category("pre-host-restore:123"), "recovery");
   for (const query of [
     { since: "2026-02-30" },

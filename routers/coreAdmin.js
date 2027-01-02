@@ -14,8 +14,19 @@ const FeatureFlag = require("../models/FeatureFlag");
 
 const router = express.Router();
 router.use(auth, admin);
+router.use("/packages", require("./packages"));
+require("../services/apiMonitor").addMount("/api/admin/core/packages", [require("./packages")]);
 router.use("/fcm", require("./fcmAdmin"));
 require("../services/apiMonitor").addMount("/api/admin/core/fcm", [require("./fcmAdmin")]);
+const zaloApi = require("../services/channelApi/router")(require("../services/channelApi/zalo"));
+router.use("/zalo/api", zaloApi);
+require("../services/apiMonitor").addMount("/api/admin/core/zalo/api", [zaloApi]);
+const zaloAdmin = require("../services/zaloBot/admin").router(true);
+router.use("/zalo", zaloAdmin);
+require("../services/apiMonitor").addMount("/api/admin/core/zalo", [zaloAdmin]);
+const telegramAdmin = require("../services/zaloBot/admin").telegram.router(true);
+router.use("/telegram", telegramAdmin);
+require("../services/apiMonitor").addMount("/api/admin/core/telegram", [telegramAdmin]);
 router.use("/mcp", require("./mcpAdmin"));
 require("../services/apiMonitor").addMount("/api/admin/core/mcp", [require("./mcpAdmin")]);
 router.use("/operations", require("./adminOperations"));
@@ -38,6 +49,7 @@ router.get("/api-management/scopes", (_req, res) => {
   const policy = requestRateLimits.get("api-key");
   return res.apiSuccess({
     scopes: require("../services/apiScopes").SCOPES,
+    realtimeConfigured: require("../services/realtimeApps/policy").configured,
     defaultRateLimit: policy.requests,
     rateLimitWindowMinutes: policy.windowMinutes
   });

@@ -63,7 +63,14 @@ async function refresh() {
 async function init() {
   if (!initialized) await refresh();
 }
+// Both save and refresh replace the map, so nested calls can pin the original
+// policies without copying all addon records or sharing an actor's role.
+function withSnapshot(user, action, measurement) {
+  const snapshot = context.getStore()?.snapshot || records;
+  return context.run({ user, measurement, snapshot }, action);
+}
 function resolve(manifest = {}, defaults = {}, actor = context.getStore()?.user) {
+  const policies = context.getStore()?.snapshot || records;
   const role = actor?.role === "admin" ? "admin" : "standard";
   const declared = Object.fromEntries(
     (manifest.limits || []).map(item => [
@@ -71,7 +78,12 @@ function resolve(manifest = {}, defaults = {}, actor = context.getStore()?.user)
       role === "admin" && item.adminDefault !== undefined ? item.adminDefault : item.default
     ])
   );
-  return { ...defaults, ...declared, ...(records.get("*")?.[role] || {}), ...(records.get(manifest.id)?.[role] || {}) };
+  return {
+    ...defaults,
+    ...declared,
+    ...(policies.get("*")?.[role] || {}),
+    ...(policies.get(manifest.id)?.[role] || {})
+  };
 }
 function number(manifest, key, fallback, actor) {
   return resolve(manifest, { [key]: fallback }, actor)[key];
@@ -144,6 +156,7 @@ cache.registerRebuilder("addon-limits", refresh, 20);
 module.exports = {
   init,
   refresh,
+  withSnapshot,
   resolve,
   number,
   describe,

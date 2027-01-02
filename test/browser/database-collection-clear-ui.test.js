@@ -65,6 +65,17 @@ test(
               toast: () => {
                 window.__toastCount++;
               },
+              actionMenu(items) {
+                const menu = document.createElement("div");
+                for (const item of items) {
+                  if (item.divider) continue;
+                  const entry = document.createElement("button");
+                  entry.textContent = item.label;
+                  if (item.danger) entry.className = "text-danger";
+                  menu.append(entry);
+                }
+                return menu;
+              },
               adminUI: { tableText: key => key },
               ui: { dataTable: () => ({ reload: async () => {}, destroy: () => {} }) },
               editors: { close: () => {} }
@@ -100,6 +111,7 @@ test(
           const notice = document.querySelector("[data-db-documents] .card-body > p:nth-child(2)");
           return {
             visible: Boolean(button && getComputedStyle(button).display !== "none"),
+            dangerLast: button?.matches(".text-danger:last-child"),
             notice: notice?.textContent || "",
             toastCount: window.__toastCount,
             requestCount: window.__requestCount,
@@ -107,6 +119,7 @@ test(
           };
         });
         assert.equal(state.visible, scenario.visible, scenario.name);
+        if (scenario.visible) assert.equal(state.dangerLast, true);
         assert.equal(state.toastCount, 0, scenario.name);
         assert.equal(state.overflow, false, scenario.name);
         if (!scenario.visible) assert.ok(state.notice.length > 15, scenario.name);

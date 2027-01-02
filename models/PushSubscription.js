@@ -8,7 +8,11 @@ const schema = new mongoose.Schema(
     session: { type: mongoose.Schema.Types.ObjectId, ref: "AuthSession", required: true },
     endpoint: { type: String, required: true, unique: true, maxlength: 2048 },
     keys: { p256dh: String, auth: String },
-    language: { type: String, enum: ["vi", "en"], default: "vi" },
+    language: {
+      type: String,
+      validate: value => require("../services/languageTags").canonical(value) === value,
+      default: "vi"
+    },
     expiresAt: { type: Date, required: true }
   },
   { timestamps: true, versionKey: false }

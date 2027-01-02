@@ -7,11 +7,11 @@ const sandbox = { window: {}, URLSearchParams, location: { search: "?tab=core" }
 vm.runInNewContext(fs.readFileSync("admin-assets/js/admin-navigation.js", "utf8"), sandbox);
 const nav = sandbox.window.AdminNavigation;
 test("grouped inventory covers every feature once and preserves stable routes", () => {
-  assert.equal(nav.entries.length, 45);
-  assert.equal(new Set(nav.entries.map(e => e.id)).size, 45);
+  assert.equal(nav.entries.length, 57);
+  assert.equal(new Set(nav.entries.map(e => e.id)).size, 57);
   for (const [area, count, groups] of [
-    ["system", 15, 6],
-    ["core", 28, 6],
+    ["system", 20, 7],
+    ["core", 35, 6],
     ["users", 1, 1],
     ["site", 1, 1]
   ]) {
@@ -25,11 +25,39 @@ test("grouped inventory covers every feature once and preserves stable routes", 
   }
   assert.equal(nav.available(() => true, "admin").filter(e => e.id === "api").length, 0);
   assert.equal(nav.area("apiMonitor"), "core");
+  const redis = nav.entries.find(item => item.id === "redisManager");
+  assert.equal(redis.group, "maintenance");
+  assert.equal(nav.url(redis), "/admin?tab=core&coreTab=redisManager");
+  assert.ok(nav.available(grant => grant === "redis.read", "user").includes(redis));
+  assert.ok(!nav.available(grant => grant === "cache.read", "user").includes(redis));
+  const egress = nav.entries.find(item => item.id === "egress");
+  assert.equal(egress.group, "infrastructure");
+  assert.equal(nav.url(egress), "/admin?tab=core&coreTab=egress");
+  assert.ok(nav.available(() => true, "admin").includes(egress));
+  assert.ok(!nav.available(() => true, "user").includes(egress));
+  const packages = nav.entries.find(item => item.id === "packages");
+  assert.equal(nav.url(packages), "/admin?tab=core&coreTab=packages");
+  assert.ok(nav.available(grant => grant === "updates.read", "user").includes(packages));
+  const zalo = nav.entries.find(item => item.id === "zalo");
+  assert.equal(zalo.group, "integrations");
+  assert.equal(nav.url(zalo), "/admin?tab=core&coreTab=zalo");
+  assert.ok(nav.available(grant => grant === "zalo.read", "user").includes(zalo));
+  assert.ok(!nav.available(grant => grant === "mcp.read", "user").includes(zalo));
+  const telegram = nav.entries.find(item => item.id === "telegram");
+  assert.equal(telegram.group, "integrations");
+  assert.equal(nav.url(telegram), "/admin?tab=core&coreTab=telegram");
+  assert.ok(nav.available(grant => grant === "telegram.read", "user").includes(telegram));
+  assert.ok(!nav.available(grant => grant === "zalo.read" || grant === "mcp.read", "user").includes(telegram));
   const fcm = nav.entries.find(item => item.id === "fcm");
   assert.equal(fcm.group, "integrations");
   assert.equal(nav.url(fcm), "/admin?tab=core&coreTab=fcm");
   assert.ok(nav.available(grant => grant === "secrets.read", "user").includes(fcm));
   assert.ok(!nav.available(grant => grant === "api.read", "user").includes(fcm));
+  const facebook = nav.entries.find(item => item.id === "facebook");
+  assert.equal(facebook.group, "integrations");
+  assert.equal(nav.url(facebook), "/admin?tab=core&coreTab=facebook");
+  assert.ok(nav.available(g => g === "mcp.write", "admin").includes(facebook));
+  assert.ok(!nav.available(() => true, "user").includes(facebook));
   const mcp = nav.entries.find(item => item.id === "mcp");
   assert.equal(mcp.group, "integrations");
   assert.equal(nav.url(mcp), "/admin?tab=core&coreTab=mcp");
@@ -51,7 +79,7 @@ test("grouped inventory covers every feature once and preserves stable routes", 
     "/admin?tab=core&coreTab=nginx"
   );
   for (const lang of ["vi", "en"]) {
-    const dict = JSON.parse(fs.readFileSync("locales/" + lang + ".json"));
+    const dict = require("../../locales")(lang);
     for (const e of nav.entries) {
       assert.ok(e.label.split(".").reduce((o, k) => o?.[k], dict));
       assert.ok(dict.admin_navigation[e.group]);
@@ -72,7 +100,7 @@ test("navigation retains delegated grants and full-admin-only SSH/assistant", ()
 test("every registered System/Core feature has a navigation destination", () => {
   const core = fs.readFileSync("admin-assets/js/core-platform.js", "utf8");
   const admin = fs.readFileSync("admin-assets/js/admin.js", "utf8");
-  const box = { App: { t: key => key }, root: { dataset: { adminRole: "admin" } } };
+  const box = { App: { t: key => key }, root: { dataset: { adminRole: "admin" }, querySelector: () => true } };
   const registeredCore = vm
     .runInNewContext(core.match(/const tabs = (\[[\s\S]*?\n  \])\.filter/)[1], box)
     .map(item => item[0]);
@@ -83,6 +111,59 @@ test("every registered System/Core feature has a navigation destination", () => 
     [...new Set([...registeredCore, ...registeredSystem])].sort(),
     [...nav.entries.map(item => item.id)].sort()
   );
+});
+
+test("System configuration links respect individual grants and keep old bookmarks usable", () => {
+  const forGrant = grant =>
+    nav
+      .available(key => key === grant, "user")
+      .filter(item => item.area === "system" && item.group === "configuration");
+  assert.deepEqual(Array.from(forGrant("settings.read"), nav.url), [
+    "/admin?tab=siteTime",
+    "/admin?tab=tables",
+    "/admin?tab=configs"
+  ]);
+  assert.deepEqual(Array.from(forGrant("languages.read"), nav.url), ["/admin?tab=languages"]);
+  assert.deepEqual(Array.from(forGrant("email.read"), nav.url), ["/admin?tab=smtp"]);
+  assert.equal(forGrant("system.read").length, 0);
+  const previous = sandbox.location.search;
+  try {
+    for (const [tab, grant] of [
+      ["smtp", "email.read"],
+      ["tables", "settings.read"]
+    ]) {
+      sandbox.location.search = "?tab=site&siteTab=" + tab;
+      assert.equal(
+        nav.initialRedirect("site", key => key === grant, "user"),
+        "/admin?tab=" + tab
+      );
+      assert.equal(
+        nav.initialRedirect("site", key => key === "system.read", "user"),
+        null
+      );
+    }
+    sandbox.location.search = "?tab=site&siteTab=login";
+    assert.equal(
+      nav.initialRedirect("site", () => true, "admin"),
+      null
+    );
+  } finally {
+    sandbox.location.search = previous;
+  }
+});
+
+test("managed configuration keys point to their dedicated screens", () => {
+  const { definition } = require("../../services/configRegistry");
+  for (const [key, manager] of [
+    ["site_time_zone", "siteTime"],
+    ["site_date_time_format", "siteTime"],
+    ["table_presentation", "tables"],
+    ["translation_lara_api_keys", "languages"]
+  ]) {
+    assert.equal(definition(key).manager, manager);
+    assert.equal(nav.area(manager), "system");
+  }
+  assert.equal(definition("site_logo").manager, "website-settings");
 });
 
 test("legacy landing links resolve for delegated-only grants", () => {
@@ -115,5 +196,19 @@ test("legacy job routes keep the queue filter for users with jobs access", () =>
     );
   } finally {
     sandbox.location.search = previous;
+  }
+});
+
+test("Pusher requires a configured admin template and API read access", () => {
+  const entry = nav.entries.find(e => e.id === "pusher");
+  assert.equal(nav.url(entry), "/admin?tab=core&coreTab=pusher");
+  assert.equal(entry.group, "integrations");
+  assert.ok(!nav.available(() => true, "admin").includes(entry));
+  sandbox.document = { querySelector: selector => selector === "[data-pusher-admin]" };
+  try {
+    assert.ok(nav.available(key => key === "api.read", "user").includes(entry));
+    assert.ok(!nav.available(key => key === "system.read", "user").includes(entry));
+  } finally {
+    delete sandbox.document;
   }
 });

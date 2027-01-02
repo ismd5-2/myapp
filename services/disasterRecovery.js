@@ -132,9 +132,9 @@ function validRemoteDrill(drill) {
     fresh(drill.checkedAt, 168)
   );
 }
-async function status() {
+async function status({ readOnly = false } = {}) {
   const policy = targets();
-  const { items, total } = await backup.page({ limit: 1, offset: 0 });
+  const { items, total } = await backup.page({ limit: 1, offset: 0, readOnly });
   const latest = items[0] ? await backup.inspect(items[0].id) : null;
   const offsite = backupOffsite.settings();
   const jobs = await CronJob.find({ task: { $in: ["backup", "backup_cleanup", "disaster_recovery_drill"] } })

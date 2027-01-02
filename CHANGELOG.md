@@ -1,6 +1,353 @@
-## CI · Chưa phát hành
+## Chưa phát hành
 
+- [Proxy & VPN 1.216.2](docs/OUTBOUND_PROXY_VPN.md) giảm RAM khi chạy nhiều VPN, kiểm tra trạng thái giao diện mạng trực tiếp trong kernel và gộp các truy vấn DNS đồng thời cho cùng tên máy. Mỗi VPN vẫn được phục hồi độc lập.
+- Fleet 1.216.1 giảm lỗi 503 khi đầu dò tạm mất kết nối. Chỉ giữ tuyến đang chạy thêm một vòng nếu backend xác nhận đúng SHA và sẵn sàng. Sai phiên bản vẫn bị chặn ngay.
+- [Proxy & VPN 1.216.0](docs/OUTBOUND_PROXY_VPN.md) gộp các VPN đang bật vào một container cho mỗi dự án Compose. Mỗi hồ sơ có tiến trình, vùng mạng và tường lửa riêng. Khi tiến trình dừng hoặc bị treo, bộ giám sát khởi động lại riêng VPN đó. Cần cập nhật đồng bộ web, worker và bộ điều phối trên VPS.
 - Fast CI kiểm tra vòng phụ thuộc trên cây hợp nhất của PR. Auto Merge kiểm lại cây ứng viên trước khi squash, và CI trên main kiểm tra commit đã hợp nhất trước khi đưa vào luồng phát hành.
+
+- [Liên hệ 1.215.0](docs/CORE_STUDIO.md#trang-liên-hệ) thêm trang công khai `/contact`. Studio cho phép sửa HTML Việt và Anh, CSS và JavaScript riêng, xem trước và khôi phục phiên bản. Trang dùng email công khai và luồng phiếu hỗ trợ hiện có.
+
+- [Khôi phục triển khai AWS 1.214.0](docs/AWS_SOURCE_RELEASE.md#automatic-source-recovery-12140) bổ sung bộ giám sát sau khởi động và mỗi phút, xác minh bản cũ, giới hạn hai lần quay lui dịch vụ, điều phối lượt chờ và cảnh báo trong Cập nhật. Mặc định chỉ quan sát.
+
+- [Ngôn ngữ 1.213.0](docs/FRONTEND_I18N.md#quản-lý-khóa-và-dịch-tự-động-từ-12130) thêm cờ và danh sách quốc gia theo mã ngôn ngữ. Admin có thể tạm dừng hoặc tắt dịch tự động riêng từng ngôn ngữ, duyệt hàng loạt qua bản nháp và xóa khóa tự tạo sau khi xác nhận. Danh sách khóa chỉ mở nội dung khi chọn xem hoặc sửa.
+- [Android Agent 0.7.0 và Dashboard 1.213.0](docs/ANDROID_AGENT_POSTMAN_RECORDER.md) thêm Tổng quan Morphe, năm mục điều hướng, chất lượng ảnh tự động, kết nối lại, ghi thao tác từ điện thoại hoặc Dashboard và thử từng bước. Video MP4 không âm thanh cần xác nhận trên điện thoại mỗi phiên và chỉ xuất khi người dùng chọn.
+
+- [Cửa hàng 1.212.0](docs/COMMERCE_M3.md) có ảnh đại diện, trang chi tiết, lọc theo danh mục và giỏ hàng hiển thị số dư. Quản trị có biểu mẫu tạo và sửa sản phẩm, gợi ý mã từ tên, chấp nhận mã viết hoa, báo mã trùng và nhắc nhập nội dung bàn giao. Có thể ngừng bán và đưa sản phẩm đủ điều kiện vào thùng rác trong một lần xác nhận. Tab Danh mục sản phẩm có tìm kiếm, thêm, sửa và xóa.
+
+- **Đăng nhập 1.211.1** giữ đích nội bộ trong `redirect` cho cả người dùng và quản trị viên khi đăng nhập bằng mật khẩu hoặc mã Telegram, kể cả qua 2FA và duyệt thiết bị. Mở lại liên kết khi đã đăng nhập cũng về đúng trang. Các bước xác minh email và đổi mật khẩu bắt buộc vẫn được ưu tiên.
+
+- [Messenger Fanpage 1.210.0](docs/FACEBOOK_MESSENGER.md#hộp-thư-fanpage-cho-muse) tách trạng thái mở, trả lời, giao và đọc. Admin và MCP hỗ trợ lọc, đồng bộ bù theo `limit` (mặc định 10 tin mỗi cuộc), dừng khi nhân viên tiếp nhận và đối soát gửi chưa rõ kết quả. Admin cần xem ảnh trước khi duyệt nháp ảnh Trang. Có thể cấp riêng quyền báo đang nhập và thí điểm trả lời nguyên văn FAQ sau khi thử có giám sát. Cập nhật web và worker cùng phiên bản. Giữ nguyên biến môi trường.
+
+- [Messenger Fanpage 1.209.0](docs/FACEBOOK_MESSENGER.md#lịch-sử-fanpage-cho-muse) thêm đối chiếu đăng ký qua Meta App ID, số liệu hộp thư Trang và đọc lịch sử hai chiều theo quyền riêng từ Admin hoặc MCP. Bỏ `limit` lấy tối đa 10 tin, truyền N lấy tối đa N tin và báo khi dữ liệu thiếu. Ứng dụng có quyền lịch sử cần duyệt trước khi gửi. Bản standalone có thêm biến tùy chọn `FB_PAGE_APP_ID`.
+
+- [Mẫu Agent MCP](docs/MCP_SERVER.md#tự-phục-hồi-hộp-thư) giữ trạng thái đọc bù qua lượt chờ hết hạn, nhận diện lỗi HTTP của SDK khi thử lại ACK và dừng khi mất quyền. Mẫu Messenger hỗ trợ chờ nhóm hoặc chờ cả chat riêng và nhóm với hai cursor độc lập.
+
+- [Tối ưu tải mã](docs/LARGE_FILES.md) cho Admin và Studio theo tab. Các trang dùng chung chỉ nạp biểu mẫu xác thực khi cần. Máy chủ tái sử dụng kết quả phân tích mã tĩnh khi chọn bản dịch.
+
+- [Sức khỏe hệ thống 1.208.0](docs/ADMIN_SYSTEM_USER_GUIDE.md#22-sức-khỏe-hệ-thống) hiển thị xu hướng và đỉnh CPU, RAM, ổ đĩa trong phiên xem. Admin có thể lọc dịch vụ cần kiểm tra, xem số kết nối, nhận biết dữ liệu gián đoạn và tìm trong các nhóm lỗi gần đây bằng tiếng Việt không dấu. Bấm mã yêu cầu để mở nhật ký tương ứng. Giữ nguyên phân quyền và ngưỡng cảnh báo.
+
+- [Proxy & VPN 1.207.0](docs/OUTBOUND_PROXY_VPN.md) tự thêm dịch vụ dùng bộ gửi HTTP/HTTPS chung và tiện ích đã cài có quyền mạng vào Định tuyến. Tuyến mới kế thừa cấu hình hiện có. Có thể tìm theo tên hoặc mã, đặt tuyến riêng cho Facebook & Messenger và Quản lý Package. Quy tắc tiện ích vẫn còn khi gỡ và cài lại.
+
+- [Admin → GitHub 1.206.0](docs/GITHUB_APP_MANAGEMENT.md#duyệt-repository) thêm lọc theo trạng thái, sao chép SHA, đảo chiều so sánh và xem diff có màu. Tab giữ bộ lọc khi làm mới. Danh sách phân biệt PR đã gộp và đã đóng, cho tải tiếp khi trang Issues chỉ chứa PR. Hủy hoặc chạy lại job lỗi cần khớp lần thử và SHA. Cập nhật cùng phiên bản trình quản lý trên máy chủ để có đủ thông tin này.
+
+- [MCP 1.205.0](docs/MCP_SERVER.md#tự-phục-hồi-hộp-thư) theo dõi riêng từng ứng dụng Zalo, Telegram và Messenger. Mẫu Agent tự nối lại, gia hạn OAuth và báo đang xử lý. Worker chỉ kiểm tra tin có quyền ACK, gộp sự cố giữa các máy và gửi thư phục hồi.
+
+- [Zalo](docs/ZALO_MCP_DIALOGUE.md#thông-báo-một-lần) và [Telegram](docs/TELEGRAM_BOT.md#thông-báo-một-lần) 1.204.0 nhận tin riêng đầu tiên qua MCP, bỏ tin nhắn yêu cầu kích hoạt và cho phép đặt lời chào một lần. Lệnh `/ai off` được ghi nhớ khi kết nối lại.
+
+- [MCP 1.203.1](docs/MCP_ATTACHMENTS.md) phân biệt thiếu cấu hình quét, lỗi clamd, tệp bị chặn, lỗi định dạng và quyền khi tải lên Zalo, Telegram. Zalo kiểm tra khung MP3 gửi đi. AWS hỗ trợ [gắn socket riêng cho Zalo](docs/ZALO_CLAMD.md) sau khi quản trị viên chuẩn bị máy quét. Không tự bật dịch vụ.
+
+- [MCP 1.203.0](docs/MCP_ATTACHMENTS.md) thêm GET tải tệp gốc cho Zalo, Telegram, Fanpage và Messenger cá nhân bằng OAuth. Muse có thể tự phiên âm. Tệp tối đa 10 MiB, bản sao mã hóa dọn trong 24 giờ. Tải trước ACK. Ảnh gốc có thể chứa vị trí EXIF.
+
+- [Tệp MCP 1.202.0](docs/MCP_ATTACHMENTS.md) thống nhất tải nhị phân đến 10 MiB cho Zalo, Telegram và Fanpage bằng OAuth và `X-MCP-Meta`. Thư viện Messenger cá nhân nhận tệp đến 10 MiB. Áp dụng hạn mức lượt và dung lượng theo ứng dụng. Các tệp cũ vượt 10 MiB sẽ không dùng được qua MCP.
+
+- [Messenger Go/E2EE 1.201.1](docs/FACEBOOK_MESSENGER.md#chi-tiết-lỗi-go-và-e2ee) hiển thị bước kết nối thất bại, mã lỗi và cách xử lý trên từng thẻ tài khoản. Nhật ký worker chỉ nhận bước và mã đã kiểm tra. Kết quả cũ cần kiểm tra lại để có chi tiết.
+
+- [Facebook & Messenger 1.201.0](docs/FACEBOOK_MESSENGER.md#đăng-nhập-và-theo-dõi-phiên) hỗ trợ đăng nhập bằng mật khẩu và OTP hoặc TOTP, giữ tùy chọn cookie. Từng tài khoản có kiểm tra phiên, cảnh báo cần xác minh và đăng nhập lại cùng UID mà vẫn giữ đăng ký MCP.
+
+- [Messenger Go/E2EE 1.200.1](docs/FACEBOOK_MESSENGER.md#khi-messenger-thường-chạy-nhưng-goe2ee-chưa-kết-nối) sửa lỗi dừng cầu nối sau 120 giây khi SDK còn chờ kết nối. Thẻ tài khoản hướng dẫn thời gian chờ và phân biệt lỗi khởi tạo Go, kết nối Messenger, xác minh và E2EE.
+
+- [Messenger MCP 1.200.0](docs/FACEBOOK_MESSENGER.md#chờ-chung-trên-messenger) thêm `kind=all`, `kind=group` và trạng thái tin chưa ACK. Đối chiếu tin chưa xử lý, đồng thuận, nhóm và phiên kết nối. Giữ luồng cũ cho Fanpage.
+
+- [Telegram MCP 1.199.0](docs/TELEGRAM_BOT.md#chờ-chung-hai-hộp-thư) hỗ trợ `kind=all` với hai cursor độc lập và kiểm tra tin chưa ACK qua `inbox/status`. Mặc định vẫn chờ nhóm.
+
+- [MCP 1.198.1](docs/MCP_SERVER.md#giám-sát-long-poll) báo rõ thiếu quyền đọc khi chờ tin Telegram và Messenger. Thêm nhật ký, cảnh báo và kiểm tra lại quyền trước khi trả tin.
+
+- [Zalo MCP 1.198.0](docs/ZALO_MCP_DIALOGUE.md#chờ-cả-nhóm-và-chat-riêng) cho phép chờ tin riêng và nhóm bằng một yêu cầu `kind=all`. Thêm API kiểm tra tin chưa ACK, lý do thiếu quyền và cảnh báo khi lượt chờ bị gián đoạn. Giữ mặc định chờ nhóm khi bỏ `kind`.
+
+- [Proxy & VPN 1.197.0](docs/OUTBOUND_PROXY_VPN.md) bỏ trần lưu hồ sơ, nhóm, thành viên và quy tắc. Admin chọn số VPN được bật đồng thời hoặc bỏ giới hạn. Thêm tìm kiếm, phân trang, kiểm tra theo lô và tự tắt sau ba lần kiểm tra định kỳ lỗi kết nối liên tiếp. MongoDB tách hồ sơ, nhóm và quy tắc thành các bản ghi mã hóa riêng. Deploy cập nhật bộ điều phối VPN đã cài.
+
+- [Sao lưu · 1.196.1](docs/BACKUP_LIBRARY.md) thêm tổng quan kho, trạng thái xác minh và dung lượng ổ đĩa. Có thể tìm nhanh bản ghim, bản có thể trùng và bản chưa xác minh, lọc 7 hoặc 30 ngày, chọn nhiều bản và xem kết quả từng bản. Giữ lựa chọn và nội dung đang sửa khi kho thay đổi. Cải thiện thao tác trên điện thoại và chặn chuyển cả nhóm vào thùng rác nếu có bản ghim.
+
+- [Facebook & Messenger 1.196.0](docs/FACEBOOK_MESSENGER.md#ai-agent-qua-mcp) nhận tin mới sau OAuth, bỏ yêu cầu gửi lệnh mở AI, thêm chờ sự kiện, bản nháp, chuyển người xử lý, tệp và nhóm. Sửa xác nhận cảm xúc và giữ đúng kênh khi trả lời.
+
+- [Facebook & Messenger 1.195.1](docs/FACEBOOK_MESSENGER.md#khi-tài-khoản-báo-không-thể-kết-nối) phân biệt lỗi phiên, ID, mạng, giới hạn yêu cầu và cầu nối Go/E2EE. Thẻ tài khoản hiển thị hướng xử lý theo lần kiểm tra mới nhất. Có thể mở biểu mẫu thay cấu hình khi cần xác thực.
+
+- [Facebook & Messenger 1.195.0](docs/FACEBOOK_MESSENGER.md) cho phép trò chuyện với mọi người, chọn chat riêng hoặc nhóm từ 50 hội thoại gần đây và cấp riêng bốn công cụ đọc MCP. Ảnh Docker đóng gói cầu nối Go 2.4.3 đã kiểm tra SHA-256. Giữ nguyên giới hạn của tài khoản cũ và quyền OAuth đã cấp.
+
+- [Telegram, Zalo và Facebook & Messenger · 1.194.0](docs/CHANNEL_API.md) thêm Trung tâm API cho Zalo và Messenger, soạn tin có định dạng trên Telegram, xử lý ảnh và tệp theo quyền MCP và chờ tin riêng. Quyền mới mặc định tắt.
+
+- [Bí mật / Thông tin xác thực · 1.193.0](docs/CREDENTIALS.md) thêm lọc nhanh theo tình trạng cấu hình, mã hóa và kiểm tra. Tìm được tên tiếng Việt không dấu hoặc ID. Giao diện điện thoại dùng thẻ, biểu mẫu cảnh báo khi thay giá trị từ môi trường và bản xem trước chuyển khóa hiển thị số lượng theo trường cùng thời hạn xác nhận.
+
+- [Facebook & Messenger 1.192.0](docs/FACEBOOK_MESSENGER.md) nhận JSON phiên, tự điền UID và thêm công cụ quản lý tin nhắn, nhóm, hồ sơ, bài viết, ghi chú và Marketplace cho chủ tài khoản. Nâng fbchat-v2 lên 2.4.3, hỗ trợ cầu nối Go/E2EE đã kiểm tra SHA-256. Quyền AI giữ nguyên.
+
+- [Code Editor 1.191.1](DEPLOYMENT.md#code-editor-live-preview) giới hạn số kết nối MongoDB đồng thời trong môi trường thử để tránh lỗi `preview_not_ready` khi khởi tạo cơ sở dữ liệu.
+
+- [Xác thực lại trong Admin 1.191.1](docs/ADMIN_REAUTH.md) sửa lỗi hỏi lại khi đã tắt hoặc còn hạn. Khi tắt, mọi thao tác Admin đều bỏ qua bước này, kể cả tác vụ nhạy cảm. Khi bật, các thao tác dùng chung 5 phút từ lần xác thực Admin thành công trên cùng phiên và thiết bị. Thiết bị chưa tin cậy vẫn cần xác minh trước khi vào Admin.
+
+- [Sự cố · 1.191.0](docs/ADMIN_ROADMAP_COMPLETION.md#sự-cố) thêm năm bộ lọc nhanh, hiển thị người phụ trách và hạn xử lý ngay trong danh sách. Người có quyền có thể nhận hồ sơ chưa giao sau khi xác nhận. Màn hình chi tiết có liên kết sao chép, diễn biến dễ đọc và lối mở nhật ký, truy vết theo quyền.
+
+- [Zalo Bot · 1.190.0](docs/ZALO_BOT.md#soạn-và-gửi-từ-admin) tự nhận diện và chuẩn hóa ảnh, xem trước, định dạng chữ và báo lỗi theo từng bước. Admin có thể gửi một ảnh kèm chú thích thường hoặc gửi ảnh rồi gửi tin có định dạng trong cùng một lần xác nhận.
+
+- [VPS & Cân bằng tải 1.189.0](docs/VPS_LIFECYCLE_AUTOMATION.md) thêm trình cài VPS ba bước, kế thừa môi trường cụm, kiểm tra đăng ký trùng và đối chiếu fingerprint SSH trước khi gửi thông tin đăng nhập. Dashboard phân biệt máy đã đăng ký với máy sẵn sàng nhận tải, hiển thị tiến trình, mã lỗi và lịch thử lại.
+
+- [Cập nhật · 1.188.0](docs/PRODUCTION_UPDATE.md) đặt bảng Triển khai Production ở đầu trang. Admin có thể so sánh hai phiên bản, xem tác động và biết điều kiện nào đang chặn triển khai. Hệ thống kiểm tra lại bản đích khi xác nhận. Lượt đang chạy luôn hiện phía trên lịch sử, kể cả khi lọc theo SHA, mã lượt, trạng thái, nguồn hoặc ngày.
+
+- [Sửa chữa tự động 1.187.0](docs/REPAIR_TOOLS.md) đưa chính sách Redis, cache cấu hình và cache quyền vào mục Sửa chữa. Quản trị viên có thể xem kết quả tự sửa trong 30 ngày, lọc công cụ theo chẩn đoán và tạo lại phương án đã hết hạn. Lịch Redis tuân thủ cờ tắt tự sửa. Nếu không ghi được nhật ký, hệ thống giữ nguyên chính sách.
+
+- [Zalo MCP 1.186.0](docs/ZALO_MCP_DIALOGUE.md#nhận-trực-tiếp-qua-mcp) cho phép AI Agent đọc ảnh, tệp và tin thoại trực tiếp mà không cần cài dịch vụ trên VPS. Máy chủ không quét virus cho tệp đến. Các yêu cầu quét đối với thư viện và tài liệu gửi đi giữ nguyên. Mẫu Node.js chuyển nội dung thực cho Agent trước khi xác nhận tin.
+
+- [Telegram Core 1.185.0](docs/TELEGRAM_API.md) thêm Trung tâm API theo Bot API 10.5 với 194 phương thức, biểu mẫu, mẫu cấu hình và 29 loại sự kiện. Quản trị viên có thể xem trước, khôi phục cài đặt hỗ trợ, bật hộp thư và thiết lập quy tắc. Cửa hàng thử bàn phím an toàn và đối soát Stars theo trang. Cài đặt không thay đổi token hoặc webhook đang dùng.
+
+- [Quản lý Database 1.184.0](docs/DATABASE_EXPLORER_DB6.md) cho phép lọc collection theo loại, đổi thứ tự tên và quay lại đúng trang đang xem. Bảng bản ghi hỗ trợ tìm và đặt lại cột, giữ trang sau khi sửa. Menu Thao tác chứa lịch sử đã xóa và lệnh xóa toàn bộ khi đủ điều kiện.
+
+- [Quản lý Redis 1.183.0](docs/REDIS_MANAGER.md) thêm trình duyệt khóa, chỉnh sửa có xem trước và kiểm tra xung đột, đối chiếu cache, giám sát, sao lưu mã hóa và lịch dọn khóa tạm tùy chọn. Bản triển khai dùng kết nối chính và giữ nguyên [cấu hình Compose](docs/REDIS_MANAGER.md#compose).
+
+- **Admin → API & Kết nối** hiển thị trạng thái Zalo Bot và Telegram Bot cạnh bộ chọn hồ sơ, đưa các thẻ lên màn hình nhỏ và nhóm thao tác webhook của Zalo trong menu Thêm. Facebook & Messenger tách tài khoản cá nhân và Fanpage, hiển thị trạng thái từng kết nối và địa chỉ webhook ngay trong nhóm tương ứng.
+
+- [Trình chỉnh sửa mã nguồn](CODE_EDITOR.md) đưa cây tệp và khung soạn thảo lên cao hơn, đánh dấu tệp đang mở và giữ nguyên các tab khi gõ. Các lệnh so sánh, lịch sử và phát hành nằm trong menu theo ngữ cảnh.
+
+- [MCP 1.182.0](docs/ZALO_MCP_DIALOGUE.md#chờ-tin-nhóm-bằng-long-polling) cho phép đặt thời gian chờ tin nhóm từ 2 đến 300 giây cho từng ứng dụng Zalo và Telegram, mặc định 25 giây. Máy chủ kiểm tra lại khi mất tín hiệu và kết thúc yêu cầu nếu truy vấn bị kẹt. Đổi thời gian chờ giữ nguyên kết nối OAuth, hộp thư và webhook.
+
+- [Telegram Bot 1.181.0 và addon 1.9.0](docs/TELEGRAM_STOREFRONT.md) cảnh báo ID trùng giữa hệ thống, Core và addon. Quản trị viên có thể kiểm tra webhook, xem trước, xác nhận chuyển vai trò và khôi phục cấu hình.
+
+- [Zalo Bot và MCP 1.179.0](docs/ZALO_MCP_DIALOGUE.md) thêm quyền đọc ảnh, tệp, thoại, nhãn dán, thông tin liên kết và gửi kèm ảnh cho nhóm hoặc chat riêng. Admin có ảnh xem trước, định dạng chữ, trạng thái quét tệp, thống kê 7 ngày, gỡ webhook và thử nhận riêng. Quyền mới mặc định tắt.
+
+- Bot Telegram 1.8.1 cô lập bot cũ trùng ID với bot đăng nhập hoặc Core, giữ trang quản trị và cửa hàng Core khả dụng. Xem [cách xử lý](docs/TELEGRAM_STOREFRONT.md).
+
+- [Telegram Storefront 1.178.0](docs/TELEGRAM_STOREFRONT.md) dùng chung trình thiết kế menu và vận hành trong Core và Bot Telegram 1.8.0. Bổ sung bot cửa hàng riêng, ghép tài khoản, ticket, giao dịch Stars, chiến dịch và kho. Không tự mở bán hoặc chuyển webhook.
+
+- [Webhook 1.176.0](docs/WEBHOOKS.md) thêm Dashboard theo dõi 24 giờ và 7/30 ngày, mẫu tích hợp, lọc dữ liệu, tùy chỉnh nội dung và header, cảnh báo, tự phục hồi, nhận sự kiện có chữ ký và gửi lại hàng loạt.
+
+- [Select2 1.175.1](docs/UI4_METRONIC_FORMS.md) sửa lỗi một lần bấm mở cả danh sách của giao diện và danh sách của trình duyệt ở các ô chọn nằm trong nhãn, gồm chọn bot, loại sản phẩm và khoảng thời gian thống kê.
+
+- [Telegram Bot và MCP 1.175.0](docs/TELEGRAM_BOT.md) thêm bot nghiệp vụ riêng, ghép nhóm theo chủ đề, thông báo, cảnh báo, duyệt tin và 10 công cụ MCP với trả lời gốc. Bảo vệ webhook OTP và addon mẫu 1.7.0 khi trùng danh tính. Mặc định chưa kết nối bot.
+
+- [Quản lý Messenger 1.174.0](docs/FACEBOOK_MESSENGER.md) thêm thiết lập, xem trạng thái và gỡ kết nối Fanpage hoặc cầu nối cá nhân ngay trong MCP Server. Khóa lưu mã hóa, quyền gửi cần cấp riêng. Các bản đã dùng biến môi trường giữ nguyên cách quản lý.
+
+- [MCP Zalo 1.173.0](docs/ZALO_MCP_DIALOGUE.md) cho phép AI Agent chờ tin nhóm bằng OAuth khi không có địa chỉ webhook công khai. Tín hiệu chỉ gồm mã tin, mã nhóm và thời điểm nhận. Tiến trình nền chỉ cần đánh thức Agent khi có tin chưa xác nhận.
+
+- [Facebook Messenger và MCP 1.172.0](docs/FACEBOOK_MESSENGER.md) thêm Fanpage qua Meta và cầu nối cá nhân fbchat-v2. Tách quyền nhận, xác nhận, trả lời và báo tin mới qua HTTPS. Mặc định tắt.
+
+- [MCP 1.171.0](docs/MCP_SERVER.md) cho phép chọn thời hạn riêng cho mọi ứng dụng kết nối vào, kể cả ứng dụng có sẵn. Quyền nền được cấp mới tiếp tục hoạt động khi đăng xuất hoặc thiết bị mất tin cậy. Đổi thời hạn cần kết nối lại OAuth.
+
+- [Zalo Bot và MCP 1.170.0](docs/ZALO_MCP_DIALOGUE.md) thêm quyền gửi AI toàn máy chủ, dừng khẩn cấp, lịch sử thay đổi và tùy chọn chia sẻ JSON gốc của tin Zalo theo ứng dụng và cuộc trò chuyện.
+
+- [NotifyVN 0.1.24](android/notifyvn/README.md) hạn chế lưu và đọc lặp khi ứng dụng đăng lại thông báo hoặc dịch vụ kết nối lại. Dùng nội dung gốc và thời điểm gửi nếu có để phân biệt những tin có cùng câu đọc.
+- [ISMD5 Native 0.7.0](docs/ANDROID_NATIVE_UI.md) làm mới giao diện tài khoản, quản trị, hộp thư và cập nhật. Sửa lưu phiên HTTPS, đồng ý chính sách khi đăng ký, xác minh email, thiết bị Admin và thao tác nhạy cảm.
+- [NotifyVN 0.1.23](android/notifyvn/README.md) tự khôi phục khi bộ đọc ngừng phản hồi và khi mất kết nối nhận thông báo. Trang chủ mới có trạng thái đọc, số tin chờ, nút khởi động lại và nhật ký sự kiện cục bộ. Giao diện và lời đọc mặc định dùng tên trung lập cho nguồn tin máy chủ.
+- Cho phép tải bản thử nghiệm Standalone đã ký lên GitHub Releases qua Actions khi máy ký không thể tải trực tiếp. Khóa riêng luôn ở ngoài GitHub.
+- Đổi khóa ký Ed25519 của Standalone, hỗ trợ ký bằng khóa riêng đã mã hóa và gỡ bản lưu 1.72.3. Máy đang chạy 1.72.3 cần sao lưu và chuyển thủ công. Có thể kiểm tra phát hành thủ công khi tắt kiểm tra tự động.
+- Bộ cài Standalone chuyển sang GitHub Raw, Releases và GHCR. Kênh mới giữ kiểm tra chữ ký và digest, không thử lại qua VPS cũ. Máy dùng cùng khóa cần [đăng ký lại cập nhật](standalone-installer/ONLINE_INSTALL.md#chuyển-máy-đang-dùng-kênh-cũ) sau khi kênh được kích hoạt.
+
+## 1.173.1 · 28/12/2026
+
+- File Manager 1.5.1 dọn lượt tải bị hủy trong lúc ghi bản ghi tạm và giải phóng bộ lắng nghe khi tải xuống. Cập nhật gói trong Thư viện Tiện ích để áp dụng.
+- [Tiện ích](docs/ADDONS.md) cho phép các tài khoản dùng kho riêng chạy song song. Khi hết chỗ, hệ thống ghi riêng lượt bị từ chối. Các lỗi thực thi đồng thời được tính đúng theo phiên bản gói.
+- Cho phép thay gói cũ ngoài phạm vi hỗ trợ của core sau khi xác minh và sao lưu. Hiển thị thay đổi chế độ chạy, công cụ MCP, quyền và đường dẫn được thêm hoặc gỡ trước khi duyệt.
+- Giữ hạn mức ổn định trong từng yêu cầu, dừng sớm khi bản sao lưu vượt giới hạn, giảm thời gian mở lại báo cáo tương thích và đồng bộ danh mục khi đổi trạng thái tiện ích.
+
+## 1.169.0 · 27/12/2026
+
+- [Zalo Bot và MCP hai chiều](docs/ZALO_MCP_DIALOGUE.md) cho nhóm đã xác minh và chat riêng có đồng ý. Bổ sung hộp thư theo ứng dụng, xác nhận xử lý, webhook có chữ ký và trả lời theo mã tin gốc.
+- Màn hình quyền, thử nội dung, dừng gửi, duyệt và nhật ký bằng tiếng Việt và tiếng Anh. Ứng dụng cũ giữ nguyên quyền. Chế độ tự gửi tin AI, liên kết và thư viện tệp mặc định tắt.
+
+## 1.168.1 · 27/12/2026
+
+- [Trang lỗi HTTP](docs/EP3_ERROR_PAGE_MANAGER.md) tự tạo các tệp 502, 503 và 504 còn thiếu khi ứng dụng web khởi động. Ưu tiên bản đã xuất bản, giữ nguyên tệp hiện có và bản nháp.
+- Production và bộ cài chuẩn bị riêng thư mục trang lỗi dùng chung với Nginx. Dashboard phân biệt thư mục chỉ đọc, thiếu quyền, sai đường dẫn và chưa gắn thư mục.
+
+## 1.168.0 · 27/12/2026
+
+- [Quản lý Package](docs/PACKAGE_MANAGER.md) trong Hệ thống nâng cao. Tra cứu npm, kiểm tra cảnh báo, đối chiếu lockfile và tạo PR cho Core hoặc Soketi qua worker có hỗ trợ duyệt thủ công. Lịch Core tắt mặc định, có giới hạn lô và khóa theo tên. Bổ sung lịch sử, phân tích AI theo yêu cầu và đối chiếu nguồn chỉ đọc.
+
+## 1.167.0 · 27/12/2026
+
+- **Admin → Hệ thống → Cấu hình** tập trung [múi giờ và định dạng, ngôn ngữ, cài đặt bảng dữ liệu, SMTP và cấu hình theo khóa](docs/ADMIN_GROUPED_NAVIGATION.md). Cập nhật menu điện thoại, tìm kiếm và hướng dẫn Việt–Anh. Các liên kết cũ vẫn mở đúng mục theo quyền.
+- Múi giờ và định dạng có biểu mẫu riêng để xem trước, lưu và khôi phục. Tài khoản chỉ có quyền email có thể mở SMTP trực tiếp.
+
+## 1.166.2 · 27/12/2026
+
+- [Zalo Bot](docs/ZALO_BOT.md) phân biệt phản hồi chưa tìm thấy webhook khi đăng ký lần đầu với lỗi kết nối. Kiểm tra webhook chưa đăng ký sẽ hướng dẫn bước tiếp theo.
+- Sửa khoảng trống bên phải trang Zalo Bot trên điện thoại khi các ô chọn đã được khởi tạo.
+
+## 1.166.1 · 27/12/2026
+
+- [Standalone](standalone-installer/ONLINE_INSTALL.md) tự cài và kiểm tra bộ điều phối VPN sau khi xác minh HTTPS, kể cả khi cài offline hoặc tiếp tục cài đặt. Chỉ tạo container cho hồ sơ VPN đã bật. Đặt `QUANGIT_VPN_ENABLED=0` để bỏ qua.
+
+## 1.166.0 · 27/12/2026
+
+- [Studio Giao diện](docs/LAYOUT_STUDIO_PRO.md#website-workspace) gom trang và công cụ theo nhóm, tìm nhanh theo tên hoặc đường dẫn trang kể cả khi gõ không dấu. Có thể ẩn từng cột bên để mở rộng vùng sửa.
+- Website, Mẫu email và Trang lỗi HTTP giữ các lệnh Lưu nháp, Xem trước và Xuất bản trên thanh cố định khi cuộn. Có nút quay lại trình sửa từ bản xem trước. Lịch sử phiên bản Website được thu gọn.
+
+## 1.165.0 · 27/12/2026
+
+- [Zalo Bot](docs/ZALO_BOT.md) bổ sung quản lý hồ sơ, webhook, ghép chat riêng và nhóm, thông báo tùy chọn, hạn mức, dữ liệu mã hóa và sổ gửi. Tính năng mặc định tắt.
+- [MCP Server](docs/MCP_SERVER.md) có đăng ký Zalo riêng cho ứng dụng bên ngoài, xem trước, duyệt tin, mẫu kết quả CI hoặc triển khai, chống trùng và kiểm tra thu hồi trước khi gửi.
+
+## 1.164.0 · 27/12/2026
+
+- **Website → Ngôn ngữ** thêm công tắc từng ngôn ngữ, giữ bản dịch và nháp khi tắt. Menu từng dòng cho nhập và xuất Excel, JSON, CSV.
+- **Dịch tự động** gom chế độ và dịch hàng loạt theo ngôn ngữ. Danh sách khóa Lara mặc định thu gọn, chỉ tải hạn mức khi mở.
+- Bỏ giới hạn 50 cặp Lara, hỗ trợ xuất và nhập lại tệp mã hóa bằng mật khẩu. [Hướng dẫn sử dụng](docs/FRONTEND_I18N.md) và [lưu ý khi nâng cấp](DEPLOYMENT.md).
+
+## 1.163.0 · 27/12/2026
+
+- [Proxy & VPN](docs/OUTBOUND_PROXY_VPN.md) quản lý đường ra cho Cron, dịch thuật, Webhook và tiện ích. Bổ sung nhóm dự phòng, theo dõi IP, độ trễ, lưu lượng, cảnh báo và làm mới TMProxy.
+- Thêm tùy chọn cài bộ điều phối WireGuard và OpenVPN cho Docker và Standalone. Mặc định không đổi kết nối đang chạy. Mẫu Website Crawler 1.5.0 dùng bộ chọn tuyến của lõi khi có hỗ trợ.
+
+## 1.162.0 · 27/12/2026
+
+- Chọn múi giờ và một trong sáu định dạng ngày giờ tại **Admin Dashboard → Website → Thiết lập website**. Mặc định là `Asia/Ho_Chi_Minh` và `DD/MM/YYYY HH:mm:ss`. Giờ hiển thị, bộ lọc, biểu đồ và lịch gửi báo cáo truy cập theo thiết lập này. [CSV thống kê](docs/ANALYTICS_REPORTS.md) đổi hai cột UTC thành `from`, `to` và thêm `timezone`.
+- Thống kê, phiên đăng nhập, phê duyệt và nhật ký hoạt động hiển thị thiết bị, hệ điều hành và trình duyệt theo thông tin có sẵn. Bỏ phiên bản Android giả định khi Chrome ẩn thông tin máy.
+- Thêm nút **Xem thông tin IP** trong [Thống kê](docs/ANALYTICS_ATTRIBUTION.md). Máy chủ chỉ gửi IP công khai tới IPinfo khi quản trị viên bấm nút. Việc tra vị trí khi duyệt đăng nhập vẫn xử lý cục bộ.
+
+## 1.161.2 · 27/12/2026
+
+- Phiên đăng nhập mới nhất có hiệu lực trên các máy chủ. Khi MongoDB tạm thời không phản hồi, Socket.IO đóng kết nối để thử lại và giữ thông tin đăng nhập. Trạng thái trực tuyến theo từng thiết bị. Redis tải lại cấu hình nếu có thay đổi trong lúc đọc.
+- Trình chỉnh sửa MongoDB giữ nguyên số nguyên 64 bit trong tài liệu lồng nhau. Thay đổi riêng kiểu BSON cũng yêu cầu tải lại bản ghi trước khi ghi đè.
+- Bản sao dùng chung một thời điểm đọc MongoDB. Khôi phục toàn bộ và xác minh cô lập đối soát ví, giao dịch, thanh toán, hoàn tiền, hoa hồng và quyền sử dụng. Chặn khôi phục riêng các bảng tài chính liên quan. Mốc gia tăng bị hỏng kích hoạt lần sao lưu đầy đủ mới.
+- Màn hình mở lại hàng đợi hiển thị cả lô email chưa chuẩn bị và số người nhận dự kiến còn lại. Thử lại thông báo website giữ giờ hẹn. NotifyVN nhận đủ tin khi các lần ghi hoàn tất khác thứ tự.
+- Giỏ hàng nhận mã sản phẩm viết hoa và chặn mã trùng. Trang quản trị giữ bộ lọc đơn hàng khi phân trang.
+
+## 1.161.1 · 27/12/2026
+
+- Thanh trên cùng và [Trung tâm tác vụ](docs/DISTRIBUTED_REALTIME.md#trung-tâm-tác-vụ-11611) dùng chung số liệu qua Socket.IO theo quyền từng tài khoản. Chỉ gọi HTTP `/api/admin/system/tasks/summary` khi mất kết nối hoặc không kết nối được.
+
+## 1.161.0 · 27/12/2026
+
+- SSH Terminal thu gọn biểu mẫu sau khi kết nối, hiển thị máy chủ và thời lượng phiên. Thêm tìm kiếm trong đầu ra, sao chép vùng chọn, cuộn về dòng mới nhất và phím điều khiển trên điện thoại. Sáu lệnh mẫu chỉ điền vào ô trống để quản trị viên xem trước.
+- Tách dữ liệu và sự kiện đóng giữa các phiên SSH liên tiếp. Xóa thông tin xác thực khi gửi hoặc đổi đích. Giữ quy trình kiểm tra dấu vân tay và quyền quản trị hiện có.
+
+## 1.160.1 · 27/12/2026
+
+- Trang Máy chủ và tự động hóa chỉ tải lại bảng có thay đổi. Heartbeat vẫn chạy mỗi 5 giây. Khi trạng thái ổn định, thời điểm heartbeat mới không làm phát `management:changed`.
+- Giới hạn sự kiện theo trang quản trị đang xem và quyền truy cập. Khi quay lại trang hoặc kết nối lại, cả hai bảng đồng bộ một lần.
+
+## 1.159.0 · 26/12/2026
+
+- [Trợ lý vận hành MCP](docs/MCP_DESK.md) cho phép tạo quy trình chỉ đọc, lưu ghi chú mã hóa và đặt lịch theo giờ Việt Nam với hạn mức riêng.
+- Thêm bảy công cụ đọc về sự cố, CI, Android, SEO, truy cập, đặt món và đối soát ví nội bộ. Mở rộng danh mục tiện ích, xem thử và đăng ký báo cáo đã xác minh.
+- Hỗ trợ nhập số liệu tổng hợp có thời hạn và tạo báo cáo cục bộ về mã nguồn, chuyển máy và APK. Thêm bản nháp nội dung Việt và Anh.
+
+## 1.158.0 · 26/12/2026
+
+- Nền chưa đọc bao trọn nút chấp nhận, từ chối và chi tiết. Trang duyệt đăng nhập hiển thị thiết bị, vị trí ước tính theo IP, giờ địa phương và thời gian còn lại. Tra cứu trên máy chủ bằng dữ liệu DB-IP, không gửi IP cho bên ngoài.
+- MCP Apps dùng tên website đã cấu hình và giữ nguyên địa chỉ tài nguyên.
+
+- [MCP P21–P28](docs/MCP_WORKSPACE.md) bổ sung rà soát PR và CI theo đúng kho, kiểm tra trình duyệt theo yêu cầu, báo cáo triển khai, tác vụ, sự cố, hỗ trợ, dịch thuật, tiện ích, Mika và đơn hàng.
+- Thêm 6 giao diện MCP Apps, 6 mẫu báo cáo và 2 luồng duyệt chỉ ghi nhận quyết định. Giữ nguyên các quyền và lịch đã cấp.
+
+## 1.157.4 · 26/12/2026
+
+- Dùng sáu ô rời để nhập OTP khi đăng nhập, phê duyệt qua email, bật hoặc tắt 2FA, quản lý Passkey và xác thực lại trên website. Có thể dán cả mã hoặc chạm vào một ô để sửa. Các luồng hỗ trợ mã khôi phục vẫn nhận mã dài.
+- Cho phép thử lại khi yêu cầu thiết lập hoặc tắt 2FA gặp lỗi.
+- Banking 1.5.1 dùng cùng giao diện và che các chữ số. Các bản đã cài cần nâng cấp tiện ích riêng.
+
+## 1.157.3 · 26/12/2026
+
+- Sửa lỗi ô nhập mật khẩu và văn bản lệch sang phải, tràn khỏi hộp thoại ở Hồ sơ, trang quản trị và các tiện ích dùng chung `App.prompt`.
+
+## 1.157.2 · 26/12/2026
+
+- Website và trang standalone nhận [trạng thái cập nhật](docs/PRODUCTION_UPDATE.md) qua Socket.IO. Chỉ gọi `native-status` khi mất kết nối hoặc không kết nối được. Hủy yêu cầu HTTP đang chờ ngay khi socket kết nối lại.
+
+## 1.157.1 · 26/12/2026
+
+- Giảm số gói Socket.IO định kỳ cho tài khoản có bật thống kê. Sau khi máy chủ xác nhận hỗ trợ, trình duyệt gửi chung trạng thái tài khoản và lượt xem, bỏ thông tin thiết bị trùng lặp. Khi kết nối lại, trình duyệt xác nhận lại với máy chủ mới.
+- [Thống kê và danh sách người dùng](docs/DISTRIBUTED_REALTIME.md) gom cập nhật trong 250 ms, loại từng kết nối cũ sau 45 giây và giữ các tab còn hoạt động. Hộp thư dùng chung một luồng tải ban đầu.
+- API Monitor chỉ phát sự kiện bắt đầu và kết thúc khi có người theo dõi tại máy chủ hiện tại hoặc máy khác trong cụm. Bộ đếm và tùy chọn ghi lịch sử hoạt động độc lập.
+
+## 1.157.0 · 25/12/2026
+
+- VPS mới dùng bộ cài nguồn hoặc Standalone tự chạy Soketi trong container riêng và kết nối với core qua socket nội bộ. Admin quản lý tại [Pusher](docs/REALTIME_APPS.md).
+- Tự kiểm tra DNS, cấu hình Nginx, cấp và gia hạn chứng chỉ khi đủ điều kiện. Bộ cài vẫn hoàn tất phần web khi tên miền Pusher chưa sẵn sàng. Bản cài cũ giữ nguyên cách triển khai.
+- Theo dõi tình trạng engine, đồng bộ theo image ứng dụng và thử quay lại phiên bản trước nếu bản mới lỗi. Giữ trạng thái Dừng do Admin chọn.
+
+## 1.156.0 · 25/12/2026
+
+- Trong **Dịch tự động**, xem [hạn mức từng khóa Lara](docs/FRONTEND_I18N.md#hạn-mức-từng-khóa-lara-từ-11560), khóa đang dịch, khóa dự phòng và giờ có thể thử lại. Phân biệt giới hạn tần suất với hết hạn mức.
+- Chỉnh hạn mức tháng, số dư ước tính và ngày bắt đầu chu kỳ cho từng khóa. Hệ thống chỉ ghi nhận ký tự nguồn khi Lara trả kết quả thành công.
+
+## 1.155.0 · 25/12/2026
+
+- Trong **Quản lý ngôn ngữ → Dịch tự động**, thêm, đổi và gỡ từng cặp khóa Lara hoặc [nhập từ JSON](docs/FRONTEND_I18N.md#nhiều-khóa-lara-translate-từ-11550). Giữ nguyên khóa đang dùng khi nâng cấp.
+- Khi Lara báo hết hạn mức, hệ thống thử lại câu đang dịch bằng khóa tiếp theo. Nếu hết mọi khóa, chế độ Lara chờ tới lượt thử lại gần nhất, còn chế độ tự động chuyển sang MyMemory.
+
+## 1.154.0 · 25/12/2026
+
+- Mỗi ngôn ngữ có thể tự xuất bản, chờ duyệt hoặc dịch thủ công. Ngôn ngữ cũ tiếp tục chờ duyệt. Khóa mới trong Admin và khóa bổ sung trong bản phát hành được tự dịch cho các ngôn ngữ bật tự xuất bản.
+- Bổ sung Lara Translate, bộ đệm 7 ngày và chuyển dịch vụ khi hết hạn mức. Theo dõi mốc thử lại, bảo vệ câu nhập tay và nháp riêng. Xem [cách cấu hình](docs/FRONTEND_I18N.md).
+
+## 1.153.0 · 25/12/2026
+
+- Quản trị → Website → Quản lý ngôn ngữ hỗ trợ tìm kiếm theo nhóm, sửa nhiều trang, lưu nháp riêng, xem trước, xuất bản và khôi phục từng thay đổi. Nhập xuất JSON, CSV và Excel.
+- Dịch nền đưa kết quả vào hàng chờ duyệt, hỗ trợ tạm dừng, tiếp tục, thuật ngữ và dùng lại câu đã duyệt. Đánh dấu khi câu nguồn thay đổi.
+- Đồng bộ tra cứu trên máy chủ và trình duyệt với i18next và Intl. Sửa 13 cặp câu lệch biến, bổ sung mã vùng, chiều chữ và cách hiển thị số ít, số nhiều.
+- Tải bản dịch theo từng phần của Admin. Mở rộng lựa chọn ngôn ngữ cho mẫu email, SEO, Push, PWA và tiện ích. Xem [hướng dẫn](docs/FRONTEND_I18N.md).
+
+## 1.152.0 · 25/12/2026
+
+- Chuyển quản trị [Pusher](docs/REALTIME_APPS.md) vào Admin Dashboard. Bổ sung biểu đồ sự kiện và lưu lượng theo ứng dụng, thẻ thống kê và chi tiết theo thời gian.
+- Menu Thao tác tự chọn hướng mở, giới hạn chiều cao theo màn hình và thoát khỏi vùng cuộn của bảng trên toàn hệ thống.
+
+## 1.151.0 · 25/12/2026
+
+- Trang Quản lý Nginx hiển thị trạng thái dịch vụ, kết quả kiểm tra cấu hình, số worker và PID chính ngay đầu trang. Kết quả kiểm tra thất bại được phân biệt với trường hợp chưa có dữ liệu.
+- Trong [Nhật ký Nginx](docs/NGINX_MANAGER.md), có thể tìm bằng Enter, xóa bộ lọc, xem số dòng hiện có và tắt tự cuộn khi đang đọc. Giao diện cảnh báo khi thời điểm kết thúc sớm hơn thời điểm bắt đầu.
+
+## 1.150.0 · 25/12/2026
+
+- Bổ sung [quản trị MCP nâng cao](docs/MCP_SERVER.md) từ P8 đến P20. Tra quyền theo công cụ, giới hạn gói theo môi trường, thời hạn và tài nguyên tương thích. Theo dõi quyết định truy cập, tạm dừng ứng dụng và dừng khẩn cấp.
+- Bổ sung 45 công cụ đọc và xem trước về hạ tầng, dữ liệu, tên miền, phát hành, sao lưu, sự cố và quản trị. Kiểm tra SHA theo đúng lượt chạy và so sánh điểm phục hồi đã diễn tập theo từng kho.
+- Thêm 14 loại đề nghị. Một loại ghi nhận tiếp nhận sự cố sau duyệt. 13 loại còn lại chuyển sang màn hình nghiệp vụ để người quản trị quyết định. Các quyền mới tắt mặc định.
+- Thêm tám mẫu chẩn đoán, cảnh báo theo điều kiện và trình dựng quy trình sau triển khai có chạy thử, phiên bản và lịch sử từng bước. Giữ quyền ứng dụng cũ.
+
+## 1.149.0 · Realtime trong core · 25/12/2026
+
+- Người dùng trong nhóm thử có thể tạo ứng dụng, nhận khóa một lần, thử kênh riêng và xem lưu lượng. Admin quản lý hạn mức, khóa ứng dụng và theo dõi các tác vụ vận hành.
+- Soketi chạy riêng, tắt mặc định. Giữ Socket.IO nội bộ và cấu hình gửi Pusher hiện có. Xem [phạm vi tương thích và quy trình triển khai](docs/REALTIME_APPS.md).
+
+## 1.148.2 · 25/12/2026
+
+- Giảm tải khi để trang mở sau đăng nhập. Admin chỉ nhận số liệu trực tiếp cho màn hình tương ứng. Trang tổng quan chỉ cập nhật chi tiết đang mở và nhận mẫu mới nhất khi thu gọn biểu đồ.
+- Giảm số lần ghi lịch sử khi cuộn trang. Các bảng chỉ được đo để tải thêm khi còn hàng chưa hiển thị. Khi chuyển trang bằng AJAX, hệ thống lưu ngay vị trí cuộn để dùng khi quay lại.
+
+## Giao diện 14 tiện ích · 24/12/2026
+
+- Các tiện ích dùng màu, bảng, thẻ và biểu mẫu theo giao diện hệ thống. Danh sách công cụ dài có thể thu gọn trên điện thoại. Ghi chú, Rút gọn link và Internet Toolbox có bộ lọc và hiển thị số kết quả.
+- Banking có lối tắt đến từng nhóm chức năng. AI Voice Studio và Website Crawler tách phần nhập khỏi danh sách tác vụ. Xem [phiên bản và cách cập nhật từng tiện ích](docs/ADDONS.md).
+
+## 1.148.1 · 24/12/2026
+
+- Nginx và Fleet dừng hiển thị trang cập nhật sau 90 giây mất tín hiệu. Bộ cài và triển khai tự kiểm tra, bổ sung mô-đun HTTP njs khi thiếu trên máy chủ tương thích. Xem [hướng dẫn](docs/PRODUCTION_UPDATE.md).
+
+## 1.148.0 · 24/12/2026
+
+- Trung tâm hỗ trợ có ô tìm kiếm theo chủ đề, hướng dẫn và câu hỏi thường gặp ngay trên trang tổng quan. Có thể xóa bộ lọc khi cần tìm lại.
+- Trên màn hình hẹp, mỗi ticket hiện thành một thẻ có mã, trạng thái và thời gian cập nhật. Khung soạn hiển thị số ảnh đã chọn. Người gửi có thể nhảy đến phần trả lời và chọn điểm đánh giá từ 1 đến 5.
+- Nhân viên có lối chuyển giữa hàng chờ và báo cáo. Admin có thêm các mục quản lý câu hỏi, hướng dẫn và cài đặt. Khi viết ghi chú nội bộ, khung soạn nhắc rõ người xem và nút lưu đổi tên.
+
+## 1.147.1 · 24/12/2026
+
+- Bảo trì tự động và hộp thoại bắt đầu từ bước xác minh bản phát hành. Tab quản trị cũng nhận thông báo. Lối đăng nhập quản trị khẩn cấp vẫn hoạt động.
+- Tab lỡ thông báo thời gian thực kiểm tra lại khi trở về trang, kết nối lại và trong lúc chờ. Hệ thống giữ nội dung người dùng đang nhập và không tải lại trang khi bảo trì kết thúc.
+
+## 1.147.0 · NotifyVN 0.1.22 · 24/12/2026
+
+- Bản APK 0.1.22 dùng chứng chỉ mới. Xuất cài đặt trước khi gỡ bản ký cũ, sau đó cài mới và ghép lại QuangIT.
+- SSE và đồng bộ nền qua Firebase cùng tiếp tục từ mốc đã lưu trên điện thoại. Thông báo còn được phép xem có thể nhận bù qua nhiều trang sau khi mất mạng.
+- Hàng đợi đọc QuangIT chờ chỗ trống khi có nhiều tin. Xem [hướng dẫn nâng cấp và nghiệm thu](android/notifyvn/README.md#đồng-bộ-sau-khi-mất-mạng).
+
+## 1.146.2 · 24/12/2026
+
+- Bộ cài mã nguồn tự kiểm tra website Nginx trỏ vào ứng dụng và bổ sung chuyển tiếp SSE khi thiếu. Chạy lại không chèn trùng. Standalone và Nginx Manager tạo sẵn quy tắc cho NotifyVN khi thiết lập website ứng dụng.
+
+## 1.146.1 · 24/12/2026
+
+- NotifyVN nhận dữ liệu và tín hiệu giữ kết nối qua hai lớp Nginx ngay khi máy chủ gửi. Fleet chuyển chỉ thị tắt bộ đệm cho riêng `/api/core/v1/notifyvn/events`.
+- Cảnh báo API chậm và p95 trong Tracing tính đến lần gửi dữ liệu đầu tiên của luồng. Thời gian duy trì kết nối vẫn có trong nhật ký hoàn tất yêu cầu.
+
+## Addon Profile cá nhân 1.5.0 · 23/12/2026
+
+- [Nhạc nền](docs/PERSONAL_PROFILE_ADDON.md#nhạc-nền-từ-thiết-bị) thêm thanh Mini và chế độ Ẩn. Khách có thể đổi cách hiển thị khi đang nghe. Tự phát bắt đầu sau khi trang tải xong nếu trình duyệt cho phép.
+
+## Addon Profile cá nhân 1.4.0 · 23/12/2026
+
+- Trang công khai và bản xem trước đã lưu có thẻ nhạc nền theo màu hồ sơ với sóng động, thời gian còn lại, thanh tua, nút chuyển bài và điều chỉnh âm lượng. Tên bài chỉ hiện trên thẻ. Khi có nhiều bài, nhấn **Danh sách** để chọn. [Cập nhật gói trong Thư viện tiện ích](docs/PERSONAL_PROFILE_ADDON.md#kiểm-tra-khi-cập-nhật) để áp dụng cho hồ sơ hiện có.
+
+## 1.145.1 · 23/12/2026
+
+- Trong [Quản lý Cloudflare](docs/CLOUDFLARE_MANAGER.md), chọn **Sửa** trên dòng DNS để chỉnh giá trị, so sánh trước và sau rồi áp dụng ngay trong bảng. Bảng tự sắp xếp lại trên màn hình hẹp. Menu **Thao tác** giữ các lệnh kiểm tra DNS, đổi proxy và xóa.
 
 ## 1.145.0 · 23/12/2026
 

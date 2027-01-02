@@ -127,7 +127,7 @@ async function httpClient(base, token, { deviceProof = true } = {}) {
   return { request, jar };
 }
 
-async function socketClient(base, token, realtime) {
+async function socketClient(base, token, realtime, auth = {}) {
   try {
     const verified = await require("../../services/auth").verifySession(token);
     if (require("../../services/adminPermissions").any(verified.user)) {
@@ -158,7 +158,7 @@ async function socketClient(base, token, realtime) {
     ws.addEventListener("error", reject, { once: true });
     ws.addEventListener("message", event => {
       const packet = String(event.data);
-      if (packet.startsWith("0")) ws.send("40" + JSON.stringify({ token }));
+      if (packet.startsWith("0")) ws.send("40" + JSON.stringify({ ...auth, token }));
       else if (packet.startsWith("40")) {
         id = JSON.parse(packet.slice(2)).sid;
         clearTimeout(timer);

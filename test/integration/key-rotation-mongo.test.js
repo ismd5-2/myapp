@@ -28,6 +28,8 @@ test(
       delete process.env.SECRET_KEYRING_FILE;
       process.env.TOTP_ENCRYPTION_KEY = "11".repeat(32);
       const old = cipher.encrypt("rotate-fixture-private");
+      const desk = mongoose.connection.db.collection("mcpdeskrecords");
+      await desk.insertOne({ slot: "memory", secret: cipher.encrypt("private-desk") });
       const remote = mongoose.connection.db.collection("mcpremotes");
       const { insertedId } = await remote.insertOne({
         owner: req.user._id,
@@ -38,6 +40,14 @@ test(
       await mongoose.connection.db
         .collection("configs")
         .insertOne({ key: "smtp_password", value: old, type: "string", public: false });
+      const profiles = mongoose.connection.db.collection("outboundprofiles");
+      const routes = mongoose.connection.db.collection("outboundroutes");
+      await profiles.insertOne({
+        _id: "fixture",
+        secretEncrypted: old,
+        summaryEncrypted: cipher.encrypt("masked-profile")
+      });
+      await routes.insertOne({ _id: "cron", secretEncrypted: cipher.encrypt("private-route") });
       const file = path.join(directory, "keyring.json");
       const data = {
         purpose: "secrets",
@@ -50,7 +60,7 @@ test(
       const preview = await rotation.preview(req);
       assert.equal(
         preview.counts.reduce((n, item) => n + item.needsRotation, 0),
-        3
+        7
       );
       // Created after approval: must be left for a new preview, including string IDs.
       await mongoose.connection.db.collection("pushconfigs").insertOne({ _id: "zz-future", privateKey: old });
@@ -76,7 +86,17 @@ test(
         await new Promise(resolve => setTimeout(resolve, 20));
       } while (Date.now() < deadline);
       assert.equal(row.status, "completed", JSON.stringify(row));
-      assert.equal(row.changed, 3);
+      assert.equal(row.changed, 7);
+      const profile = await profiles.findOne({ _id: "fixture" });
+      const route = await routes.findOne({ _id: "cron" });
+      for (const item of [profile.secretEncrypted, profile.summaryEncrypted, route.secretEncrypted])
+        assert.equal(cipher.inspect(item).keyId, "next");
+      assert.equal(cipher.decrypt(profile.secretEncrypted), "rotate-fixture-private");
+      assert.equal(cipher.decrypt(profile.summaryEncrypted), "masked-profile");
+      assert.equal(cipher.decrypt(route.secretEncrypted), "private-route");
+      const saved = await desk.findOne({ slot: "memory" });
+      assert.equal(cipher.inspect(saved.secret).keyId, "next");
+      assert.equal(cipher.decrypt(saved.secret), "private-desk");
       const rotated = await remote.findOne({ _id: insertedId });
       assert.equal(cipher.inspect(rotated.encrypted).keyId, "next");
       assert.equal(cipher.decrypt(rotated.encrypted), "rotate-fixture-outbound");

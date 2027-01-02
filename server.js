@@ -24,6 +24,7 @@ const systemUpdateEmails = require("./services/systemUpdateEmails");
 const lifecycle = require("./services/nodeLifecycle");
 const internalReadiness = require("./services/internalReadiness");
 const urlBlocklist = require("./services/urlBlocklist");
+const realtimeApps = require("./services/realtimeApps/runtime");
 
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || "0.0.0.0";
@@ -65,8 +66,14 @@ async function bootstrap() {
   await services.retention.init();
   await services.sloCapacity.init();
   await services.permissionEngine.init();
+  await require("./services/mcp/downloadCache").start();
+  require("./services/egress/monitor").setup(services.notification, services.realtime);
+  require("./services/facebook/worker").start();
+  require("./services/zaloBot/worker").start();
+  require("./services/zaloBot/worker").telegram.start();
   require("./services/cloudflareManagerOperations").register();
   require("./services/codeEditorPreviewSetup").register();
+  services.languageTranslation.init();
   if (role === "worker") {
     await services.systemTasks.init();
     await services.tasks.init({ runOnStart: true });
@@ -77,6 +84,7 @@ async function bootstrap() {
     logger.info("worker.started", { role });
     return;
   }
+  await require("./services/errorPages").initializeStatic();
   await services.featureFlags.init();
   // These touch separate collections. All must succeed before admitting any work.
   await Promise.all([services.trash.init(), services.dataTransfer.init()]);
@@ -86,14 +94,15 @@ async function bootstrap() {
   emailOutbox.start();
   systemUpdateEmails.start();
   require("./services/releaseCenter").start();
+  require("./services/packages/manager").start();
   await supportDelivery.start();
   operationalMonitor.start(() => server?.address()?.port);
   journalAlerts.start();
   await services.systemTasks.init();
   await services.tasks.init({ runOnStart: true });
   await services.webhooks.init();
-  services.languageTranslation.init();
   await services.jobQueue.init();
+  await services.languageTranslation.reconcile();
   await services.cron.init();
   await services.androidAutomationTriggers.init();
   await services.androidAutomationBatches.init();
@@ -138,6 +147,7 @@ function connectWeb() {
 }
 
 async function listenWeb() {
+  if (!preview) await realtimeApps.start(services.realtime);
   if (process.env.NODE_ENV === "production") readinessServer = await internalReadiness.listen(server);
   await new Promise((resolve, reject) => {
     server.once("error", reject);
@@ -175,6 +185,16 @@ function beginDrain() {
   require("./services/mika/worker")
     .stop()
     .catch(() => logger.warn("mika.stop_failed"));
+  require("./services/facebook/worker")
+    .stop()
+    .catch(() => logger.warn("facebook.stop_failed"));
+  require("./services/zaloBot/worker")
+    .stop()
+    .catch(() => logger.warn("zalo.stop_failed"));
+  require("./services/zaloBot/worker")
+    .telegram.stop()
+    .catch(() => logger.warn("telegram.stop_failed"));
+  require("./services/mcp/downloadCache").stop();
   mcpAgents.stop().catch(() => logger.warn("mcp.agent_stop_failed"));
   keyRotation.stop().catch(() => logger.warn("keyring.stop_failed"));
   let outboxPending = true;
@@ -247,6 +267,15 @@ async function shutdown(signal) {
       smtpHealth.stop();
       await repairDispatch.stop().catch(() => logger.warn("repair.dispatch_stop_failed"));
       await require("./services/mika/worker").stop();
+      await require("./services/facebook/worker")
+        .stop()
+        .catch(() => logger.warn("facebook.stop_failed"));
+      await require("./services/zaloBot/worker")
+        .stop()
+        .catch(() => logger.warn("zalo.stop_failed"));
+      await require("./services/zaloBot/worker")
+        .telegram.stop()
+        .catch(() => logger.warn("telegram.stop_failed"));
       await mcpAgents.stop().catch(() => logger.warn("mcp.agent_stop_failed"));
       await keyRotation.stop().catch(() => logger.warn("keyring.stop_failed"));
       await services.securityDefense.stop();
@@ -256,6 +285,7 @@ async function shutdown(signal) {
       await require("./services/releaseCenter").stop();
       await emailOutbox.stop();
       await services.cron.stop?.();
+      await require("./services/egress/monitor").shutdown();
       await services.androidAutomationBatches.stop();
       await services.androidAutomationTriggers.stop();
       services.databaseHealth.stop();
@@ -269,6 +299,7 @@ async function shutdown(signal) {
       await services.systemTasks.stop({ timeoutMs: 1000 });
       await services.tasks.stop();
     }
+    realtimeApps.stop();
     services.realtime.close?.();
     if (readinessServer?.listening) await new Promise(resolve => readinessServer.close(resolve));
     if (server?.listening) await new Promise(resolve => server.close(resolve));

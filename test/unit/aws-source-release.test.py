@@ -9,7 +9,7 @@ import tempfile
 import subprocess
 import sys
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, call, patch
 
 ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location("aws_release", ROOT / "scripts/ci/aws-source-release.py")
@@ -32,7 +32,7 @@ def fixture():
     for name, service in raw["services"].items():
         service["image"] = OLD_IMAGE if name in release.APPLICATION else "reviewed-" + name
         for key in service.get("environment", {}):
-            service["environment"][key] = "synthetic-value"
+            service["environment"][key] = release.PAGE_TARGET if key == "ERROR_PAGES_STATIC_DIR" else "synthetic-value"
         volumes = []
         for mount in service.get("volumes", []):
             for variable, value in (("ISMD5_APP_ROOT", "/www/wwwroot/quangit.pro"),
@@ -98,6 +98,30 @@ class FakeRuntime:
 
 
 class SourceReleaseTests(unittest.TestCase):
+    def test_main_advances_and_recovery_fleet_fails_independently(self):
+        runtime = FakeRuntime()
+        journal = runtime.prepare_journal(IMAGE, NEW)
+        runtime.prepare_journal = lambda *_: journal
+        def hook(action):
+            if action == "end":
+                raise release.Blocked("fleet_release_end_blocked:main_sha_changed")
+        runtime.fleet = hook
+        runtime.restore = Mock(side_effect=release.Blocked("fleet_release_end_timeout"))
+        with self.assertRaisesRegex(release.Blocked, "fleet_release_end_timeout"):
+            release.rollout(runtime, IMAGE, NEW)
+        self.assertEqual(journal["failure"], {"step": "fleet_end", "reason": "fleet_release_end_blocked:main_sha_changed"})
+        self.assertEqual(journal["recoveryFailure"], "fleet_release_end_timeout")
+        self.assertEqual(runtime.state, "recovery_required")
+        self.assertEqual(journal["sha"], NEW)
+
+    def test_fleet_end_retains_only_allowlisted_ci_reasons(self):
+        args = ("php", str(release.FLEET), "--release", "end")
+        for code in ("main_sha_changed", "github_ci_unavailable", "ci_not_passed", "github_app_permissions_missing"):
+            error = subprocess.CalledProcessError(1, args, output=json.dumps({"error": {"code": code}}))
+            self.assertEqual(release.command_error(args, error), "fleet_release_end_blocked:" + code)
+        err = subprocess.CalledProcessError(1, args, output='{"error":{"code":"untrusted token"}}')
+        self.assertEqual(release.command_error(args, err), "fleet_release_end_command_failed")
+
     def test_production_update_lifetime_includes_recovery_and_build_failure(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(release, "APP", Path(tmp)):
             directory = Path(tmp) / "locales/runtime"
@@ -122,6 +146,20 @@ class SourceReleaseTests(unittest.TestCase):
                 marker.write_text("replacement")
             self.assertEqual(marker.read_text(), "replacement")
 
+
+    def test_failed_restore_releases_maintenance_but_preserves_recovery_fence(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(release, "APP", Path(tmp)):
+            directory = Path(tmp) / "locales/runtime"
+            directory.mkdir(parents=True)
+            runtime = FakeRuntime("smoke", incompatible=True)
+            with self.assertRaisesRegex(release.Blocked, "migration_incompatible"):
+                with release.production_update():
+                    try:
+                        release.rollout(runtime, IMAGE, NEW)
+                    finally:
+                        self.assertTrue((directory / ".managed-production-update").is_file())
+            self.assertEqual(runtime.state, "recovery_required")
+            self.assertEqual(list(directory.iterdir()), [])
 
     def test_fleet_begin_uses_verified_helper_with_long_budget_and_restores_it(self):
         runtime = release.Production(NEW)
@@ -507,6 +545,58 @@ class SourceReleaseTests(unittest.TestCase):
         release.contract(raw, blueprint)
         self.assertNotIn("synthetic-value", json.dumps(blueprint))
 
+    def test_error_pages_only_migrate_the_known_app_bind_and_rollback_reverts_it(self):
+        current, blueprint = fixture()
+        old = release.candidate(current, OLD_IMAGE, page_mode="ro")
+        missing = copy.deepcopy(current)
+        del missing["services"]["app"]["environment"]["ERROR_PAGES_STATIC_DIR"]
+        missing["services"]["app"]["volumes"].remove(release.PAGE_BIND)
+        for base in (old, missing, current):
+            before = copy.deepcopy(base)
+            release.contract(base, blueprint)
+            proposed = release.candidate(base, IMAGE, page_mode="rw")
+            release.scope(base, proposed, IMAGE, page_mode="rw")
+            release.contract(proposed, blueprint)
+            self.assertEqual(base, before)
+            self.assertEqual(proposed, release.candidate(current, IMAGE))
+            self.assertEqual(release.candidate(proposed, OLD_IMAGE, page_mode="ro"), old)
+            if base != current:
+                with self.assertRaisesRegex(release.Blocked, "non_application"):
+                    release.scope(base, proposed, IMAGE)
+        for change in (
+            lambda app: app["volumes"].append(release.PAGE_BIND),
+            lambda app: app["volumes"].__setitem__(app["volumes"].index(release.PAGE_BIND),
+                                                  "/other:" + release.PAGE_TARGET + ":ro"),
+            lambda app: app["environment"].update(ERROR_PAGES_STATIC_DIR="/other"),
+        ):
+            invalid = copy.deepcopy(current)
+            change(invalid["services"]["app"])
+            with self.assertRaisesRegex(release.Blocked, "error_pages"):
+                release.contract(invalid, blueprint)
+
+    def test_gateway_preparation_never_follows_a_link_or_touches_existing_children(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            folder = root / "error-pages"
+            folder.mkdir()
+            page = folder / "503.html"
+            page.write_text("published")
+            previous = page.stat()
+            with patch.object(release, "APP", root), patch.dict(release.BIND_SOURCES, {release.PAGE_TARGET: str(folder)}), \
+                 patch.object(release.os, "fstat", return_value=os.stat_result((0o40755,0,0,0,0,0,0,0,0,0))), \
+                 patch.object(release.os, "fchown") as chown:
+                release.prepare_error_pages()
+                self.assertEqual(chown.call_args.args[1:], (-1, 1000))
+                self.assertEqual(folder.stat().st_mode & 0o777, 0o775)
+                self.assertEqual(page.stat(), previous)
+                (folder / "502.html").symlink_to(page)
+                with self.assertRaisesRegex(release.Blocked, "file_invalid"):
+                    release.prepare_error_pages()
+                folder.rename(root / "old")
+                folder.symlink_to(root / "old", target_is_directory=True)
+                with self.assertRaises(OSError):
+                    release.prepare_error_pages()
+
     def test_ci_observation_overlay_is_app_only_read_only_and_preserved(self):
         raw, blueprint = fixture()
         template = release.module("production-compose-template")
@@ -656,6 +746,116 @@ class SourceReleaseTests(unittest.TestCase):
         candidate["services"]["app"]["environment"]["MIKA_ENDPOINTS"] = endpoint.replace("a" * 24, "b" * 24)
         with self.assertRaisesRegex(Exception, "non_application_image_change"):
             release.scope(raw, candidate, IMAGE)
+
+    def test_zalo_activation_only_recreates_app_and_restores_on_probe_failure(self):
+        spec = importlib.util.spec_from_file_location("enable", ROOT / "ops/production/enable-zalo-clamd.py")
+        tool = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(tool)
+        base, blueprint = fixture()
+        target = tool.plan(base, blueprint)
+        release.contract(target, blueprint)
+        self.assertEqual(release.module("production-compose-template").without_zalo_scanner(
+            target["services"]["app"]), base["services"]["app"])
+        with self.assertRaisesRegex(tool.release.Blocked, "already_configured"):
+            tool.plan(target, blueprint)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "compose.json"
+            before, candidate = json.dumps(base).encode(), json.dumps(target).encode()
+            for fail in (True, False):
+                path.write_bytes(before)
+                runtime = Mock(sha=OLD, states={name: {"Id": name, "Image": OLD_IMAGE}
+                                                for name in release.APPLICATION + release.DATA})
+                with patch.object(tool.release, "COMPOSE", path), patch.object(
+                        tool.release, "production_update", return_value=ExitStack()):
+                    if fail:
+                        runtime.compose.side_effect = [None, RuntimeError("scan"), None]
+                        with self.assertRaisesRegex(RuntimeError, "scan"):
+                            tool.activate(runtime, before, candidate)
+                    else:
+                        tool.activate(runtime, before, candidate)
+                    self.assertEqual(path.read_bytes(), before if fail else candidate)
+                    self.assertEqual(runtime.start.call_args_list, [call("app")] * (2 if fail else 1))
+                    runtime.smoke.assert_called_once_with(OLD)
+
+    def test_zalo_scanner_requires_exact_app_only_socket_and_readonly_mount(self):
+        raw, blueprint = fixture()
+        key, path = "ZALO_MCP_CLAMD_SOCKET", "/run/clamav/clamd.ctl"
+        mount = "/run/clamav:/run/clamav:ro"
+        app = raw["services"]["app"]
+        app["environment"][key] = path
+        app["volumes"].append(mount)
+        release.contract(raw, blueprint)
+        proposed = release.candidate(raw, IMAGE, True)
+        release.scope(raw, proposed, IMAGE, True)
+        release.contract(proposed, blueprint)
+        self.assertIn(mount, proposed["services"]["app"]["volumes"])
+        self.assertEqual(proposed["services"]["app"]["environment"][key], path)
+        for value, mounts in [(None, [mount]), (path, []), ("tcp://localhost", [mount]),
+                              (path, [mount, mount]), (path, [mount[:-2] + "rw"]),
+                              (path, ["/tmp:/run/clamav:ro"])]:
+            invalid = copy.deepcopy(raw)
+            section = invalid["services"]["app"]
+            section["volumes"][-1:] = mounts
+            if value is None:
+                del section["environment"][key]
+            else:
+                section["environment"][key] = value
+            with self.assertRaisesRegex(Exception, "invalid Zalo scanner overlay"):
+                release.contract(invalid, blueprint)
+        raw["services"]["vps-manager"]["volumes"].append(mount)
+        with self.assertRaisesRegex(Exception, "unknown or unsafe production bind target"):
+            release.contract(raw, blueprint)
+        resolved, states = self.semantics_fixture()
+        states["app"]["Config"]["Env"].append(key + "=" + path)
+        with self.assertRaisesRegex(release.Blocked, "zalo_scanner_environment_drift"):
+            release.runtime_semantics(resolved, states)
+        resolved["services"]["app"]["environment"][key] = path
+        release.runtime_semantics(resolved, states)
+
+    def test_realtime_pilot_preserves_only_the_dedicated_host_and_exact_app_sockets(self):
+        raw, blueprint = fixture()
+        template = release.module("production-compose-template")
+        app = raw["services"]["app"]
+        app["environment"].update(template.REALTIME_ENV)
+        app["volumes"].extend(template.REALTIME_MOUNTS)
+        before = copy.deepcopy(raw)
+        release.contract(raw, blueprint)
+        self.assertEqual(raw, before)
+        proposed = release.candidate(raw, IMAGE, True)
+        release.scope(raw, proposed, IMAGE, True)
+        release.contract(proposed, blueprint)
+        for mount in template.REALTIME_MOUNTS:
+            self.assertIn(mount, proposed["services"]["app"]["volumes"])
+        for patch in [
+            {"REALTIME_APPS_HOST": "other.test"},
+            {"REALTIME_APPS_SOCKET": "/tmp/other.sock"},
+        ]:
+            invalid = copy.deepcopy(raw)
+            invalid["services"]["app"]["environment"].update(patch)
+            with self.assertRaisesRegex(Exception, "invalid Realtime pilot"):
+                release.contract(invalid, blueprint)
+        for mount in template.REALTIME_MOUNTS:
+            for replacement in [[], [mount, mount], [mount[:-2] + ("rw" if mount.endswith(":ro") else "ro")],
+                                ["/tmp" + mount]]:
+                invalid = copy.deepcopy(raw)
+                mounts = invalid["services"]["app"]["volumes"]
+                mounts.remove(mount)
+                mounts.extend(replacement)
+                with self.assertRaisesRegex(Exception, "invalid Realtime pilot"):
+                    release.contract(invalid, blueprint)
+        for mount, reason in zip(template.REALTIME_MOUNTS, (
+                "unsupported volume mode", "unknown or unsafe production bind target")):
+            invalid = copy.deepcopy(raw)
+            invalid["services"]["vps-manager"]["volumes"].append(mount)
+            with self.assertRaisesRegex(Exception, reason):
+                release.contract(invalid, blueprint)
+        resolved, states = self.semantics_fixture()
+        resolved["services"]["app"]["environment"].update(template.REALTIME_ENV)
+        states["app"]["Config"]["Env"].append("REALTIME_APPS_HOST=rt.quangit.pro")
+        release.runtime_semantics(resolved, states)
+        states["app"]["Config"]["Env"].append("REALTIME_APPS_SOCKET=/tmp/other.sock")
+        with self.assertRaisesRegex(release.Blocked, "realtime_environment_drift"):
+            release.runtime_semantics(resolved, states)
 
     def test_crawler_pilot_preserves_the_fixed_readonly_socket_for_one_app_user(self):
         raw, blueprint = fixture()
@@ -838,7 +1038,8 @@ class SourceReleaseTests(unittest.TestCase):
             calls = []
             runtime.command = lambda *args, **kwargs: calls.append(args) or json.dumps({"version": 1, "status": "provisioned"})
             runtime.install_helpers()
-            self.assertEqual(calls, [("/usr/bin/python3", str(Path(temporary) / "nginx-manager-host.py"), "--provision"),
+            self.assertEqual(calls, [("/usr/bin/python3", "-I", str(ROOT / "standalone-installer/nginx_update.py")),
+                                     ("/usr/bin/python3", str(Path(temporary) / "nginx-manager-host.py"), "--provision"),
                                      ("systemctl", "daemon-reload"),
                                      ("systemctl", "enable", "--now", "ismd5-profile-cleanup.timer")])
             for unit in ("ismd5-profile-cleanup.service", "ismd5-profile-cleanup.timer"):

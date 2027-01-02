@@ -21,6 +21,13 @@ function authorized(socket) {
   );
 }
 const validate = () => new AppError(400, "errors.validation");
+const enrollmentCapacity = 32;
+// The host agent's vpOptions() defaults to production even on a test web process.
+const enrollmentEnvironment = config => config?.profile?.environment || "production";
+function nodeRole(value = "app") {
+  if (!["app", "worker"].includes(value)) throw new AppError(400, "vps.errors.invalid_role");
+  return value;
+}
 function nodeView(row) {
   const { connectionEncrypted, desiredEncrypted, publicKey, enrollmentKey, intent, ...value } = row;
   return { ...value, id: String(row._id), credentialStored: true, bootstrapPending: Boolean(row.bootstrapExpiresAt) };
@@ -44,9 +51,15 @@ async function cluster() {
   return Cluster.findById("fleet").lean();
 }
 async function snapshot() {
-  const [config, nodes, operations, history] = await Promise.all([
+  const [config, nodes, installing, operations, history] = await Promise.all([
     cluster(),
     Node.find({ activeRegistration: true }).sort({ _id: 1 }).limit(64).lean(),
+    // A node can remain registered after cancellation. Count active work
+    // independently of both registration state and the latest 20 receipts.
+    Operation.countDocuments({
+      state: { $in: ["queued", "running"] },
+      action: { $in: ["add", "rebuild", "resume"] }
+    }),
     Operation.find().sort({ _id: -1 }).limit(20).lean(),
     Operation.find({ state: "succeeded" })
       .sort({ _id: -1 })
@@ -58,6 +71,8 @@ async function snapshot() {
     sequence: config.sequence || 0,
     checkedAt: new Date().toISOString(),
     cluster: { ...config, profileEncrypted: undefined, leaseOwner: undefined },
+    enrollment: { environment: enrollmentEnvironment(config), capacity: enrollmentCapacity },
+    installing,
     nodes: nodes.map(nodeView),
     operations: operations.map(row => operationView(row, history)),
     worker: {
@@ -247,17 +262,24 @@ async function enqueue(req, action, node, input = {}, key) {
 }
 async function create(req, input, key) {
   const data = policy.connection(input),
-    bootstrap = policy.credential(input);
-  if (input.role === "worker" && !(await Node.exists({ activeRegistration: true, role: "app", state: "active" })))
-    throw new AppError(409, "vps.errors.worker_requires_app_peer");
+    bootstrap = policy.credential(input),
+    role = nodeRole(input.role);
   const requestKey = policy.requestKey(req.user._id, "add", key),
     prior = await Operation.findOne({ requestKey }).lean();
   if (prior) return operationView(prior);
-  if ((await Node.countDocuments({ activeRegistration: true })) >= 32)
-    throw new AppError(409, "errors.validation", { reason: "fleet_capacity_limit" });
   const enrolled = await Node.findOne({ enrollmentKey: requestKey }).select("+intent").lean();
   if (enrolled)
     return (await materializeIntent(enrolled)) || operationView(await Operation.findOne({ requestKey }).lean());
+  const config = await Cluster.findById("fleet").select("profile.environment").lean();
+  const environment = input.environment === undefined ? enrollmentEnvironment(config) : input.environment;
+  if (!["production", "test", "staging"].includes(environment))
+    throw new AppError(400, "vps.errors.cluster_environment_mismatch");
+  if (config?.profile?.environment && environment !== config.profile.environment)
+    throw new AppError(409, "vps.errors.cluster_environment_mismatch");
+  if (role === "worker" && !(await Node.exists({ activeRegistration: true, role: "app", state: "active" })))
+    throw new AppError(409, "vps.errors.worker_requires_app_peer");
+  if ((await Node.countDocuments({ activeRegistration: true })) >= enrollmentCapacity)
+    throw new AppError(409, "vps.errors.fleet_capacity_limit", { reason: "fleet_capacity_limit" });
   const keys = ssh.keypair();
   const node = new Node({
     ...data,
@@ -266,8 +288,8 @@ async function create(req, input, key) {
     label: String(input.label || data.address)
       .trim()
       .slice(0, 120),
-    environment: ["test", "staging"].includes(input.environment) ? input.environment : "production",
-    role: input.role === "worker" ? "worker" : "app",
+    environment,
+    role,
     publicKey: keys.publicKey,
     connectionEncrypted: cipher.encrypt(
       JSON.stringify({
@@ -291,7 +313,7 @@ async function create(req, input, key) {
       const concurrent = await Node.findOne({ enrollmentKey: requestKey }).select("+intent").lean();
       if (concurrent)
         return (await materializeIntent(concurrent)) || operationView(await Operation.findOne({ requestKey }).lean());
-      throw new AppError(409, "errors.validation", { reason: "host_already_registered" });
+      throw new AppError(409, "vps.errors.host_already_enrolled", { reason: "host_already_registered" });
     }
     throw error;
   }
@@ -317,7 +339,7 @@ async function edit(req, id, input, key) {
     label: String(input.label || old.label)
       .trim()
       .slice(0, 120),
-    role: input.role === undefined ? old.role : input.role === "worker" ? "worker" : "app"
+    role: input.role === undefined ? old.role : nodeRole(input.role)
   };
   const changedConnection = ["address", "port", "username", "fingerprint"].some(
     k => input[k] !== undefined && String(input[k]) !== String(old[k])

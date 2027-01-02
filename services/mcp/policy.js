@@ -9,6 +9,8 @@ const permissions = require("../adminPermissions");
 const audit = require("../audit");
 const catalog = require("./catalog");
 const sessions = require("./sessions");
+const inboxHealth = require("../zaloBot/inboxHealth");
+const logger = require("../logger");
 const AppError = require("../appError");
 const nonce = () => randomBytes(32).toString("base64url");
 const hash = value => createHash("sha256").update(value).digest("hex");
@@ -35,7 +37,15 @@ function origin() {
 }
 async function policy() {
   const p = await Policy.findById(key).lean();
-  return { enabled: p?.enabled === true, revision: p?.revision || "off" };
+  return {
+    enabled: !p?.halted && p?.enabled === true,
+    revision: p?.revision || "off",
+    halted: p?.halted === true,
+    emergencyEpoch: p?.emergencyEpoch || "initial",
+    operations: !p?.halted && p?.operations === true,
+    actions: p?.operations && !p.halted ? p.actions || {} : {},
+    operationsRevision: p?.operationsRevision || "off"
+  };
 }
 async function receipt(req, action, client, decision, reason, extra = {}) {
   // Never forward the caller's headers, query, arguments, state, callback,
@@ -60,22 +70,28 @@ function changed(owner) {
   else realtime.emitLocalPermission("mcp.read", "mcp:changed", {});
 }
 async function principal(client, grant, { issuing = false } = {}) {
-  // A background grant is a separate, explicitly consented delegation.
-  // It still requires the original trusted device, account and source permissions.
-  const detached = !issuing && sessions.background(client) && grant?.background === true && !!grant?.ref;
   if (client.paused || !grant?.session || !grant.device) return null;
-  const identity = await actor(client.owner, grant, detached);
-  if (!identity || !(await catalog.authorized(identity.user, client))) return null;
+  const background = sessions.background(client) && grant.background === true && !!grant.ref;
+  const independent = background && grant.independent === true && !!grant.familyKey;
+  if (grant.independent && !independent) return null;
+  // Verify both the current session and the trusted device at initial exchange.
+  // Only a newly consented grant may subsequently outlive the approving device.
+  const identity = await actor(client.owner, grant, !issuing && background, !issuing && independent);
+  if (
+    !identity ||
+    (background && !scoped(identity.user, "system.write")) ||
+    !(await catalog.authorized(identity.user, client))
+  )
+    return null;
   const { user, device, session } = identity;
-  return {
-    user,
-    until:
-      sessions.background(client) && grant.background
-        ? device.expiresAt.getTime()
-        : Math.min(session.expiresAt.getTime(), device.expiresAt.getTime())
-  };
+  const bound = independent
+    ? Infinity
+    : background
+      ? device.expiresAt.getTime()
+      : Math.min(session.expiresAt.getTime(), device.expiresAt.getTime());
+  return { user, until: Math.min(client.validUntil?.getTime() ?? Infinity, bound) };
 }
-async function actor(owner, grant, detached) {
+async function actor(owner, grant, detached, independent = false) {
   if (!owner || !grant?.device || (!detached && !grant.session)) return null;
   const active = { user: owner, revokedAt: null, expiresAt: { $gt: new Date() } };
   const [session, device, user] = await Promise.all([
@@ -89,14 +105,16 @@ async function actor(owner, grant, detached) {
         })
           .select("expiresAt")
           .lean(),
-    Device.findOne({ ...active, _id: grant.device, verificationVersion: 1 })
-      .select("expiresAt")
-      .lean(),
+    independent
+      ? null
+      : Device.findOne({ ...active, _id: grant.device, verificationVersion: 1 })
+          .select("expiresAt")
+          .lean(),
     User.findById(owner)
       .select("role permissions active status archivedAt accountControl emailVerification +activeSessionId")
       .lean()
   ]);
-  if (!user || (!detached && !session) || !device) return null;
+  if (!user || (!detached && !session) || (!independent && !device)) return null;
   if (
     !detached &&
     require("../sessionPolicy").singleSession() &&
@@ -126,16 +144,58 @@ async function adminActor(req) {
 async function backgroundActor(owner, device) {
   return (await actor(owner, { device }, true))?.user || null;
 }
+function usable(client, p) {
+  if (
+    client.tool === "bundle" &&
+    client.tools?.some(t => require("./observations").tools[t]?.advanced) &&
+    !client.operationsRevision
+  )
+    return false;
+  if (
+    require("./requests").has(client.tool) &&
+    (!client.operationsRevision || !client.actionRevision || client.actionRevision !== p.actions?.[client.tool])
+  )
+    return false;
+  return (
+    !p.halted && (!client.operationsRevision || (p.operations && p.operationsRevision === client.operationsRevision))
+  );
+}
 async function current(client, revision) {
   const p = await policy();
-  return !client.paused && p.enabled && p.revision === revision && client.origin === origin();
+  return (
+    usable(client, p) &&
+    require("./limits").live(client) &&
+    !client.paused &&
+    p.enabled &&
+    p.revision === revision &&
+    client.origin === origin()
+  );
 }
 async function disconnect(filter) {
-  return Client.findOneAndUpdate(
+  const generation = nonce();
+  const previous = await Client.findOneAndUpdate(
     filter,
-    { $unset: { grant: 1, sessions: 1 }, $set: { generation: nonce() } },
+    { $unset: { grant: 1, sessions: 1 }, $set: { generation } },
     { returnDocument: "before" }
   ).lean();
+  const channel = inboxHealth.channelFor(previous?.tool);
+  if (channel)
+    await inboxHealth
+      .revoked(previous._id, generation, channel)
+      .catch(() => logger.warn(channel + ".inbox.alert_failed"));
+  if (previous?.tool === "facebook_messages_list")
+    await require("../facebook/inbox").cancel({ client: previous._id, generation: previous.generation });
+  if (previous?.tool === "zalo_group_send") {
+    const prior = { client: previous._id, generation: previous.generation };
+    await require("../zaloBot/outbox").cancel(prior);
+    await require("../zaloBot/inbox").cancel(prior);
+  }
+  if (previous?.tool === "telegram_group_send") {
+    const prior = { client: previous._id, generation: previous.generation };
+    await require("../zaloBot/outbox").telegram.cancel(prior);
+    await require("../zaloBot/inbox").telegram.cancel(prior);
+  }
+  return previous;
 }
 module.exports = {
   nonce,
@@ -153,6 +213,7 @@ module.exports = {
   principal,
   backgroundActor,
   adminActor,
+  usable,
   current,
   disconnect
 };

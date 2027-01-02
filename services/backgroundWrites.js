@@ -58,4 +58,17 @@ async function drain({ timeoutMs = 30000, assertLease = () => {}, excludeJob = n
   }
 }
 
-module.exports = { run, drain, active: () => localActive };
+// A client disconnect does not end a financial transaction. Retain the
+// shared registration through driver retries, commit or abort.
+async function transaction(session, work, options) {
+  return run(guard =>
+    session.withTransaction(async () => {
+      guard.assertLease();
+      const result = await work(session);
+      guard.assertLease();
+      return result;
+    }, options)
+  );
+}
+
+module.exports = { run, transaction, drain, active: () => localActive };

@@ -71,6 +71,13 @@ test("P6 addon manager shows trust, budget and quarantine recovery on mobile", {
       lastError: "addons.execution_failed"
     });
 
+    const example = require("../../services/addons/example");
+    const old = await example.manifest("process-probe");
+    old.version = "0.9.0";
+    old.native.execution = "in_process";
+    old.mcp = { version: 1, tools: [{ name: "old_status", projection: "health" }] };
+    await Addon.create({ _id: old.id, manifest: old, digest: "c".repeat(64), enabled: false });
+    const archive = (await example(old.id)).toString("base64");
     services.realtime.init(server);
     browser = await puppeteer.launch({
       executablePath: process.env.PASSKEY_BROWSER_BIN || "/usr/bin/chromium-browser",
@@ -129,6 +136,32 @@ test("P6 addon manager shows trust, budget and quarantine recovery on mobile", {
       assert.ok(report.text.includes("p6-browser-probe") && report.text.includes(report.mode));
       assert.ok(!report.text.includes("frontend.r6."));
       assert.ok(report.width <= report.viewport + 1);
+
+      // Upload a real ZIP with only the execution and MCP declarations changed.
+      await page.$eval(
+        'input[accept=".zip,application/zip"]',
+        (input, encoded) => {
+          const files = new DataTransfer();
+          const bytes = Uint8Array.from(atob(encoded), character => character.charCodeAt(0));
+          files.items.add(new File([bytes], "probe.zip", { type: "application/zip" }));
+          input.files = files.files;
+          input.dispatchEvent(new Event("change", { bubbles: true }));
+        },
+        archive
+      );
+      await page.waitForFunction(() => document.body.innerText.includes("old_status (health)"));
+      const preview = await page.evaluate(() => {
+        const text = document.querySelector('input[accept=".zip,application/zip"]').closest("details").innerText;
+        return {
+          text,
+          modes: ["frontend.r6.mode_in_process", "frontend.r6.mode_process"].every(key => text.includes(App.t(key))),
+          width: document.documentElement.scrollWidth - innerWidth
+        };
+      });
+      assert.equal(preview.modes, true);
+      assert.match(preview.text, lang === "vi" ? /không có công cụ/ : /no tools/);
+      assert.doesNotMatch(preview.text, /frontend\.|undefined/);
+      assert.ok(preview.width <= 1);
     }
     assert.deepEqual(pageErrors, []);
   } finally {

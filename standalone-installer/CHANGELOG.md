@@ -1,3 +1,8 @@
+## 1.166.1 · VPN controller on new hosts
+
+- Install and verify the systemd timer by default after HTTPS verification for online, offline and resumed installations.
+- Use `QUANGIT_VPN_ENABLED=0` to skip provisioning. Incompatible images or timer failures leave HTTPS available and report `pending`.
+
 ## Verified channel rollout and automatic updates
 
 - Verify current-main CI and Lab before requesting an independently signed build.

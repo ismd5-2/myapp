@@ -3,6 +3,7 @@ const editorPolicy = require("./adminEditorPolicy");
  * Thiết lập website (tên, logo, theme, ngôn ngữ, bảo trì, thông báo chung).
  */
 const config = require("./config");
+const siteTime = require("./siteTime");
 const AppError = require("./appError");
 const storage = require("./storage");
 const announcementTemplate = require("./announcementTemplate");
@@ -36,6 +37,7 @@ function get() {
   const appName = String(value("app_name", process.env.APP_NAME || "ISMD5") || "").trim() || "Application";
   return {
     appName,
+    ...siteTime.settings(),
     description: String(value("siteDescription", value("site_description", appName)) || ""),
     contactEmail: publicContactEmail(value("site_public_contact_email", "")),
     logo: String(value("site_logo", "/media/logos/logo-2.svg") || "/media/logos/logo-2.svg"),
@@ -71,6 +73,29 @@ function get() {
 
 async function update(input = {}, tx = null) {
   const current = get();
+  const { timeZone = current.timeZone, dateTimeFormat = current.dateTimeFormat } = input;
+  if (!siteTime.validZone(timeZone) || !siteTime.formats.includes(dateTimeFormat))
+    throw new AppError(400, "admin.site_settings_invalid");
+  const timeRecords = [];
+  if (!tx || input.timeZone !== undefined)
+    timeRecords.push({ key: "site_time_zone", value: timeZone, type: "string", description: "Website time zone" });
+  if (!tx || input.dateTimeFormat !== undefined)
+    timeRecords.push({
+      key: "site_date_time_format",
+      value: dateTimeFormat,
+      type: "string",
+      description: "Website date and time format"
+    });
+  // Both forms share the general revision. A time-only save must not rewrite unrelated website keys.
+  if (
+    tx?.scope === "general" &&
+    timeRecords.length &&
+    Object.keys(input).every(key => ["websiteRevision", "timeZone", "dateTimeFormat"].includes(key))
+  ) {
+    await config.setMany(timeRecords, tx);
+    return get();
+  }
+
   const appName = String(input.appName ?? current.appName).trim();
   if (!appName || appName.length > editorPolicy.cap(120)) throw new AppError(400, "admin.site_settings_invalid");
 
@@ -142,6 +167,11 @@ async function update(input = {}, tx = null) {
 
   const loginRecords =
     input.loginMethods === undefined ? [] : require("./loginMethodsSettings").records(input.loginMethods);
+  const telegramKey = loginRecords.find(record => record.key === "telegram_bot_token");
+  if (telegramKey && (!tx || require("./websiteRevisions").scopeOf(telegramKey.key) === tx.scope)) {
+    const ownership = require("./telegramBot/ownership");
+    if (ownership.account(telegramKey.value)) await ownership.reserve("login", telegramKey.value);
+  }
   const policy = !tx || tx.scope === "general";
   if (policy && current.singleLoginSession && !singleLoginSession) await require("./sessionPolicy").enforce(true);
   const records = [
@@ -152,6 +182,7 @@ async function update(input = {}, tx = null) {
     { key: "siteDescription", value: description, type: "string", description: "Site description" },
     { key: "site_theme", value: theme, type: "string", description: "Default site theme" },
     { key: "site_page_loader", value: pageLoader, type: "string", description: "Global page loading effect" },
+    ...timeRecords,
     { key: "site_language", value: language, type: "string", description: "Default site language" },
     { key: "maintenance", value: maintenance, type: "boolean", description: "Maintenance mode" },
     {

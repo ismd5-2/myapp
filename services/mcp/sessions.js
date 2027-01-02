@@ -12,7 +12,7 @@ const idle = 30 * 24 * hour;
 const maxSessions = 5;
 const durations = [8, 24, 168, 720, 2160, 0];
 const managed = client => client?.tool === "bundle";
-const background = client => managed(client) && durations.includes(client.durationHours) && client.durationHours !== 8;
+const background = client => durations.includes(client?.durationHours) && client.durationHours !== 8;
 function normalize(ip) {
   if (typeof ip !== "string" || ip.includes("%") || !isIP(ip)) return null;
   if (isIP(ip) === 4) return ip;
@@ -52,7 +52,9 @@ function family(grant, value) {
   );
 }
 function newSession(client, now, nonce) {
-  const absoluteUntil = client.durationHours ? new Date(now + client.durationHours * hour) : null;
+  const hours = client.durationHours ?? 8;
+  if (!durations.includes(hours)) throw new AppError(400, "mcp.invalid");
+  const absoluteUntil = hours ? new Date(now + hours * hour) : null;
   return {
     ref: nonce(),
     issuedAt: new Date(now),
@@ -66,7 +68,7 @@ function expiry(grant, actor, now) {
   return Math.min(actor.until, grant.absoluteUntil?.getTime() ?? Infinity, now + idle);
 }
 function active(client, revision, now = Date.now()) {
-  if (client.paused) return [];
+  if (client.paused || !require("./limits").live(client, now)) return [];
   const grants = managed(client) ? client.sessions || [] : [client.grant];
   return grants.filter(g => g && g.revision === revision && g.refreshUntil?.getTime() > now);
 }
@@ -77,6 +79,7 @@ function project(g) {
     renewedAt: g.renewedAt || null,
     lastRequestAt: g.lastRequestAt || null,
     background: g.background === true,
+    independent: g.independent === true,
     authorizedUntil: g.refreshUntil,
     accessUntil: g.accessUntil
   };

@@ -41,9 +41,9 @@ class MessageFormatterTest {
     }
     @Test fun quangItPrivacyAndReplay() {
         val item = QuangItNotice("a".repeat(24), 500000, "Báo cáo", "Hoàn tất")
-        assertEquals("QuangIT. Báo cáo. Hoàn tất", item.speech(true, true))
-        assertEquals("Thông báo từ QuangIT: Hoàn tất", item.speech(false, true))
-        assertEquals("Bạn có thông báo mới qua QuangIT.", item.speech(true, false))
+        assertEquals("Máy chủ. Báo cáo. Hoàn tất", item.speech(true, true))
+        assertEquals("Thông báo từ Máy chủ: Hoàn tất", item.speech(false, true))
+        assertEquals("Bạn có thông báo mới qua Máy chủ.", item.speech(true, false))
         assertNull(item.copy(title = "OTP 123456").speech(true, true))
         assertNull(item.copy(message = "Mật khẩu").speech(true, true))
         assertEquals(true, item.fresh(499999, 500000, emptySet()))

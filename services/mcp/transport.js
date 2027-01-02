@@ -6,6 +6,7 @@ const sessions = require("./sessions");
 const { metadataPath } = require("./oauth");
 const version = require("../../package.json").version;
 const knowledge = require("./knowledge");
+const apps = require("./apps");
 const methods = new Set([
   ...knowledge.methods,
   "server/discover",
@@ -74,22 +75,22 @@ async function reserve(client, digest) {
   );
   return result.matchedCount === 1;
 }
-async function authenticate(digest, origin, req) {
+async function authenticate(digest, origin, req, signal) {
   const server = await access.policy();
   if (!server.enabled) return null;
   const now = new Date();
   const live = { revision: server.revision, accessHash: digest, accessUntil: { $gt: now } };
-  const client = await Client.findOne({
+  const lookup = Client.findOne({
     origin,
     paused: { $ne: true },
     $or: [
       { "grant.accessHash": digest, "grant.accessUntil": live.accessUntil, "grant.revision": server.revision },
       { tool: "bundle", sessions: { $elemMatch: live } }
     ]
-  })
-    .select("+grant +sessions +binding +bindings")
-    .lean();
-  if (!client || !sessions.permittedIp(req, client)) return null;
+  });
+  if (signal) lookup.setOptions({ signal });
+  const client = await lookup.select("+grant +sessions +binding +bindings").lean();
+  if (!client || !access.usable(client, server) || !sessions.permittedIp(req, client)) return null;
   if (sessions.managed(client)) {
     client.grant = sessions.active(client, server.revision).find(g => g.accessHash === digest && g.accessUntil > now);
     if (!client.grant) return null;
@@ -122,6 +123,7 @@ async function sdk(req, origin, actor, client, signal, beforeSend) {
     );
     catalog.register(server, actor.user, client, beforeSend);
     knowledge.register(server, catalog.names(client));
+    apps.register(server, catalog.names(client));
     return server;
   };
   let close;
@@ -158,7 +160,12 @@ async function sdk(req, origin, actor, client, signal, beforeSend) {
       if (Array.isArray(supported)) data.error.data = { supported };
       result.reason = "protocol";
     } else if (data.result?.isError) {
-      data.result = { isError: true, content: [{ type: "text", text: "unavailable" }] };
+      // Redact the payload, preserving the SDK discriminator only on revisions that emit it.
+      data.result = {
+        ...(data.result.resultType === "complete" ? { resultType: "complete" } : {}),
+        isError: true,
+        content: [{ type: "text", text: "unavailable" }]
+      };
       result.reason = "unavailable";
     } else if (body.method === "tools/call" && !data.result?.structuredContent) return error(403, "denied");
     return { ...result, data };
@@ -166,24 +173,35 @@ async function sdk(req, origin, actor, client, signal, beforeSend) {
     await close?.();
   }
 }
-async function dispatch(req, origin, signal) {
+async function bearer(req, origin, signal) {
   const challenge = error(401, "unauthorized", {
     "WWW-Authenticate": 'Bearer resource_metadata="' + origin + metadataPath + '"'
   });
   const token = /^Bearer ([A-Za-z0-9_-]{43})$/i.exec(req.get("authorization") || "")?.[1];
-  if (!token || req.headersDistinct.authorization?.length !== 1) return challenge;
+  if (!token || req.headersDistinct.authorization?.length !== 1) return { challenge };
   const digest = access.hash(token);
-  const client = await authenticate(digest, origin, req);
+  return { challenge, digest, client: await authenticate(digest, origin, req, signal) };
+}
+async function dispatch(req, origin, signal) {
+  const { challenge, digest, client } = await bearer(req, origin);
   if (!client) return challenge;
   const body = req.body;
   const method = typeof body?.method === "string" && methods.has(body.method) ? body.method : null;
   const admitted = Date.now();
   const tool =
     method === "tools/call" && catalog.names(client).includes(body.params?.name) ? body.params.name : client.tool;
+  const groupRef = body?.params?.arguments?.groupRef;
+  const auditGroup =
+    ["zalo_group_send", "telegram_group_send"].includes(client.tool) &&
+    typeof groupRef === "string" &&
+    client[client.tool === "telegram_group_send" ? "telegram" : "zalo"].groups.some(g => g.groupRef === groupRef)
+      ? access.hash(groupRef).slice(0, 16)
+      : undefined;
   const record = (decision, reason) =>
     access.receipt(req, "request", client, decision, reason, {
       method: method || "other",
       tool,
+      ...(auditGroup ? { group: auditGroup } : {}),
       durationMs: Math.max(0, Date.now() - admitted),
       version
     });
@@ -204,7 +222,8 @@ async function dispatch(req, origin, signal) {
       return error(400, "malformed");
     if (!method)
       return { status: 404, reason: "method", data: { jsonrpc: "2.0", id: body.id, error: invalid(-32601) } };
-    if (!knowledge.granted(catalog.names(client), method))
+    const appResource = method.startsWith("resources/") && catalog.names(client).some(apps.has);
+    if (!appResource && !knowledge.granted(catalog.names(client), method))
       return { status: 200, reason: "forbidden", data: { jsonrpc: "2.0", id: body.id, error: invalid(-32601) } };
     if (["tools/call", "prompts/get", "resources/read"].includes(method)) {
       if (!(await reserve(client, digest))) return error(429, "quota", { "Retry-After": "60" });
@@ -226,13 +245,27 @@ async function dispatch(req, origin, signal) {
       if (
         signal.aborted ||
         method !== "tools/call" ||
-        !["notifyvn_send", "task_retry_request", "mika_task_propose"].includes(client.tool)
+        (!require("./requests").has(client.tool) &&
+          ![
+            "telegram_group_send",
+            "facebook_messages_list",
+            "zalo_group_send",
+            "notifyvn_send",
+            "chatgpt_exchange",
+            "task_retry_request",
+            "mika_task_propose"
+          ].includes(client.tool))
       )
         return false;
       await record("admit", tool);
       const fresh = await authenticate(digest, origin, req);
       return Boolean(
-        fresh && fresh._id === client._id && (await access.principal(fresh, fresh.grant)) && !signal.aborted
+        fresh &&
+        fresh._id === client._id &&
+        fresh.generation === client.generation &&
+        fresh.binding === client.binding &&
+        (await access.principal(fresh, fresh.grant)) &&
+        !signal.aborted
       );
     });
   }
@@ -243,7 +276,10 @@ async function dispatch(req, origin, signal) {
     result = error(503, "unavailable");
   }
   if (signal.aborted) result = error(503, "timeout");
-  await record(result.reason === "ok" ? "allow" : "deny", result.reason);
+  const blocked =
+    ["zalo_group_send", "telegram_group_send"].includes(client.tool) &&
+    result.data?.result?.structuredContent?.decision === "block";
+  await record(!blocked && result.reason === "ok" ? "allow" : "deny", blocked ? "blocked" : result.reason);
   if (result.reason === "ok") {
     // An audit receipt is necessary but insufficient. Check revocation, the
     // device, account and task one last time after every asynchronous write.
@@ -265,10 +301,44 @@ async function serve(req, res, origin) {
   const controller = new AbortController();
   let timer;
   const timeout = new Promise(resolve => {
-    timer = setTimeout(() => {
-      controller.abort();
-      resolve(error(503, "timeout"));
-    }, 3000);
+    timer = setTimeout(
+      () => {
+        controller.abort();
+        resolve(error(503, "timeout"));
+      },
+      [
+        "facebook_chat_action",
+        "facebook_mark_read",
+        "facebook_react",
+        "facebook_notifications_digest",
+        "facebook_marketplace_product_get",
+        "facebook_requests_summary",
+        "zalo_attachment_read",
+        "zalo_asset_upload",
+        "zalo_voice_transcribe",
+        "zalo_chat_action",
+        "facebook_recent_conversations",
+        "facebook_page_conversation_messages",
+        "facebook_page_inbox_sync",
+        "facebook_page_faq_reply",
+        "facebook_page_typing",
+        "telegram_attachment_read",
+        "telegram_asset_upload",
+        "telegram_voice_transcribe",
+        "telegram_chat_action",
+        "facebook_attachment_read",
+        "facebook_photo_upload"
+      ].includes(req.body?.params?.name)
+        ? 50000
+        : req.body?.params?.name === "facebook_voice_transcribe"
+          ? 70000
+          : req.body?.params?.arguments?.assetRef &&
+              /^(?:facebook_(?:group_)?reply_|(?:zalo|telegram)_(?:private_reply_|group_|send_))/.test(
+                req.body.params.name
+              )
+            ? 25000
+            : 3000
+    );
   });
   res.once("close", () => controller.abort());
   try {
@@ -280,4 +350,4 @@ async function serve(req, res, origin) {
     clearTimeout(timer);
   }
 }
-module.exports = { serve };
+module.exports = { serve, bearer, authenticate, reserve };

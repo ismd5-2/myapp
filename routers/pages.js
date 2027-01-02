@@ -4,7 +4,7 @@
  * Bản đồ đường dẫn:
  *   /                        Trang chủ (công khai)
  *   /change-language         Đổi ngôn ngữ rồi quay lại trang trước
- *   /auth/login              Đăng nhập (đã đăng nhập thì chuyển về /)
+ *   /auth/login              Đăng nhập (đã đăng nhập thì về trang được yêu cầu hoặc /)
  *   /auth/register           Đăng ký
  *   /auth/forgot-password    Quên mật khẩu
  *   /auth/reset-password     Đặt lại mật khẩu (nhận ?token=)
@@ -22,10 +22,20 @@ const middleware = require("../middleware");
 const maintenancePolicy = require("../services/maintenancePolicy");
 const i18n = require("../services/i18n");
 const loginSecurity = require("../services/loginSecurity");
+const safeLoginRedirect = require("../services/loginRedirect");
 const { publicCaptchaSettings } = require("../services/loginMethodsSettings");
 const { page } = require("../services/view");
 
 const router = express.Router();
+const realtimeApps = require("../services/realtimeApps/policy");
+const permissions = require("../services/permissionEngine");
+router.get("/realtime", middleware.pageAuth, (req, res, next) => {
+  const staff = req.query.admin === "1";
+  if (!realtimeApps.configured || !(staff ? permissions.can(req.user, "api.read") : realtimeApps.permitted(req.user)))
+    return res.sendStatus(403);
+  if (staff) return res.redirect("/admin?tab=core&coreTab=pusher");
+  return page("realtime/content", req.t("rt.title"))(req, res, next);
+});
 
 router.get(
   "/open-api",
@@ -92,7 +102,8 @@ function redirectAuthenticated(req, res, next) {
   if (req.user?.accountControl?.forcePasswordChange === true) {
     return res.redirect("/profile?tab=security&forcePassword=1");
   }
-  return shouldRedirectAuthenticated(req) ? res.redirect("/") : next();
+  if (!shouldRedirectAuthenticated(req)) return next();
+  return res.redirect(req.route.path === "/auth/login" ? safeLoginRedirect(req.query.redirect) : "/");
 }
 
 /** Chỉ chấp nhận đường dẫn nội bộ; mọi giá trị khác trả về "/" (chống open redirect). */
@@ -168,6 +179,10 @@ router.get(
   "/about",
   page("legal/about", req => req.t("legal.about"))
 );
+router.get(
+  "/contact",
+  page("contact/content", req => req.t("contact_page.title"), { pageDescription: req => req.t("contact_page.intro") })
+);
 router.get("/about-us", (req, res) => res.redirect(308, "/about"));
 router.get("/terms-of-service", (req, res) => res.redirect(308, "/terms"));
 router.get("/privacy-policy", (req, res) => res.redirect(308, "/privacy"));
@@ -180,7 +195,7 @@ router.get(
   "/auth/login",
   redirectAuthenticated,
   page("login", req => title(req, "pages.login_title"), {
-    redirect: req => safeInternalPath(req.query.redirect)
+    redirect: req => safeLoginRedirect(req.query.redirect)
   })
 );
 
@@ -255,7 +270,7 @@ router.get(
 router.get(
   "/login-approvals/:id",
   middleware.pageAuth,
-  page("account/login-approval", req => title(req, "login_security.pending"), {
+  page("account/login-approval", req => title(req, "login_security.request_title"), {
     approval: req => loginSecurity.approvalDetails(req.user._id, req.params.id)
   })
 );
@@ -271,7 +286,17 @@ router.get(
   "/admin",
   middleware.pageAuth,
   middleware.admin,
-  page("admin", req => title(req, "pages.admin_title"))
+  page(
+    "admin",
+    req => title(req, "pages.admin_title"),
+    req => ({
+      pusherAccess: realtimeApps.configured &&
+        permissions.can(req.user, "api.read") && {
+          write: permissions.can(req.user, "api.write"),
+          operate: permissions.can(req.user, "system.write")
+        }
+    })
+  )
 );
 
 router.get("/p/:slug", async (req, res, next) => {

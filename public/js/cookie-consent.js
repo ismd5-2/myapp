@@ -65,7 +65,8 @@
 
   function standalonePresence() {
     const source = document.querySelector("script[data-qit-standalone-update]");
-    if (!source || window.App?.socket || typeof window.io !== "function") return;
+    if (!source || window.App?.socket) return;
+    if (typeof window.io !== "function") return App.productionUpdate?.attach(null);
     const visitId = source.dataset.qitStandaloneVisit;
     let heartbeat,
       revoked = !/^[a-f0-9]{24}$/i.test(visitId || "") || readPreference() !== ANALYTICS;

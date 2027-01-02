@@ -29,6 +29,80 @@
             : "waiting"
     }));
   }
+  const productionActive = run =>
+    ["queued", "in_progress", "waiting", "pending", "requested", "requested_unconfirmed"].includes(run?.status);
+
+  // The release, recovery lock and GitHub history arrive independently. Only
+  // present the target for confirmation when all three observations agree.
+  function productionReadiness(data, production, now = Date.now()) {
+    const { release, current, latest, ci, safety } = data;
+    const { runtime, analysis, repository, repositoryId, remoteSha } = release || {};
+    let expiresAt = Infinity;
+    const fresh = time => {
+      if (!Number.isFinite(time) || time > now + 5000 || now - time > 90000) return false;
+      expiresAt = Math.min(expiresAt, time + 90001);
+      return true;
+    };
+    const scopeFresh = fresh(Date.parse(runtime?.verifiedAt || release?.remoteObservedAt || release?.checkedAt));
+    const scope =
+      scopeFresh && ["UP_TO_DATE", "NO_APP_CHANGES", "UPDATE_AVAILABLE", "DRIFT", "BLOCKED"].includes(release?.state)
+        ? release.state
+        : "UNKNOWN";
+    const runtimeOk =
+      scopeFresh &&
+      runtime?.state === "VERIFIED" &&
+      !!runtime.verifiedAt &&
+      /^[a-f0-9]{40}$/.test(runtime.deployedSha) &&
+      runtime.deployedSha === current?.sha;
+    const targetOk =
+      fresh(Date.parse(release?.remoteObservedAt)) &&
+      /^[a-f0-9]{40}$/.test(remoteSha) &&
+      latest?.sha === remoteSha &&
+      release.evaluatedSha === remoteSha &&
+      analysis?.complete === true &&
+      analysis.baselineSha === runtime?.deployedSha &&
+      analysis.targetSha === remoteSha &&
+      /^[a-f0-9]{64}$/.test(analysis.analysisHash);
+    const ciOk = ci?.verified === true && !!remoteSha && ci.sha === remoteSha;
+    const safetyOk = fresh(Date.parse(safety?.checkedAt)) && safety.blocker === null;
+    const historyOk =
+      fresh(production?.historyObservedAt * 1000) &&
+      Array.isArray(production?.runs) &&
+      !production.error &&
+      !production.transportError;
+    const sourceOk =
+      !!repository &&
+      Number.isSafeInteger(repositoryId) &&
+      repositoryId > 0 &&
+      repository === production?.repository &&
+      repositoryId === production?.repositoryId;
+    const busy = ["queued", "running"].includes(data.state?.status) || !!production?.runs?.some(productionActive);
+    const ready =
+      data.available === true &&
+      scope === "UPDATE_AVAILABLE" &&
+      runtimeOk &&
+      targetOk &&
+      ciOk &&
+      safetyOk &&
+      historyOk &&
+      sourceOk &&
+      !busy;
+    // Ignore a routine refresh, but invalidate approval on a change to the
+    // source profile, baseline, target or scope while the dialog is open.
+    const approval = ready
+      ? JSON.stringify([
+          repositoryId,
+          repository,
+          release.generation,
+          production.generation,
+          runtime.deployedSha,
+          remoteSha,
+          analysis.analysisHash
+        ])
+      : null;
+    return { scope, runtimeOk, targetOk, ciOk, safetyOk, historyOk, sourceOk, busy, approval, expiresAt };
+  }
+
   function createProductionView({
     failedStatuses,
     warningStatuses,
@@ -54,14 +128,16 @@
       if (outcome === "in_progress") return "running";
       return "waiting";
     };
+    const hostStage = run =>
+      hostSteps.includes(run.host?.phase)
+        ? run.host.phase
+        : run.journal?.findLast(event => hostSteps.includes(event.phase))?.phase;
     function productionProgress(run, status) {
       const verified = status === "deployed";
       const noChange = ["up_to_date", "no_app_changes"].includes(status);
       const failed = failedStatuses.has(status) || status === "cancelled";
       const warning = warningStatuses.has(status);
-      const stage = hostSteps.includes(run.host?.phase)
-        ? run.host.phase
-        : run.journal?.findLast(event => hostSteps.includes(event.phase))?.phase;
+      const stage = hostStage(run);
       const hostFinished =
         verified || run.host?.phase === "post_verification_pending" || run.host?.phase === "deployed";
       const phaseState = hostFinished
@@ -93,15 +169,16 @@
       steps.push({
         id: "runtime",
         label: t("verify_runtime"),
-        status: verified
-          ? "done"
-          : noChange
-            ? "skipped"
-            : warning
-              ? "unknown"
-              : hostFinished && !failed
-                ? "running"
-                : "waiting"
+        status:
+          verified || (run.assessment?.activation === "verified" && run.assessment.observedSha === run.sha)
+            ? "done"
+            : noChange
+              ? "skipped"
+              : warning
+                ? "unknown"
+                : hostFinished && !failed
+                  ? "running"
+                  : "waiting"
       });
       const state =
         verified || noChange
@@ -131,8 +208,80 @@
       }
       return entries.join("\n");
     }
-    return { productionProgress, productionJournal };
+    return { productionProgress, productionJournal, hostStage };
   }
+  function sourceRecovery(panel, recovery, currentSha, date) {
+    panel.replaceChildren();
+    panel.hidden = !recovery;
+    if (!recovery) return;
+    const label = key => App.t(["source_recovery", key].join("."));
+    const state = recovery.stale ? "stale" : recovery.phase;
+    const resolved = ["active", "rolled_back"].includes(state);
+    const color = recovery.alert ? "danger" : resolved ? "success" : "warning";
+    panel.className = "border rounded p-4 mb-4 bg-light-" + color;
+    panel.setAttribute("role", recovery.alert ? "alert" : "status");
+    const head = node("div", "d-flex flex-wrap align-items-center gap-3 mb-2");
+    head.append(
+      node("strong", "text-gray-900", label(state)),
+      node("span", "badge bg-body text-gray-800", label("mode_" + recovery.mode)),
+      node("span", "fs-8 text-gray-700", "#" + recovery.runId + " · " + recovery.attempt)
+    );
+    const fields = node("dl", "row g-3 mb-2");
+    const shortSha = value => value?.slice(0, 8) || "—";
+    const items = [
+      ["serving", shortSha(currentSha)],
+      [recovery.failure ? "failed" : "target", shortSha(recovery.targetSha)],
+      ["baseline", shortSha(recovery.baselineSha)],
+      ["attempts", recovery.attempts + " / 2"],
+      ["observed", date(recovery.observedAt)]
+    ];
+    if (recovery.pendingSha) items.push(["pending", shortSha(recovery.pendingSha)]);
+    if (recovery.nextCheck) items.push(["next_check", date(recovery.nextCheck)]);
+    const explain = code => {
+      const reason = code.split(":").pop();
+      return [
+        "main_sha_changed",
+        "main_changed_before_activation",
+        "public_recovery_source_ci_unverified",
+        "github_ci_unavailable",
+        "recovery_route_pending",
+        "recovery_data_changed",
+        "recovery_migration_incompatible",
+        "recovery_attempts_exhausted"
+      ].includes(reason)
+        ? label(reason)
+        : code;
+    };
+    if (recovery.failure)
+      items.push([
+        "original",
+        explain(recovery.failure),
+        [recovery.step, recovery.failure].filter(Boolean).join(" · ")
+      ]);
+    if (recovery.reason) items.push(["reason", explain(recovery.reason), recovery.reason]);
+    for (const [key, value, code] of items) {
+      const col = node("div", code ? "col-12 col-lg-4" : "col-6 col-lg-4");
+      col.append(node("dt", "fs-8 text-gray-700", label(key)), node("dd", "fw-semibold text-break mb-0", value));
+      if (code && code !== value) col.append(node("small", "text-break text-gray-700", code));
+      fields.append(col);
+    }
+    panel.append(head, fields);
+    if (!resolved)
+      panel.append(
+        node(
+          "p",
+          "mb-0 fs-7",
+          label(
+            recovery.alert || state === "needs_restore"
+              ? "review"
+              : recovery.mode === "observe"
+                ? "observation"
+                : "wait"
+          )
+        )
+      );
+  }
+
   function addToggleLabel(details, parent) {
     const label = node("span", "text-primary fs-7 fw-semibold");
     const update = () => (label.textContent = t(details.open ? "collapse" : "view"));
@@ -186,7 +335,7 @@
       last = signature;
       const [tone] = states[status] || states.unknown;
       title.textContent = label;
-      statusBadge.className = "badge badge-light-" + tone;
+      statusBadge.className = "badge text-wrap text-break text-start badge-light-" + tone;
       statusBadge.textContent = summary || t("states." + status);
       percentLabel.textContent = percent + "%";
       if (notice) {
@@ -252,7 +401,17 @@
     };
     return { element, output, follow, update };
   }
-  function recoveryOverview({ tab, vi, canReadUpdates, canReadBackups, canReadTasks, active, signal, refreshRelease }) {
+  function recoveryOverview({
+    tab,
+    vi,
+    canReadUpdates,
+    canReadBackups,
+    canReadTasks,
+    active,
+    signal,
+    refreshRelease,
+    getOverview
+  }) {
     const label = (key, vars) => App.t(["recovery_center", key].join("."), vars);
     const date = value => (value ? App.formatDateTime(value, vi ? "vi-VN" : "en-US") : "—");
     const element = node("section", "card border mb-5");
@@ -337,16 +496,14 @@
       const cells = [];
       const sha = summary?.runtime?.sha || runtime?.deployedSha;
       const version = summary?.runtime?.version;
-      cells.push(cell("runtime", sha?.slice(0, 12), version || date(runtime?.verifiedAt)));
+      // Updates already shows the running and target versions side by side.
+      if (tab === "backups" || (summary?.runtime?.sha && summary.runtime.sha !== runtime?.deployedSha))
+        cells.push(cell("runtime", sha?.slice(0, 12), version || date(runtime?.verifiedAt)));
       if (canReadUpdates) {
-        cells.push(
-          cell(
-            "target",
-            release?.remoteSha?.slice(0, 12),
-            date(release?.remoteObservedAt),
-            tab === "backups" ? { tab: "updates" } : null
-          )
-        );
+        if (tab === "backups")
+          cells.push(
+            cell("target", release?.remoteSha?.slice(0, 12), date(release?.remoteObservedAt), { tab: "updates" })
+          );
         if (latest?.runId && latest.attempt)
           cells.push(
             cell("attempt", "#" + latest.runId + " · " + latest.attempt, latest.sha?.slice(0, 12), {
@@ -402,9 +559,8 @@
             link(label("checkpoint") + " " + issue.checkpoint, { tab: "backups", backupId: issue.checkpoint })
           );
       }
-      footer.textContent = canReadBackups
-        ? label("as_of", { date: date(summary?.checkedAt) })
-        : date(runtime?.verifiedAt);
+      footer.textContent = canReadBackups ? label("as_of", { date: date(summary?.checkedAt) }) : "";
+      footer.hidden = !canReadBackups;
       clearTimeout(expiry);
       const remaining = Math.min(current ? 90050 - age : Infinity, freshRelease ? 90050 - releaseAge : Infinity);
       if (Number.isFinite(remaining)) expiry = setTimeout(render, remaining);
@@ -434,7 +590,9 @@
       }
       loading = true;
       try {
-        const response = await App.request("/api/admin/backups/overview", { signal });
+        const response = getOverview
+          ? await getOverview()
+          : await App.request("/api/admin/backups/overview", { signal });
         summary = response?.data || response;
       } catch {
         summary = null;
@@ -504,6 +662,9 @@
     return issue({ keep, approval: plan.approval, expiresAt: plan.expiresAt });
   }
   window.AdminReleaseProgress = {
+    productionActive,
+    productionReadiness,
+    sourceRecovery,
     createTimeline,
     createProductionView,
     createLog,

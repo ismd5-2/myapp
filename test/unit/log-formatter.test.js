@@ -25,7 +25,8 @@ function formatter() {
       };
     }
   };
-  const window = {};
+  const siteTime = require("../../services/siteTime");
+  const window = { App: { siteTime, formatDateTime: siteTime.formatDateTime } };
   vm.runInNewContext(fs.readFileSync(path.join(root, "admin-assets/js/log-formatter.js"), "utf8"), {
     document,
     window
@@ -41,12 +42,13 @@ test("structured cache log becomes human-readable Vietnamese with time, blue inf
     '{"time":"2026-10-15T04:29:37.167Z","level":"info","message":"cache.initialized","driver":"redis","redis":"up","fallback":false}',
     "2026-10-15T04:29:38Z"
   );
-  assert.equal(log.time(item.time), "04:29:37 15/10/2026");
+  assert.equal(log.time(item.time), "15/10/2026 11:29:37");
   assert.equal(log.translate(item, t), "Hệ thống Cache đã khởi tạo");
   assert.equal(log.summary(item), "redis: up");
   const row = log.row(item, t);
   assert.equal(row.dataset.logLevel, "info");
-  assert.equal(row.children[0].textContent, "04:29:37 15/10/2026");
+  assert.equal(row.children[0].title, "Asia/Ho_Chi_Minh");
+  assert.equal(row.children[0].textContent, "15/10/2026 11:29:37");
   assert.match(row.children[1].className, /badge-light-info/);
   assert.match(row.children[1].children[0].className, /ki-information-5.*text-info/);
   assert.equal(row.children[2].textContent, "Hệ thống Cache đã khởi tạo");
@@ -83,7 +85,7 @@ test("system log object, malformed JSON and plain text safely preserve original 
   assert.equal(log.parse("{invalid-json", "2026-10-15T04:29:37Z").message, "{invalid-json");
 });
 test("single formatter is loaded for both Docker and system logs; raw download and filtering retained", () => {
-  const system = fs.readFileSync(path.join(root, "admin-assets/js/admin/system.js"), "utf8");
+  const system = fs.readFileSync(path.join(root, "admin-assets/js/admin/system-journals.js"), "utf8");
   const docker = fs.readFileSync(path.join(root, "admin-assets/js/admin-docker-detail.js"), "utf8");
   assert.match(system, /loadScript\("\/api\/admin\/assets\/js\/log-formatter\.js"\)/);
   assert.match(system, /QuangLogFormatter\.row/);
@@ -95,7 +97,7 @@ test("single formatter is loaded for both Docker and system logs; raw download a
   assert.doesNotMatch(docker, /innerHTML\s*=/);
   for (const lang of ["vi", "en"]) {
     const keys = require("../../locales/" + lang + ".json").log_format;
-    for (const name of ["cache_initialized", "cache_failed", "view_raw", "view_formatted", "timestamp_utc"])
+    for (const name of ["cache_initialized", "cache_failed", "view_raw", "view_formatted"])
       assert.equal(typeof keys[name], "string");
   }
 });
@@ -135,7 +137,7 @@ test("startup and realtime events are readable in vi/en, and original event rema
 
 test("mobile Audit UI uses compact single-column table and localized actions, preserves filters and details", () => {
   const audit = fs.readFileSync(path.join(root, "admin-assets/js/audit-log.js"), "utf8");
-  const system = fs.readFileSync(path.join(root, "admin-assets/js/admin/system.js"), "utf8");
+  const system = fs.readFileSync(path.join(root, "admin-assets/js/admin/system-journals.js"), "utf8");
   assert.doesNotMatch(audit, /minWidth\s*=\s*"860px"/);
   assert.match(audit, /d-none", "d-md-table-cell"/);
   assert.match(audit, /d-md-none/);

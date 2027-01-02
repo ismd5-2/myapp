@@ -67,8 +67,8 @@ window.mcpWorkspace = context => {
         colors: ["#17C653", "#F8285A"],
         dataLabels: { enabled: false },
         grid: { borderColor: "var(--bs-gray-200)" },
-        xaxis: { type: "datetime", labels: { datetimeUTC: false, hideOverlappingLabels: true } },
-        tooltip: { x: { format: "dd/MM HH:mm" } },
+        xaxis: { type: "datetime", labels: { formatter: App.siteTime.chartLabel, hideOverlappingLabels: true } },
+        tooltip: { x: { formatter: App.formatDateTime } },
         yaxis: { min: 0, forceNiceScale: true, decimalsInFloat: 0 },
         series: ["allowed", "denied"].map(key => ({
           name: t(key),
@@ -100,6 +100,71 @@ window.mcpWorkspace = context => {
     grid.append(apps, tools);
     host.append(grid);
   }
+  async function monitor(host, current) {
+    const status = el("div", "", "text-gray-700 mb-4");
+    status.setAttribute("role", "status");
+    const grid = box("row g-4");
+    host.append(status, grid);
+    let timer,
+      stopped = false;
+    dispose = () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+    async function refresh() {
+      if (!current() || stopped) return;
+      if (document.visibilityState !== "hidden") {
+        try {
+          const report = await request("/dashboard");
+          if (!current() || stopped) return;
+          status.textContent = t("monitorInterval") + " · " + date(report.at);
+          const columns = [];
+          for (const key of ["recent", "history"]) {
+            const col = box("col-12 col-xl-6 min-w-0");
+            col.append(el("h4", t("monitor_" + key), "fs-5 mb-4"));
+            for (const entry of report[key]) {
+              const item = box("border-bottom py-3");
+              item.append(
+                el(
+                  "div",
+                  [entry.name, entry.tool ? t(entry.tool) : null, entry.action ? t("log_" + entry.action) : null]
+                    .filter(Boolean)
+                    .join(" · ") || t("clients"),
+                  "fw-bold text-gray-900 " + wrap
+                )
+              );
+              const decision = entry.decision ? t("log_" + entry.decision) : t(entry.allowed ? "allowed" : "denied");
+              item.append(
+                el(
+                  "div",
+                  [
+                    date(entry.at),
+                    decision,
+                    entry.durationMs != null ? entry.durationMs + " ms" : null,
+                    entry.reason ? t("change_" + entry.reason) : null
+                  ]
+                    .filter(Boolean)
+                    .join(" · "),
+                  "fs-7 text-gray-700 " + wrap
+                )
+              );
+              col.append(item);
+            }
+            if (!report[key].length) col.append(note("noTraffic", "info"));
+            columns.push(col);
+          }
+          grid.replaceChildren(...columns);
+        } catch (err) {
+          if (!current() || stopped) return;
+          grid.replaceChildren();
+          status.textContent = t("monitorStale");
+          if ([401, 403].includes(err.status || err.statusCode)) return;
+        }
+      }
+      if (current() && !stopped) timer = setTimeout(refresh, 15000);
+    }
+    await refresh();
+  }
   async function approvals(host, current, open) {
     const { items } = await request("/approvals");
     if (!current()) return;
@@ -107,7 +172,7 @@ window.mcpWorkspace = context => {
       host.append(note("approvalEmpty", "info"));
       return;
     }
-    host.append(el("p", t("checkImpact"), "text-gray-700"));
+
     for (const item of items) {
       const card = box("rounded border p-4 mt-4 d-flex flex-column gap-4");
       const heading = box(row);
@@ -117,17 +182,31 @@ window.mcpWorkspace = context => {
       );
       const info = box(row);
       info.append(
-        line("taskId", item.taskId, true),
+        item.parameters
+          ? line("requestParams", JSON.stringify(item.parameters), true)
+          : line("taskId", item.taskId, true),
         line("sessionStart", date(item.at)),
         line("expires", date(item.expiresAt))
       );
       card.append(heading, info);
+      if (item.parameters)
+        card.append(
+          el("strong", t(item.tool)),
+          note(item.tool + "Hint"),
+          el("code", JSON.stringify(item.preview), "text-break")
+        );
+      else card.append(note("checkImpact", "info"));
+      if (item.route && item.state === "reviewed") {
+        const link = el("a", t("nativeReview"), "btn btn-sm btn-light-primary align-self-start");
+        link.href = item.route;
+        card.append(link);
+      }
       if (item.notified === false) card.append(note("alertFailed"));
       if (item.state === "unknown") card.append(note("outcomeUnknown"));
       if (item.state === "pending") {
         const answer = accept =>
           context.act({
-            confirm: accept ? "confirmRetry" : "confirmReject",
+            confirm: accept ? (item.parameters ? "confirmAction" : "confirmRetry") : "confirmReject",
             secure: accept,
             success: "decided",
             perform: async () => {
@@ -142,7 +221,7 @@ window.mcpWorkspace = context => {
         const buttons = box("d-flex flex-wrap justify-content-end gap-3");
         buttons.append(
           button("decline", "light-danger", () => answer(false)),
-          button("approveOnce", "primary", () => answer(true))
+          button(item.route ? "approveReview" : "approveOnce", "primary", () => answer(true))
         );
         card.append(buttons);
       }
@@ -174,6 +253,73 @@ window.mcpWorkspace = context => {
     }
     host.append(grid);
   }
+  function reviewForm(card, profiles) {
+    const mode = selector(
+      "remoteTopic",
+      ["review", "diagnose"].map(k => [k, t("topic_" + k)])
+    );
+    const field = (key, defaultValue = "") => {
+      const label = el("label", t(key), "form-label w-100 mb-0");
+      const input = el("input", "", "form-control form-control-solid mt-2");
+      input.type = "number";
+      input.min = "1";
+      input.max = "999999999999999";
+      input.required = true;
+      input.value = defaultValue;
+      label.append(input);
+      return { label, input };
+    };
+    const number = field("reviewNumber"),
+      run = field("reviewRun"),
+      attempt = field("reviewAttempt", "1");
+    const ai = selector("agentMode", [["", t("agentLocal")], ...profiles.map(p => [p.id, p.name + " · " + p.model])]);
+    const sync = () => {
+      const pr = mode.input.value === "review";
+      number.label.hidden = !pr;
+      run.label.hidden = attempt.label.hidden = pr;
+    };
+    mode.input.addEventListener("change", sync);
+    sync();
+    card.append(mode.label, number.label, run.label, attempt.label, ai.label);
+    return () => {
+      const topic = mode.input.value;
+      const fields = topic === "review" ? [number] : [run, attempt];
+      if (fields.some(f => !f.input.reportValidity())) return null;
+      const profile = profiles.find(p => p.id === ai.input.value);
+      const request = {
+        topic,
+        ...(topic === "review"
+          ? { number: Number(number.input.value) }
+          : { runId: Number(run.input.value), attempt: Number(attempt.input.value) })
+      };
+      if (profile) request.ai = { id: profile.id, revision: profile.revision, shareAggregates: true };
+      return request;
+    };
+  }
+  function showReview(output, result, params) {
+    const label = params.topic === "review" ? "#" + params.number : params.runId + " / " + params.attempt;
+    output.append(
+      line("remoteTopic", t("topic_" + params.topic) + " · " + label),
+      line("reviewSha", result.sha, true),
+      el("p", t("analysis_" + result.mode), "text-gray-600 my-2")
+    );
+    for (const [key, value] of Object.entries(result.metrics))
+      output.append(
+        line(
+          "review_" + key,
+          typeof value === "boolean" ? t(value ? "metricYes" : "metricNo") : (value ?? t("unmeasured"))
+        )
+      );
+    const order = [result.focus, ...result.issues.filter(i => i !== result.focus)];
+    for (const key of order)
+      output.append(
+        el(
+          "p",
+          t("suggest_" + key),
+          "mt-3 mb-0 " + (key === result.focus ? "fw-semibold text-gray-900" : "text-gray-700")
+        )
+      );
+  }
   async function remotes(host, current, open) {
     const { items } = await request("/remotes");
     if (!current()) return;
@@ -185,7 +331,8 @@ window.mcpWorkspace = context => {
     const grid = box("row g-5");
     for (const item of items) {
       const { provider, revision } = item;
-      const git = provider === "github",
+      const git = provider !== "docs",
+        review = provider === "github_review",
         path = "/remotes/" + provider;
       const col = box("col-12 col-xxl-6 min-w-0"),
         card = box("rounded border p-5 h-100 d-flex flex-column gap-4 min-w-0");
@@ -203,7 +350,7 @@ window.mcpWorkspace = context => {
         head,
         el("code", item.url, "bg-light text-gray-700 " + wrap),
         line("remoteTool", item.tool, true),
-        el("p", t(git ? "remoteGitHint" : "remoteDocsHint"), "text-gray-600 mb-0")
+        el("p", t(review ? "reviewHint" : git ? "remoteGitHint" : "remoteDocsHint"), "text-gray-600 mb-0")
       );
       const buttons = box("d-flex gap-3 flex-wrap mt-auto justify-content-end");
       const output = box("min-w-0");
@@ -250,6 +397,7 @@ window.mcpWorkspace = context => {
         stats(item.lastUsedAt, item.ok, item.calls);
         card.append(details);
         if (item.canUse) {
+          const form = review ? reviewForm(card, item.profiles) : null;
           const topic = el("select", "", "form-select form-select-solid");
           if (!git) {
             const label = el("label", t("remoteTopic"), "form-label w-100 mb-0");
@@ -261,19 +409,26 @@ window.mcpWorkspace = context => {
             label.append(topic);
             card.append(label);
           }
-          const run = read =>
-            context.act({
-              confirm: "remoteCallConfirm",
+          const run = read => {
+            const params = !read ? {} : form ? form() : { topic: git ? "open" : topic.value };
+            if (!params) return;
+            return context.act({
+              confirm: params.ai ? "reviewShare" : "remoteCallConfirm",
               perform: async () => {
                 if (!current()) return;
                 output.replaceChildren(el("span", t("loading"), "text-gray-600"));
                 try {
                   const data = await request(path + "/read", "POST", {
                     revision,
-                    ...(read ? { topic: git ? "open" : topic.value } : {})
+                    ...params
                   });
                   if (!current()) return;
                   stats(new Date(), true, ++item.calls);
+                  if (data.analysis) {
+                    output.replaceChildren();
+                    showReview(output, data.analysis, params);
+                    return;
+                  }
                   output.replaceChildren(
                     note(
                       data.available ? "remoteAvailable" : data.items.length ? "remoteResults" : "remoteEmpty",
@@ -307,9 +462,10 @@ window.mcpWorkspace = context => {
                 }
               }
             });
+          };
           buttons.append(
             button("remoteTest", "light-primary", () => run(false)),
-            button(git ? "remotePr" : "remoteSearch", "primary", () => run(true))
+            button(review ? "reviewAnalyze" : git ? "remotePr" : "remoteSearch", "primary", () => run(true))
           );
         }
         buttons.append(
@@ -343,15 +499,59 @@ window.mcpWorkspace = context => {
       el("p", t("extensionHint"), "text-gray-600"),
       note(items.length ? "extensionSetup" : "extensionEmpty", "info")
     );
-    for (const item of items) {
-      const card = box(row + " py-4 border-bottom");
-      card.append(
-        line("extensionName", item.id + " @ " + item.version, true),
-        line("remoteTool", item.name, true),
-        line("extensionProjection", t("projection_" + item.projection))
-      );
-      host.append(card);
+    const query = el("input", "", "form-control my-4");
+    query.type = "search";
+    query.placeholder = t("deskSearch");
+    query.setAttribute("aria-label", t("deskSearch"));
+    const filter = selector("extensionProjection", [
+      ["", t("deskAll")],
+      ...Array.from(new Set(items.map(i => i.projection)), v => [v, t("projection_" + v)])
+    ]);
+    const list = box("min-w-0");
+    const count = el("p", "", "text-gray-700 mt-4");
+    count.setAttribute("role", "status");
+    if (items.length) host.append(query, filter.label, count, list);
+    function render() {
+      list.replaceChildren();
+      for (const item of items) {
+        if (filter.input.value && item.projection !== filter.input.value) continue;
+        if (!(item.id + " " + item.name).toLowerCase().includes(query.value.trim().toLowerCase())) continue;
+        const card = box(row + " py-4 border-bottom");
+        card.append(
+          line("extensionName", item.id + " @ " + item.version, true),
+          line("remoteTool", item.name, true),
+          line("extensionProjection", t("projection_" + item.projection))
+        );
+        const preview = box("w-100");
+        preview.setAttribute("aria-live", "polite");
+        card.append(line("deskPermission", "mcp.write · addons.manage · addon_report"));
+        if (snapshot().canManage) {
+          const { id, name, revision } = item;
+          card.append(
+            button("deskPreview", "light-primary", () =>
+              act({
+                perform: async () => {
+                  preview.replaceChildren();
+                  const result = await request("/extensions/preview", "POST", { id, name, revision });
+                  if (current() && card.isConnected)
+                    preview.append(el("pre", JSON.stringify(result.report, null, 2), "rounded bg-light p-4 " + wrap));
+                }
+              })
+            ),
+            button("deskRegister", "primary", () => {
+              document.getElementById("mcp-nav-clients")?.click();
+              context.registerReport(revision);
+            }),
+            preview
+          );
+        }
+        list.append(card);
+      }
+      count.textContent = t("extensions") + " · " + list.childElementCount;
     }
+    query.addEventListener("input", render);
+    filter.input.addEventListener("change", render);
+    render();
     const sample = el("details", "", "mt-5");
     sample.append(
       el("summary", t("extensionSample"), "text-primary fw-semibold cursor-pointer"),
@@ -390,7 +590,14 @@ window.mcpWorkspace = context => {
       for (const [key, value] of Object.entries(entry.metrics)) {
         const col = box("col-12 col-sm-6");
         col.append(
-          line("metric_" + key, typeof value === "boolean" ? t(value ? "metricYes" : "metricNo") : String(value))
+          line(
+            "metric_" + key,
+            value == null
+              ? t("unmeasured")
+              : typeof value === "boolean"
+                ? t(value ? "metricYes" : "metricNo")
+                : String(value)
+          )
         );
         group.append(col);
       }
@@ -407,6 +614,25 @@ window.mcpWorkspace = context => {
         details.append(
           el("p", entry.issues.map(issue => t("focus_" + issue)).join(" · "), "fs-7 text-gray-700 " + wrap)
         );
+      for (const finding of entry.findings || []) {
+        const record = box("border-start border-3 border-warning ps-4 mt-4");
+        record.append(
+          el("strong", t("focus_" + finding.issue)),
+          el(
+            "p",
+            t(finding.tool) +
+              " · " +
+              t("impact_" + finding.impact) +
+              " · " +
+              t("certainty_" + finding.certainty) +
+              " · " +
+              (finding.observedAt ? date(finding.observedAt) : t("atRun")),
+            "fs-7 text-gray-700 my-1"
+          ),
+          el("p", t("next_" + finding.issue), "fs-7 mb-0")
+        );
+        details.append(record);
+      }
       area.append(details);
     }
     return area;
@@ -533,18 +759,368 @@ window.mcpWorkspace = context => {
     }
     host.append(grid);
   }
-  const panels = { traffic, approvals, library, remotes, extensions, agents };
+  async function watchers(host, current, open) {
+    const { items, canNotify } = await request("/watch");
+    if (!current()) return;
+    host.append(note("watchHint", "info"));
+    const grid = box("row g-4 mt-1");
+    for (const item of items) {
+      const col = box("col-12 col-xl-6"),
+        card = box("border rounded p-4 d-flex flex-column gap-4 h-100");
+      card.dataset.mcpWatch = item.name;
+      card.append(el("h4", t("watch_" + item.name), "fs-5 m-0"));
+      const path = "/watch/" + item.name;
+      const change = (method, url, body) =>
+        context.act({
+          confirm: method === "PUT" ? "watchConfirm" : "agentStopConfirm",
+          success: "savedControl",
+          perform: async () => {
+            if (!current()) return;
+            await request(url, method, body);
+            if (current()) await open();
+          }
+        });
+      if (item.enabled) {
+        if (item.canUse) {
+          card.append(line("watchState", t("watch_" + item.state)), line("agentLast", date(item.lastAt)));
+          for (const [key, v] of Object.entries(item.config))
+            card.append(
+              line(
+                "watch_" + key,
+                typeof v === "boolean"
+                  ? t(v ? "metricYes" : "metricNo")
+                  : key === "channel"
+                    ? t("watch_" + v)
+                    : String(v)
+              )
+            );
+        }
+        card.append(button("agentPause", "light-danger", () => change("DELETE", path + "/" + item.revision)));
+      } else if (item.canUse) {
+        const form = el("form", "", "row g-3");
+        const values = { cooldown: 30, quietFrom: 0, quietUntil: 0, ...item.defaults, ...item.config };
+        const controls = {};
+        for (const key of ["threshold", "hold", "cooldown", "quietFrom", "quietUntil"]) {
+          if (values[key] === undefined) continue;
+          const field = el("label", t("watch_" + key), "col-12 col-sm-6 form-label");
+          const input = el("input", "", "form-control form-control-solid mt-2");
+          input.name = key;
+          input.type = "number";
+          input.required = true;
+          input.min = key === "cooldown" ? "1" : "0";
+          input.max = String(key === "threshold" ? item.max : key.startsWith("quiet") ? 23 : 1440);
+          input.value = String(values[key]);
+          field.append(input);
+          form.append(field);
+          controls[key] = input;
+        }
+        const channel = selector("watch_channel", [
+          ["admin", t("watch_admin")],
+          ...(canNotify ? [["notifyvn", "NotifyVN"]] : [])
+        ]);
+        const recovery = selector("watch_recovery", [
+          [1, t("metricYes")],
+          [0, t("metricNo")]
+        ]);
+        if (values.channel === "notifyvn" && canNotify) channel.input.value = "notifyvn";
+        recovery.input.value = values.recovery === false ? "0" : "1";
+        form.append(channel.label, recovery.label);
+        form.addEventListener("submit", event => event.preventDefault());
+        card.append(
+          form,
+          button("watchStart", "primary", () => {
+            if (!form.reportValidity()) return;
+            const body = {
+              background: true,
+              revision: item.revision,
+              channel: channel.input.value,
+              recovery: recovery.input.value === "1"
+            };
+            for (const [k, input] of Object.entries(controls)) body[k] = input.valueAsNumber;
+            return change("PUT", path, body);
+          })
+        );
+      }
+      for (const r of item.history?.slice(0, 5) || [])
+        card.append(
+          line(
+            "watchState",
+            date(r.at) + " · " + t("watch_" + r.status) + " · " + (r.value ?? "—") + " · " + t("delivery_" + r.delivery)
+          )
+        );
+      col.append(card);
+      grid.append(col);
+    }
+    host.append(grid);
+  }
+  async function releaseFlow(host, current, open) {
+    const data = await request("/flow");
+    if (!current()) return;
+    const config = data.config;
+    const disabled = data.enabled;
+    const canvas = box("row g-4"),
+      editor = box("col-12 col-xl-6 min-w-0"),
+      sidebar = box("col-12 col-xl-6 min-w-0");
+    const chain = el("ol", "", "list-unstyled d-flex flex-column gap-2");
+    const draft = box("border rounded p-4 d-flex flex-column gap-4");
+    const result = box("mt-4 text-break");
+    result.setAttribute("aria-live", "polite");
+    const invalidate = () => result.replaceChildren();
+    function swap() {
+      if (disabled) return;
+      [config.steps[1], config.steps[2]] = [config.steps[2], config.steps[1]];
+      invalidate();
+      render();
+    }
+    let moving = null;
+    function render() {
+      chain.replaceChildren();
+      for (const [index, key] of config.steps.entries()) {
+        const tile = el(
+          "li",
+          "",
+          row + " border rounded py-3 px-4 " + (key === "condition" ? "bg-light-warning" : "bg-light-primary")
+        );
+        tile.dataset.mcpStep = key;
+        tile.append(
+          el("span", String(index + 1).padStart(2, "0") + "  " + t("step_" + key), "fw-semibold text-gray-900 " + wrap)
+        );
+        if (!disabled && [1, 2].includes(index)) {
+          tile.draggable = true;
+          tile.classList.add("cursor-move");
+          tile.addEventListener("dragstart", e => {
+            moving = index;
+            e.dataTransfer.setData("text/plain", key);
+          });
+          tile.addEventListener("dragend", () => {
+            moving = null;
+          });
+          tile.addEventListener("dragover", e => {
+            if (moving && moving !== index) e.preventDefault();
+          });
+          tile.addEventListener("drop", e => {
+            e.preventDefault();
+            if (moving && moving !== index) swap();
+            moving = null;
+          });
+          tile.append(
+            button(index === 1 ? "stepDown" : "stepUp", "light", swap, index === 1 ? "arrow-down" : "arrow-up")
+          );
+        }
+        chain.append(tile);
+      }
+    }
+    const threshold = el("input", "", "form-control form-control-solid mt-2");
+    threshold.type = "number";
+    threshold.min = "0";
+    threshold.max = "100";
+    threshold.step = "0.1";
+    threshold.value = String(config.threshold);
+    threshold.required = true;
+    threshold.disabled = disabled;
+    const label = el("label", t("flowThreshold"), "form-label");
+    label.append(threshold);
+    const channel = selector("watch_channel", [
+      ["admin", t("watch_admin")],
+      ...(data.canNotify ? [["notifyvn", "NotifyVN"]] : [])
+    ]);
+    channel.input.disabled = disabled;
+    channel.input.value = config.channel;
+    const example = selector(
+      "flowScenario",
+      ["healthy", "incomplete", "regression"].map(k => [k, t("flow_" + k)])
+    );
+    draft.append(label, channel.label);
+    for (const [k, blocks] of [
+      ["flowNotify", ["notify"]],
+      ["flowReview", ["request", "wait"]]
+    ]) {
+      const toggle = el("input", "", "form-check-input");
+      toggle.type = "checkbox";
+      toggle.disabled = disabled;
+      toggle.checked = config.steps.includes(blocks[0]);
+      const group = el("label", "", "form-check form-check-custom gap-3");
+      group.append(toggle, el("span", t(k), "form-check-label " + wrap));
+      toggle.addEventListener("change", () => {
+        config.steps = config.steps.filter(s => !blocks.includes(s));
+        if (toggle.checked) config.steps.splice(k === "flowNotify" ? 4 : config.steps.length - 1, 0, ...blocks);
+        if (k === "flowNotify") {
+          channel.input.disabled = !toggle.checked;
+          if (!toggle.checked) channel.input.value = "admin";
+        }
+        invalidate();
+        render();
+      });
+      draft.append(group);
+    }
+    channel.input.disabled = disabled || !config.steps.includes("notify");
+    draft.append(example.label);
+    draft.addEventListener("input", invalidate);
+    function display(record) {
+      const card = box("border rounded p-4 mb-3");
+      card.dataset.mcpVerdict = record.result;
+      card.append(
+        el("h5", t("flow_" + record.result), "fs-6 mb-3"),
+        line("flowRates", [record.before, record.after].map(r => (r == null ? "—" : r.toFixed(2) + "%")).join(" → ")),
+        line("flowCoverage", (record.matched ?? "—") + " / " + (record.expected ?? "—"))
+      );
+      if (!record.dryRun)
+        card.append(
+          line("flowVersion", record.version + " · " + date(record.at)),
+          line("flowRun", record.runId + " / " + record.attempt + " · " + record.sha, true),
+          el("small", t("delivery_" + record.delivery))
+        );
+      for (const s of record.receipts)
+        card.append(
+          el(
+            "div",
+            t("step_" + s.step) + " · " + t("flowState_" + s.status) + " · " + date(s.at),
+            "border-top fs-7 py-2 " + wrap
+          )
+        );
+      if (record.pending) {
+        const buttons = box(row);
+        for (const accept of [false, true])
+          buttons.append(
+            button(accept ? "approveReview" : "decline", accept ? "primary" : "light-danger", () =>
+              change(
+                "/decision",
+                "POST",
+                { accept, receipt: record.receipt, revision: data.revision },
+                accept ? "flowDecision" : "confirmReject"
+              )
+            )
+          );
+        card.append(note("flowNoChange"), line("expires", date(record.expiresAt)), buttons);
+      } else if (record.decision === "reviewed") {
+        const link = el("a", t("nativeReview"), "btn btn-light-primary btn-sm");
+        link.href = "/admin?tab=updates";
+        card.append(link);
+      } else if (record.decision) card.append(line("watchState", t("status_" + record.decision)));
+      return card;
+    }
+    const change = (path, method, body, confirm) =>
+      context.act({
+        confirm,
+        success: "savedControl",
+        perform: async () => {
+          if (!current()) return;
+          await request("/flow" + path, method, body);
+          if (current()) await open();
+        }
+      });
+    function payload() {
+      return { ...config, steps: [...config.steps], channel: channel.input.value, threshold: threshold.valueAsNumber };
+    }
+    draft.append(
+      button(
+        "flowPreview",
+        "light-primary",
+        () => {
+          if (!threshold.reportValidity()) return;
+          const sample = { example: example.input.value, config: payload() };
+          return context.act({
+            perform: async () => {
+              if (!current()) return;
+              const r = await request("/flow/preview", "POST", sample);
+              if (
+                current() &&
+                example.input.value === sample.example &&
+                JSON.stringify(sample.config) === JSON.stringify(payload())
+              )
+                result.replaceChildren(note("flowSample", "info"), display(r));
+            }
+          });
+        },
+        "play"
+      )
+    );
+    if (disabled)
+      draft.append(
+        button("agentPause", "light-danger", () => change("/" + data.revision, "DELETE", undefined, "agentStopConfirm"))
+      );
+    else
+      draft.append(
+        button("flowSave", "primary", () => {
+          if (threshold.reportValidity())
+            return change("", "PUT", { revision: data.revision, background: true, config: payload() }, "flowConfirm");
+        })
+      );
+    editor.append(el("h4", t("flowVersion") + " " + (data.version || "—"), "fs-5 mb-3"), chain);
+    sidebar.append(draft, result);
+    canvas.append(editor, sidebar);
+    host.append(note("flowHint", "info"), canvas);
+    render();
+    if (data.history.length) host.append(el("h4", t("flowHistory"), "mt-6 fs-5"));
+    for (const record of data.history) host.append(display(record));
+  }
+  function directory(host) {
+    const lookup = el("input", "", "form-control form-control-solid mb-4");
+    lookup.type = "search";
+    lookup.placeholder = t("filterScope");
+    lookup.setAttribute("aria-label", lookup.placeholder);
+    const grid = box("row g-4");
+    const entries = snapshot().directory.entries;
+    function draw() {
+      const value = lookup.value.trim().toLowerCase();
+      grid.replaceChildren();
+      for (const item of entries) {
+        if (![item.name, t(item.name), item.scope, ...item.required].join(" ").toLowerCase().includes(value)) continue;
+        const cell = box("col-12 col-xl-6"),
+          card = box("border rounded p-4 h-100"),
+          header = box(row + " mb-3");
+        header.append(
+          el("strong", t(item.name), "fs-6 " + wrap),
+          el(
+            "span",
+            item.risk + " · " + t(item.allowed ? "allowed" : "needGrant"),
+            "badge text-wrap text-start badge-light-" + (item.allowed ? "success" : "warning")
+          )
+        );
+        card.append(
+          header,
+          el("code", item.name, "d-block mb-3 " + wrap),
+          line("scope", item.scope, true),
+          line("sourceGrants", item.required.join(" · "), true)
+        );
+        cell.append(card);
+        grid.append(cell);
+      }
+    }
+    lookup.addEventListener("input", draw);
+    host.append(lookup, grid);
+    draw();
+  }
+  const panels = {
+    chatgpt: (host, current, open) => window.renderMcpChatgpt(context, host, current, open),
+    desk: (host, current) => window.renderMcpDesk(context, host, current),
+    monitor,
+    releaseFlow,
+    watchers,
+    directory,
+    traffic,
+    approvals,
+    library,
+    remotes,
+    extensions,
+    agents
+  };
   function update() {
     const data = snapshot();
     const keys = [
       "clients",
-      ...(data.canAudit ? ["traffic"] : []),
-      ...(data.tools.includes("task_retry_request") ? ["approvals"] : []),
+      ...(data.canChatgpt ? ["chatgpt"] : []),
+      ...(data.canSwitch && data.operations ? ["desk"] : []),
+      "directory",
+      ...(data.canAudit ? ["traffic", "monitor"] : []),
+      ...(data.tools.some(n => n.endsWith("_request")) ? ["approvals"] : []),
       ...(data.tools.includes("knowledge_fetch") ? ["library"] : []),
       ...(data.canManage ? ["remotes", "agents"] : []),
+      ...(data.canSwitch && data.operations ? ["watchers"] : []),
+      ...(data.canFlow ? ["releaseFlow"] : []),
       ...(data.tools.includes("addon_report") ? ["extensions"] : [])
     ];
-    const next = JSON.stringify([keys, data.enabled, data.revision, data.canManage]);
+    const next = JSON.stringify([keys, data.enabled, data.revision, data.canManage, data.directory]);
     if (signature === next) return;
     clear();
     signature = next;

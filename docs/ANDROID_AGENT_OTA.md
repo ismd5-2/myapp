@@ -1,3 +1,16 @@
+# Android Agent OTA · GitHub Releases
+
+Từ 0.7.0 (versionCode 29), bản release của `com.ismd5.agent` được ký trên GitHub Actions. Chứng chỉ SHA-256 là `92c6d27d082f945a7832f7ea5a2f95b828cd5751a6bcedd042f97d63ff76a02f`. Khóa cũ trên VPS2 không dùng được cho kênh này. Trước khi gỡ bản cũ, xuất riêng kịch bản và bộ sưu tập cần giữ, lưu thông tin kết nối ở nơi an toàn. Gỡ ứng dụng xóa dữ liệu cục bộ. Sau khi cài lại, cấp quyền và ghép nối ADB Wireless nếu cần. Từ bản 0.7.0 có thể cập nhật tại chỗ khi cùng chữ ký và versionCode tăng.
+
+## Quy trình phát hành
+
+1. Giữ môi trường GitHub `android-agent-release` giới hạn cho nhánh `main`. Hai Secrets của môi trường là `AGENT_P12_BASE64` (PKCS12 mã hóa base64, alias `android-agent`) và `AGENT_STORE_PASSWORD`. Không đưa bí mật vào Git, tham số dispatch hoặc artifact. Khi khôi phục từ bản sao lưu, đối chiếu fingerprint trước khi cấp lại Secrets.
+2. Tăng versionCode và versionName trong PR. Sau CI và merge, chạy `gh workflow run android-agent-release.yml --ref main`. Job build kiểm thử, lint và tạo APK release. Job ký trên máy riêng kiểm tra package, URL OTA, chữ ký và căn chỉnh. Job publish xác nhận main vẫn đúng SHA và versionCode tăng rồi tạo GitHub Release `android-agent-v<versionName>-code<versionCode>` chứa APK và `latest.json`. Không ghi đè tag hoặc thay đổi bản Latest của sản phẩm khác.
+3. Đồng bộ thủ công đúng hai tệp của tag đã xác minh sang máy chủ OTA. Dùng `gh release download <tag> -R ismd5-2/myapp -p '*.apk' -p latest.json` trong thư mục riêng. So sánh sourceCommit, package, versionCode, sizeBytes và sha256. Chạy `apksigner verify --verbose --print-certs` và kiểm tra fingerprint ở trên. Chỉ đưa APK đã xác minh vào thư mục công khai `/var/www/ismd5-android-agent/`, kiểm tra tải xuống bằng HTTPS rồi thay `latest.json` bằng thao tác đổi tên nguyên tử trên cùng phân vùng. Không ghi đè APK đã công bố. Giữ bản cũ cho các lượt tải đang chạy.
+4. Kiểm tra HTTP 200 trực tiếp, không chuyển hướng tại https://quangit.pro/api/updates/android-agent/latest.json và apkUrl cùng origin. Đối chiếu lại SHA-256 của APK công khai với GitHub. Nếu cần thu hồi, khôi phục metadata trước đó. Android không tự hạ phiên bản đã cài.
+
+GitHub Releases là kho phát hành. Liên kết tải asset GitHub có chuyển hướng nên Agent tải từ bản sao HTTPS. Kênh cấu hình Hot Update dùng khóa ECDSA riêng và không thuộc quy trình phát hành APK. Tài liệu VPS2 bên dưới chỉ mô tả lịch sử.
+
 # Android Agent OTA update — 0.6.7
 
 The Android Agent Settings page has its own update card with manual check, manual download, install via Android package installer, HTTPS feed customization, and separate automatic check/download toggles.

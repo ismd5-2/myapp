@@ -25,6 +25,20 @@ class NativeInboxTest {
         rejects { parse(unread = -1) }
         rejects { parse("[" + row.replace("aaaaaaaaaaaaaaaaaaaaaaaa", "not-an-id") + "]") }
     }
+    @Test fun baselineReadItemsAndOlderPagesNeverRepeatAnAlert() {
+        val first = parse()
+        val initial = first.after(null)
+        assertFalse(initial.alert)
+        assertEquals("a".repeat(24), initial.latest)
+        val newer = parse("[" + row.replace(initial.latest, "c".repeat(24)) + ",$row]")
+        val change = newer.after(initial.latest)
+        assertTrue(change.alert)
+        assertFalse(newer.after(change.latest).alert)
+        assertEquals(change.latest, first.after(change.latest).latest)
+        assertFalse(parse("[" + row.replace("false", "true") + "]").after("").alert)
+        assertFalse(first.copy(unread = 0).after("").alert)
+        assertTrue(first.after(parse("[]", unread = 0).after(null).latest).alert)
+    }
     @Test fun displayTextIsBoundedWithoutInterpretingMarkup() {
         val value = "<script>example</script>" + "x".repeat(3000)
         val source = Json.parseToJsonElement(row) as JsonObject

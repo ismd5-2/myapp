@@ -21,9 +21,11 @@ jobs:
     name: Verify exact CI and Lab for Standalone publication
     if: >-
       github.event.repository.id == github.repository_id && github.event.repository.fork == false && github.ref == 'refs/heads/main' &&
-      (vars.ISMD5_STANDALONE_AUTO_RELEASE_ENABLED || vars.QUANGIT_STANDALONE_AUTO_RELEASE_ENABLED) == 'true' &&
-      (github.event_name == 'workflow_dispatch' ||
-       (github.event.workflow_run.conclusion == 'success' &&
+      ((github.event_name == 'workflow_dispatch' &&
+        (vars.ISMD5_STANDALONE_RELEASE_ENABLED || vars.QUANGIT_STANDALONE_RELEASE_ENABLED) == 'true') ||
+       (github.event_name == 'workflow_run' &&
+        (vars.ISMD5_STANDALONE_AUTO_RELEASE_ENABLED || vars.QUANGIT_STANDALONE_AUTO_RELEASE_ENABLED) == 'true' &&
+        github.event.workflow_run.conclusion == 'success' &&
         github.event.workflow_run.head_repository.id == github.repository_id &&
         github.event.workflow_run.head_branch == 'main' &&
         github.event.workflow_run.head_sha == github.sha &&

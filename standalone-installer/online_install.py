@@ -32,9 +32,8 @@ import shutil
 import urllib.parse
 import zipfile
 
-VPS_HOSTS = ("test.quangit.pro", "lab.quangit.pro")
-CLOUD_HOST = "install.quangit.pro"
-HOSTS = (*VPS_HOSTS, CLOUD_HOST)
+# Historical names are accepted only when migrating an existing enrollment.
+HOSTS = ("github", "test.quangit.pro", "lab.quangit.pro", "install.quangit.pro")
 REPO_SLUG = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9-]{0,38}/[a-zA-Z0-9_.-]{1,100}")
 REPO_ID = re.compile(r"[1-9][0-9]{0,15}")
 # Use names and IDs from a single source, even with partial configuration.
@@ -43,16 +42,17 @@ _PREFIX = "" if any(key in os.environ for key in (
 )) else "UPDATE_"
 REPOSITORY = os.environ.get(_PREFIX + "GITHUB_REPOSITORY", "")
 REPOSITORY_ID = os.environ.get(_PREFIX + "GITHUB_REPOSITORY_ID", "")
-CLOUD_RELEASE_REPOSITORY = os.environ.get("ISMD5_RELEASE_REPOSITORY") or REPOSITORY
-BASE_URL = f"https://{VPS_HOSTS[0]}/ismd5-installer"
-FALLBACK_URLS = ()
+# Filled before signing the ZIP. Installed clients (including systemd) do not
+# need a checkout, GitHub credentials, or ambient repository configuration.
+CHANNEL_REPOSITORY = "" or REPOSITORY
+CHANNEL_ID = "" or REPOSITORY_ID
+RETIRED_COMMIT = "b86cf76334dcf05e128007b7035eeab832ebba88"
 RELEASE_FILES = (
     "statement.json", "publisher-public.pem", "publisher.sig", "release.zip",
     "image-receipt.json", "attestation.jsonl", "app-manifest.json", "installer-attestation.jsonl",
 )
 OFFLINE_TRUST_ROOT_SHA256 = "6494e21ea73fa7ee769f85f57d5a3e6a08725eae1e38c755fc3517c9e6bc0b66"
 COSIGN_VERSION = "3.1.4"
-COSIGN_MIRROR_PATH = f"tools/cosign-{COSIGN_VERSION}-linux-amd64"
 COSIGN_SHA256 = "424e2c97d0b45fd7a6b608a87f090f35633f4c23ece5f092d48bba11aaf4bbfa"
 SIGSTORE_PROFILE = "sigstore-public-v1"
 BUILD_TYPE = "urn:ismd5:build:standalone:v1"
@@ -64,9 +64,9 @@ BUILD_SOURCES = (
     "package-lock.json",
     ".dockerignore",
 )
-# Populate only after independent approval of the publisher's DER SPKI digest.
+# Publisher v2. The retired signer cannot authorize new permits, ZIPs or offline bundles.
 # A key/pin supplied by latest.json is never a trust anchor.
-TRUSTED_PUBLISHER_KEY_SHA256 = "d4e94f7f9171b5f7a90fcd4be8784ea4e49e8122963afaae2eaa588288b45448"
+TRUSTED_PUBLISHER_KEY_SHA256 = "9e03d3856ec0215dfebec77ddc03961c42ddd74fa0184d6b170a6099b9d2ef58"
 MAX_ZIP_BYTES = 128 * 1024 * 1024  # online installer tooling; images use registries
 GH_VERSION = "2.103.3"
 GH_ARCHIVE_SHA256 = "4c806978ffce1cec70853302a56d70ac6da4f19bae7adca4e1a8ab00633dd91d"
@@ -81,12 +81,6 @@ class InstallError(Exception):
 
 class SourceUnavailable(InstallError):
     pass
-
-
-def distribution_hosts(selection):
-    if selection == "auto":
-        return (CLOUD_HOST, *VPS_HOSTS)
-    return (selection,)
 
 
 def issuer_profile(repository):
@@ -188,39 +182,28 @@ def fetch(relative: str, destination: Path, limit: int) -> None:
     match = re.fullmatch(r"releases/([a-f0-9]{40})/([a-zA-Z.-]+)", relative)
     if relative != "latest.json" and (not match or match[2] not in RELEASE_FILES):
         raise InstallError("Invalid installer URL")
-    sources = (BASE_URL, *FALLBACK_URLS)
-    # Only exact release files may fall back to the previous directory.
-    # Never bring back a retired channel through an old latest.json pointer.
+    repository = CHANNEL_REPOSITORY
+    if (not REPO_SLUG.fullmatch(repository) or ".." in repository or repository.endswith("/.")
+            or not REPO_ID.fullmatch(CHANNEL_ID)):
+        raise InstallError("Missing verified GitHub channel configuration")
     if match:
-        sources += tuple(base.removesuffix("/ismd5-installer") + "/quangit-installer" for base in sources
-                         if base.endswith("/ismd5-installer") and urllib.parse.urlsplit(base).hostname in VPS_HOSTS)
-    for base in sources:
-        try:
-            with tempfile.TemporaryDirectory(prefix=".download-", dir=destination.parent) as work:
-                staged = Path(work) / "file"
-                if match and urllib.parse.urlsplit(base).hostname == CLOUD_HOST:
-                    # A channel pointer may locate public assets on github.com.
-                    # Only the independently signed statement can identify their issuer.
-                    repository = CLOUD_RELEASE_REPOSITORY or os.environ.get("GITHUB_REPOSITORY", "")
-                    pointer = destination.parent / "latest.json"
-                    if not repository and pointer.is_file() and not pointer.is_symlink():
-                        repository = load_json(pointer).get("repository")
-                    if (not isinstance(repository, str) or not REPO_SLUG.fullmatch(repository)
-                            or repository.split("/")[1] in (".", "..")):
-                        raise SourceUnavailable("Release repository is not configured")
-                    url = f"https://github.com/{repository}/releases/download/standalone-{match[1]}/{match[2]}"
-                    download_file(url, staged, limit, redirects=ReleaseRedirect)
-                else:
-                    download_file(base + "/" + relative, staged, limit)
-                if relative == "latest.json":
-                    channel = load_json(staged)
-                    if type(channel.get("schemaVersion")) is int and channel["schemaVersion"] == 1 and channel.get("status") == "unavailable":
-                        raise SourceUnavailable("The installer source has no active release")
-                os.link(staged, destination)
-                return
-        except SourceUnavailable:
-            continue
-    raise SourceUnavailable("Không có nguồn tải Standalone khả dụng cho bản phát hành yêu cầu.")
+        # Prior-release validation must also work without a latest.json file.
+        if match[1] == RETIRED_COMMIT:
+            raise InstallError("Standalone 1.72.3 đã ngừng phát hành. Giữ dữ liệu và chuyển thủ công từ bản sao lưu.")
+        url = f"https://github.com/{repository}/releases/download/standalone-{match[1]}/{match[2]}"
+    else:
+        url = f"https://raw.githubusercontent.com/{repository}/gh-pages/ismd5-installer/latest.json"
+    with tempfile.TemporaryDirectory(prefix=".download-", dir=destination.parent) as work:
+        staged = Path(work) / "file"
+        download_file(url, staged, limit, redirects=ReleaseRedirect if match else NoRedirect)
+        if not match:
+            channel = load_json(staged)
+            if channel.get("status") == "unavailable":
+                raise SourceUnavailable("GitHub has no active Standalone release")
+            if (channel.get("repository") != repository or channel.get("repositoryId") != CHANNEL_ID
+                    or channel.get("commit") == RETIRED_COMMIT):
+                raise InstallError("Unexpected GitHub channel identity")
+        os.link(staged, destination)
 
 
 def sha(path: Path) -> str:
@@ -298,27 +281,14 @@ def cosign_verifier(directory: Path) -> str:
             raise InstallError("Cached Sigstore verifier changed")
         return str(binary)
     upstream = f"https://github.com/sigstore/cosign/releases/download/v{COSIGN_VERSION}/cosign-linux-amd64"
-    mirrors = [base + "/" + COSIGN_MIRROR_PATH for base in (BASE_URL, *FALLBACK_URLS)
-               if urllib.parse.urlsplit(base).hostname in VPS_HOSTS]
-    if urllib.parse.urlsplit(BASE_URL).hostname not in VPS_HOSTS:
-        urls = [upstream, *mirrors]
-    else:
-        urls = [*mirrors, upstream]
     with tempfile.TemporaryDirectory(prefix=".cosign-", dir=directory) as work:
-        for url in urls:
-            staged = Path(work) / "cosign"
-            try:
-                redirects = ReleaseRedirect if url == upstream else NoRedirect
-                download_file(url, staged, 192 * 1024 * 1024, redirects=redirects)
-            except SourceUnavailable:
-                staged.unlink(missing_ok=True)
-                continue
-            if sha(staged) != COSIGN_SHA256:
-                raise InstallError("Sigstore verifier checksum mismatch")
-            staged.chmod(0o700)
-            os.link(staged, binary)
-            return str(binary)
-    raise SourceUnavailable("Cannot obtain the checksum-pinned Sigstore verifier")
+        staged = Path(work) / "cosign"
+        download_file(upstream, staged, 192 * 1024 * 1024, redirects=ReleaseRedirect)
+        if sha(staged) != COSIGN_SHA256:
+            raise InstallError("Sigstore verifier checksum mismatch")
+        staged.chmod(0o700)
+        os.link(staged, binary)
+    return str(binary)
 
 
 def verify_sigstore_artifact(
@@ -663,6 +633,8 @@ def verified_release(directory: Path, candidate_commit=None, *, expected_commit=
         raise InstallError("Chưa cấu hình khóa publisher được phê duyệt; dừng trước khi cài đặt.")
     if not isinstance(commit, str) or not COMMIT.fullmatch(commit):
         raise InstallError("Installer channel requires an exact release commit")
+    if commit == RETIRED_COMMIT:
+        raise InstallError("Standalone 1.72.3 đã ngừng phát hành. Giữ dữ liệu và chuyển thủ công từ bản sao lưu.")
     if expected_commit is not None and commit != expected_commit:
         raise InstallError("Release commit differs from the independently approved SHA")
     prefix = "releases/" + commit + "/"
@@ -842,6 +814,8 @@ def check_update(manifest: dict, domain: str) -> dict:
     port = int(plan["appBinding"].rsplit(":", 1)[1])
     if checkpoint["state"] != "ready-local" or not engine.ready(port, owner["commit"]):
         raise InstallError("The installed Standalone release did not pass readiness")
+    if owner["commit"] == RETIRED_COMMIT:
+        raise InstallError("Standalone 1.72.3 cần chuyển thủ công từ bản sao lưu trước khi đăng ký cập nhật.")
     return {
         "status": "up-to-date" if owner["commit"] == manifest["commit"] else "update-available",
         "installed": {"version": installed["version"], "commit": owner["commit"]},
@@ -994,7 +968,6 @@ def execute(statement: dict, modules: Path, archive: Path, args) -> dict:
 
 
 def main(argv=None) -> int:
-    global BASE_URL, FALLBACK_URLS
     parser = argparse.ArgumentParser(description="Application HTTPS installer — verified release required")
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--check", action="store_true", help="Verify release only, no installation")
@@ -1015,9 +988,9 @@ def main(argv=None) -> int:
     parser.add_argument("--tls-ca", type=Path)
     parser.add_argument(
         "--distribution-host",
-        choices=(*HOSTS, "auto"),
-        default=VPS_HOSTS[0],
-        help="Approved HTTPS installer distribution endpoint",
+        choices=("github", "auto"),
+        default="github",
+        help="GitHub Releases and GHCR (auto is an alias for github)",
     )
     parser.add_argument(
         "--candidate-commit", help="Operator QA of an exact signed main release before channel activation"
@@ -1027,8 +1000,6 @@ def main(argv=None) -> int:
         "--experimental-lab", action="store_true", help="Operator-only local apply without HTTPS/admin setup"
     )
     args = parser.parse_args(argv)
-    BASE_URL, *fallbacks = (f"https://{host}/ismd5-installer" for host in distribution_hosts(args.distribution_host))
-    FALLBACK_URLS = tuple(fallbacks)
     read_only = args.check or args.check_update or args.dry_run
     if args.expected_commit is not None and (not COMMIT.fullmatch(args.expected_commit) or not read_only):
         parser.error("--expected-commit requires a 40-character SHA and a read-only action")
@@ -1067,6 +1038,9 @@ def main(argv=None) -> int:
                 statement, modules = verified_release(directory, commit, offline=True)
             else:
                 statement, modules = verified_release(directory, args.candidate_commit, expected_commit=args.expected_commit)
+                if (statement.get("repository") != CHANNEL_REPOSITORY or statement.get("repositoryId") != CHANNEL_ID
+                        or statement.get("provenanceProfile") != SIGSTORE_PROFILE):
+                    raise InstallError("GitHub installations require a matching signed Sigstore release")
             lock = (
                 installation_lock()
                 if os.geteuid() == 0 and not read_only

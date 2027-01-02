@@ -10,7 +10,7 @@ const SYSTEM_DATABASES = new Set(["admin", "config", "local"]);
 // Authorization, FCM and database operations stay behind their scoped
 // management services, including for users who can export other collections.
 const privateCollection = name =>
-  /^(?:mcpflows|mcpclients|mcppolicies|mcpapprovals|mcpremotes|mcpagents|notifyvnfcmconfigs|notifyvnfcmlogs|databasequerytemplates|databaseprofilesamples|databaseindexsamples|databasejobs|databasetransferparts)$/i.test(
+  /^(?:facebook.*|telegram.*|channelapirecords|zalocontrols|zaloconversations|zaloevents|zalocallbacks|zalooffsets|zaloassets|zalosegments|zaloarchives|zalobots|zalotargets|zalopins|zaloinboxes|zalodeliveries|zalometers|mcpflows|mcpclients|mcppolicies|mcpapprovals|mcpchatgpts|mcpremotes|mcpagents|mcpdeskrecords|mcpdeskmeters|notifyvnfcmconfigs|notifyvnfcmlogs|databasequerytemplates|databaseprofilesamples|databaseindexsamples|databasejobs|databasetransferparts)$/i.test(
     name
   );
 function page(query = {}) {
@@ -45,6 +45,7 @@ function ready(connection) {
 }
 
 function safeNumber(value) {
+  if (value == null) return null;
   const number = Number(value);
   return Number.isFinite(number) && number >= 0 ? number : null;
 }
@@ -92,51 +93,57 @@ async function databases(query = {}, connection = mongoose.connection) {
 async function collections(query = {}, connection = mongoose.connection) {
   const { limit, offset } = page(query);
   const q = queryText(query.q);
+  const { type = "all", sort = "asc" } = query;
+  if (!["all", "collection", "view", "timeseries"].includes(type) || !["asc", "desc"].includes(sort)) {
+    throw new AppError(400, "errors.validation");
+  }
   const selected = query.database === undefined ? ready(connection) : validateDatabase(query.database);
   const { items, scope } = await available(connection);
   if (!items.some(item => item.name === selected)) throw new AppError(403, "errors.forbidden");
 
   const db = connection.getClient().db(selected);
-  let names;
+  let entries;
   try {
-    names = (await db.listCollections({}, { nameOnly: true, maxTimeMS: COMMAND_MS }).toArray())
-      .filter(item => typeof item.name === "string")
-      .map(item => item.name)
-      .filter(name => !privateCollection(name) && name.toLocaleLowerCase().includes(q))
-      .sort((a, b) => a.localeCompare(b));
+    entries = (await db.listCollections({}, { nameOnly: true, maxTimeMS: COMMAND_MS }).toArray())
+      .filter(
+        ({ name }) => typeof name === "string" && !privateCollection(name) && name.toLocaleLowerCase().includes(q)
+      )
+      .map(item => ({ name: item.name, type: item.type || "collection" }))
+      .filter(item => type === "all" || item.type === type)
+      .sort((a, b) => {
+        // Distinct Unicode names can collate equally. Keep page boundaries stable even then.
+        const order = a.name.localeCompare(b.name) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+        return sort === "desc" ? -order : order;
+      });
   } catch (error) {
     if (error?.code === 13) throw new AppError(403, "errors.forbidden");
     throw new AppError(503, "errors.service_unavailable");
   }
 
-  const subset = names.slice(offset, offset + limit);
+  const subset = entries.slice(offset, offset + limit);
   const rows = [];
   // Four bounded commands at a time, with permission failures represented as unavailable.
   for (let i = 0; i < subset.length; i += 4) {
     const batch = await Promise.all(
-      subset.slice(i, i + 4).map(async name => {
-        try {
-          const stats = await db.command({ collStats: name, maxTimeMS: COMMAND_MS });
-          return {
-            name,
-            documents: safeNumber(stats.count),
-            dataBytes: safeNumber(stats.size),
-            storageBytes: safeNumber(stats.storageSize),
-            indexBytes: safeNumber(stats.totalIndexSize),
-            indexes: safeNumber(stats.nindexes),
-            available: true
-          };
-        } catch (_error) {
-          return {
-            name,
-            documents: null,
-            dataBytes: null,
-            storageBytes: null,
-            indexBytes: null,
-            indexes: null,
-            available: false
-          };
+      subset.slice(i, i + 4).map(async ({ name, type }) => {
+        let stats = null;
+        if (type !== "view") {
+          try {
+            stats = await db.command({ collStats: name, maxTimeMS: COMMAND_MS });
+          } catch (_error) {
+            // Listing collections does not grant permission to read their statistics.
+          }
         }
+        return {
+          name,
+          type,
+          documents: safeNumber(stats?.count),
+          dataBytes: safeNumber(stats?.size),
+          storageBytes: safeNumber(stats?.storageSize),
+          indexBytes: safeNumber(stats?.totalIndexSize),
+          indexes: safeNumber(stats?.nindexes),
+          available: !!stats
+        };
       })
     );
     rows.push(...batch);
@@ -160,8 +167,8 @@ async function collections(query = {}, connection = mongoose.connection) {
     database: selected,
     scope,
     items: rows,
-    total: names.length,
-    nextCursor: offset + limit < names.length ? String(offset + limit) : null,
+    total: entries.length,
+    nextCursor: offset + limit < entries.length ? String(offset + limit) : null,
     stats,
     readOnly: true
   };

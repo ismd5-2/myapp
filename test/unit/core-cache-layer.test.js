@@ -257,7 +257,7 @@ test("repair cache rebuild delegates to the central cache layer", () => {
 test("cache management is permission-gated, audited and exposed in Core Platform", () => {
   const permissions = require("../../services/permissionEngine");
   const router = read("routers/coreAdmin.js");
-  const ui = read("admin-assets/js/core-platform.js");
+  const ui = read("admin-assets/js/core-platform.js") + read("admin-assets/js/core-platform-cache.js");
   const services = read("services/index.js");
 
   assert.ok(permissions.grants().includes("cache.read"));
@@ -269,7 +269,7 @@ test("cache management is permission-gated, audited and exposed in Core Platform
   assert.match(router, /action: "cache\.rebuild"/);
   assert.match(services, /const cache = require\("\.\/cache"\)/);
   assert.match(ui, /\["cache", App\.t\("frontend.core_platform.cache"\), "cache\.read"\]/);
-  assert.match(ui, /async function renderCache/);
+  assert.match(ui, /window\.renderCoreCache = async/);
   assert.match(ui, /App\.t\("frontend\.core_platform\.rebuild_all"\)/);
   const rebuild = read("admin-assets/js/admin-cache-rebuild.js");
   assert.match(ui, /mountCacheRebuild/);

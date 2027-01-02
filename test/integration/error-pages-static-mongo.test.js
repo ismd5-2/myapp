@@ -68,6 +68,13 @@ test(
           "save",
           { canCode: true }
         );
+        // A missing file must come from the last publication even with a newer draft.
+        await fs.unlink(file);
+        const boot = await pages.initializeStatic();
+        assert.deepEqual(boot.errors, []);
+        assert.ok(boot.created.includes(code));
+        assert.equal(await fs.readFile(file, "utf8"), good);
+        assert.equal((await pages.get(code)).revision, revised.revision);
         const rename = fs.rename;
         let fault = true;
         const mock = t.mock.method(fs, "rename", async (from, to) => {
@@ -91,6 +98,9 @@ test(
         );
         assert.equal(rows.find(row => row.code === "403-defense").static, false);
         assert.ok(rows.every(row => !Object.hasOwn(row, "draft") && !Object.hasOwn(row, "history")));
+        assert.equal(await fs.readFile(file, "utf8"), good);
+        assert.deepEqual(await pages.initializeStatic(), { created: [], errors: [] });
+        assert.equal((await pages.get(code)).staticSyncPending, true);
         assert.equal(await fs.readFile(file, "utf8"), good);
         await assert.rejects(pages.syncStaticPage(code, pending.revision - 1), { statusCode: 409 });
         await pages.syncStaticPage(code, pending.revision);

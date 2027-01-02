@@ -29,6 +29,16 @@ test("CI progress verifies RSA signature, audience, expiry, repo/workflow/ref/ru
       ...options
     });
   assert.equal(live.claims(sign(), [key], sha).run_id, "123");
+  const source = { repositoryId: 78102345, repository: values.repository };
+  const gate = { workflow_ref: values.repository + "/.github/workflows/deploy.yml@refs/heads/main", workflow_sha: sha };
+  const start = { audience: live.AUDIENCE + "/deployment/start" };
+  const notice = sign(gate, start);
+  assert.equal(live.claims(notice, [key], sha, source, "start").run_id, "123");
+  assert.throws(() => live.claims(notice, [key], sha, source, "finish"));
+  assert.throws(() => live.claims(notice, [key], sha));
+  assert.throws(() => live.claims(sign(), [key], sha, source, "start"));
+  assert.throws(() => live.claims(sign({}, start), [key], sha, source, "start"));
+  assert.throws(() => live.claims(sign({ ...gate, workflow_sha: "x" }, start), [key], sha, source, "start"));
   assert.equal(
     live.claims(
       sign({
@@ -94,4 +104,32 @@ test("CI progress only goes to the configured HTTPS origin", () => {
     "https://other.example.org"
   ])
     assert.equal(reporter.liveEndpoint(value, audience), false);
+});
+
+test("the first deployment step requests separate start and finish identities without forwarding runner access", async t => {
+  const { notify } = require("../../scripts/ci/deployment-notice.cjs");
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    calls.push({ url: new URL(url), ...options });
+    return { ok: true, json: async () => ({ value: "signed-notice" }) };
+  });
+  const env = {
+    UPDATE_NOTICE_ORIGIN: "https://production.example",
+    ACTIONS_ID_TOKEN_REQUEST_URL: "https://runner.actions.githubusercontent.com/identity",
+    ACTIONS_ID_TOKEN_REQUEST_TOKEN: "runner",
+    GITHUB_SHA: sha
+  };
+  for (const action of ["start", "finish"]) {
+    await notify(action, env);
+    const [issuer, notice] = calls.splice(0);
+    assert.equal(issuer.url.searchParams.get("audience"), notice.url.href);
+    assert.equal(notice.url.href, env.UPDATE_NOTICE_ORIGIN + "/api/system/ci-progress/deployment/" + action);
+    assert.equal(issuer.headers.Authorization, "Bearer runner");
+    assert.equal(notice.headers.Authorization, "Bearer signed-notice");
+    assert.equal(notice.redirect, "error");
+    assert.equal(issuer.redirect, "error");
+    assert.deepEqual(JSON.parse(notice.body), { sha });
+  }
+  await assert.rejects(notify("start", { ...env, UPDATE_NOTICE_ORIGIN: "http://example.org" }));
+  assert.equal(calls.length, 0);
 });

@@ -83,7 +83,7 @@ test("avatar, site branding and studio assets use the core storage service", asy
   assert.match(core, /router\.get\("\/storage"/);
   assert.match(core, /router\.get\("\/storage\/files"/);
   assert.match(ui, /\["storage", App\.t\("frontend.core_platform.storage"\), "storage\.read"\]/);
-  assert.match(ui, /async function renderStorage/);
+  assert.match(ui, /await window\.renderCoreStorage\(context\)/);
 });
 
 test("storage permissions are first-class core grants", () => {

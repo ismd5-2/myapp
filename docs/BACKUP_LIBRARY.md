@@ -1,6 +1,20 @@
-# Sao lưu và khôi phục chọn lọc · 1.136.0
+# Sao lưu và khôi phục chọn lọc · 1.196.1
 
-Mở **Hệ Thống → Sao lưu & khôi phục → Sao lưu → Quản lý sao lưu**. Cả năm giai đoạn dùng chung một phiên bản. Giữ khóa ký sao lưu cũ và toàn bộ volume chứa `.control`. Không sửa tệp trong kho bằng tay.
+Mở **Hệ thống → Sao lưu & khôi phục → Sao lưu**. Giữ khóa ký sao lưu cũ và toàn bộ volume chứa `.control`. Không sửa tệp trong kho bằng tay.
+
+## Theo dõi và tìm bản sao lưu
+
+- **Kho tại máy** đếm tất cả bản đang hoạt động, kể cả khi đang lọc danh sách. Tổng dung lượng chỉ cộng gói đã đo. Bấm ô này để bỏ các bộ lọc tại máy.
+- **Bản mới nhất** dẫn đến đúng mã bản sao lưu. Khi bản này chưa được xác minh, dùng **Bản đã xác minh gần nhất** nếu có để tìm bản từng kiểm tra thành công. Luôn kiểm tra lại điều kiện khôi phục trong bước xem trước.
+- **Ổ đĩa sao lưu** cho biết dung lượng trống và tỷ lệ sử dụng trên cả ổ, gồm dữ liệu khác. Bấm để xem lịch sử và dự báo ở thẻ **Quản lý**.
+- **Tại máy** hỗ trợ tìm mã, lọc theo nguồn, SHA và ngày theo múi giờ website. Mốc 7 hoặc 30 ngày bao gồm hôm nay. Làm mới giữ bộ lọc. Nếu ba ô tổng quan gặp lỗi, chọn **Thử lại**. Danh sách và phần diễn tập có thể tiếp tục hoạt động độc lập.
+- **Đã ghim**, **Có thể trùng** và **Chưa xác minh** mở bộ lọc tương ứng trong **Quản lý**. Số bản có thể trùng bao gồm mọi thành viên của từng nhóm đã có dữ liệu đối chiếu, kể cả khi nằm ở các trang khác nhau. So sánh nội dung trước khi dọn.
+- Đổi thẻ giữ vùng tải gói và nội dung đang sửa. Khi kho thay đổi trong lúc chọn bản, sửa thông tin hoặc xem trước chính sách, **Quản lý** báo có dữ liệu mới. Lưu chỉnh sửa trước khi chủ động làm mới thẻ hoặc đổi bộ lọc. Bỏ chọn các bản đã ghim trước khi chuyển cả nhóm vào thùng rác.
+- **Khôi phục** chứa vùng tải gói và lịch sử khôi phục. **Diễn tập** hiển thị mục tiêu, kết quả kiểm tra và thông tin phiên bản. **Ngoài máy** quản lý đích và danh sách từ xa. **Thùng rác** chỉ hiện với quyền `trash.read`. Thao tác ghi vẫn tùy thuộc quyền và bước xác thực tương ứng.
+
+## Triển khai và kiểm tra
+
+Triển khai API và tài nguyên Admin cùng phiên bản. Giữ nguyên volume sao lưu, thư mục `.control` và khóa hiện có. Bản này không cần biến môi trường mới hay chuyển đổi dữ liệu. Sau cập nhật, kiểm tra SHA đang chạy, health, readiness, mở **Sao lưu** và đối chiếu bản mới nhất, số bản và dung lượng ổ đĩa. Thử chuyển sang **Khôi phục** và **Diễn tập** để xem lịch sử. Nếu cần quay lại, dùng quy trình rollback ứng dụng hiện có và giữ nguyên kho sao lưu.
 
 ## Danh sách và xóa nền · BK01–BK08
 
@@ -8,11 +22,15 @@ Khi tạo bản Local, hệ thống ghi số byte và dấu nhận dạng nội 
 
 Thùng rác R2 đi theo thứ tự khóa của nhà cung cấp, dùng mã phân trang gắn với đích. Trang rỗng có thể còn nút **Tải thêm** nếu chỉ có bản đã lấy lại hoặc đã xóa. Giữ bản ghi R2 đã xóa để ngăn dùng lại yêu cầu cũ. Tác vụ kiểm kê và dọn toàn kho vẫn có thể đọc nhiều trang.
 
-Chọn tối đa 50 bản trong cùng kho. Xác nhận đúng mã và dung lượng, kể cả khi dung lượng chưa đủ dữ liệu. Xóa Local sớm vẫn cần xác thực mạnh. R2 vẫn cần đủ 30 ngày. Kết quả nhanh được trả trực tiếp. Lượt lâu trả mã tác vụ, tiến độ và kết quả từng bản trong Trung tâm tác vụ. Có thể đóng trang sau khi nhận mã. Nếu tiến trình bị dừng, kiểm tra trạng thái, nhật ký và tải lại kho trước khi thử lại các bản còn treo. Hệ thống không phát lại lệnh xóa cũ.
+Chọn tối đa 50 bản trong cùng kho. Đối chiếu mã và dung lượng nếu có. Khi xóa bản Local trước 30 ngày, kiểm tra thêm mã bản thay thế. R2 vẫn cần đủ 30 ngày. Luôn xác nhận danh sách trước khi xóa.
+
+Khi bật [Xác thực lại](ADMIN_REAUTH.md), một lần xác thực có hiệu lực 5 phút cho mọi thao tác Admin trên cùng phiên và thiết bị, kể cả xóa sớm. Khi tắt, Admin bỏ qua bước xác thực lại. Máy chủ vẫn kiểm tra quyền và bản thay thế.
+
+Kết quả nhanh được trả trực tiếp. Lượt lâu trả mã tác vụ, tiến độ và kết quả từng bản trong Trung tâm tác vụ. Có thể đóng trang sau khi nhận mã. Nếu tiến trình bị dừng, kiểm tra trạng thái, nhật ký và tải lại kho trước khi thử lại các bản còn treo. Hệ thống không phát lại lệnh xóa cũ.
 
 ## Quản lý và chính sách · BK09–BK25
 
-- **Ghim và ghi chú** lưu tên, ghi chú và tối đa 10 nhãn cho từng bản theo kho. Ghim bảo vệ khỏi dọn, kể cả khi đổi thời hạn lưu. Bỏ ghim cần quyền ghi. Tìm theo mã, tên, nhãn, ngày UTC, MiB, trạng thái hoặc kho. Dấu trùng Local dựa vào mã băm nguồn, runtime và nội dung, tùy chọn, chỉ mục từng collection. Đây là gợi ý đối chiếu, không tự xóa.
+- **Ghim và ghi chú** lưu tên, ghi chú và tối đa 10 nhãn cho từng bản theo kho. Ghim bảo vệ khỏi dọn, kể cả khi đổi thời hạn lưu. Bỏ ghim cần quyền ghi. Tìm theo mã, tên, nhãn, ngày theo múi giờ website, MiB, trạng thái hoặc kho. Dấu trùng Local dựa vào mã băm nguồn, runtime và nội dung, tùy chọn, chỉ mục từng collection. Đây là gợi ý đối chiếu, không tự xóa.
 - Chọn từng dòng, **Tải thêm**, đối chiếu số bản và dung lượng, chuyển vào thùng rác hoặc tải từ Local lên R2. **Lấy lại các bản đã chọn** chỉ đưa bản sao lưu về danh sách hoạt động. Kiểm tra từng kết quả, nhất là sau khi đích đổi hoặc mất kết nối.
 - Chính sách lịch mặc định tắt. Bật riêng từng kho sau khi xem trước và lưu trong 10 phút. Local gợi ý 7 ngày, 2 tuần, 1 tháng. R2 gợi ý 14 ngày, 4 tuần, 6 tháng. Mỗi kỳ UTC giữ bản mới nhất. Mỗi bản có thể thuộc nhiều kỳ. Giữ thêm bản ghim, bản xác minh cần thiết, bản đang khôi phục và bản chưa có thay thế đủ điều kiện. Mỗi lần dọn tối đa 50 bản vào thùng rác. Lưu chính sách không chạy dọn ngay. Tắt sẽ trở về chính sách cũ theo số lượng và tuổi, có thể xóa trực tiếp.
 - Xóa vĩnh viễn tự động trong thùng rác là cấu hình máy chủ riêng. Mặc định tắt, 90 ngày, tối thiểu 30 ngày. Không cấp quyền bật qua Admin. Xem [quy tắc thùng rác](TRASH.md).
@@ -21,7 +39,7 @@ Chọn tối đa 50 bản trong cùng kho. Xác nhận đúng mã và dung lư�
 
 ## Khôi phục · BK26–BK31
 
-Dùng tài khoản có cả `backups.restore` và `backups.download`, xác thực gần đây. Chọn **Xem nội dung** để xem tên, số lượng và kích thước mà không đưa tài liệu MongoDB hay nội dung tệp vào trình duyệt. **So sánh hai bản** hiển thị thay đổi của bản chọn đầu so với bản chọn thứ hai. Nhập R2 về Local trước khi xem.
+Dùng tài khoản có cả `backups.restore` và `backups.download`. Xác thực lại nếu được yêu cầu. Chọn **Xem nội dung** để xem tên, số lượng và kích thước mà không đưa tài liệu MongoDB hay nội dung tệp vào trình duyệt. **So sánh hai bản** hiển thị thay đổi của bản chọn đầu so với bản chọn thứ hai. Nhập R2 về Local trước khi xem.
 
 1. Xác minh bản. Chọn đúng một collection, tệp hoặc thư mục con của vùng runtime. Không hỗ trợ liên kết, đường dẫn vượt vùng, ghi đè điểm gắn volume hoặc thay riêng các collection vận hành được bảo vệ. Thư mục cha cần tồn tại.
 2. Đối chiếu mục tiêu và dữ liệu sẽ bị thay thế. Nhập đúng chuỗi xác nhận của kế hoạch. Thao tác thay toàn bộ nội dung đích, có thể xóa các mục mới hơn trong thư mục. Kiểm tra các quan hệ dữ liệu trước khi chọn khôi phục riêng lẻ.

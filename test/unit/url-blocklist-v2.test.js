@@ -10,6 +10,7 @@ const { createCounter } = require("../../services/sensitivePathCounter");
 const history = require("../../services/urlBlocklistHistory");
 const Snapshot = require("../../models/UrlBlocklistSnapshot");
 const Delivery = require("../../models/UrlBlocklistDelivery");
+const statsWindow = require("../../services/urlBlocklistWindow");
 
 test("Nginx live verification compares the worker and file with the effective revision and receipt digest", async t => {
   const bridge = require("../../services/adminHostBridge");
@@ -356,6 +357,71 @@ test("capacity has no default rule ceiling and keeps configured quotas", () => {
   assert.equal(transfer.decode({ format: "csv", content: csv }).rows.length, rules.length);
 });
 
+test("blocklist bins follow the website calendar unless a whole-hour source crosses midnight", () => {
+  const now = Date.parse("2026-11-02T19:30:00Z");
+  const utc = statsWindow(now, "7d");
+  const vietnam = statsWindow(now, "7d", "Asia/Ho_Chi_Minh");
+  assert.equal(utc.days.at(-1).day, "2026-11-02");
+  assert.equal(vietnam.days.at(-1).day, "2026-11-03");
+  assert.equal(vietnam.days.at(-1).start, Date.parse("2026-11-02T17:00:00Z"));
+  const newYork = statsWindow(now, "7d", "America/New_York");
+  const sunday = newYork.days.at(-2);
+  assert.equal(sunday.day, "2026-11-01");
+  assert.equal(sunday.end - sunday.start, 25 * 3600000);
+  assert.deepEqual(statsWindow(now, "7d", "Asia/Kathmandu"), utc);
+  assert.deepEqual(statsWindow(now, "24h", "America/New_York").bins, statsWindow(now, "24h").bins);
+});
+
+test("blocklist site totals use hourly counters, keeping legacy UTC day and rule totals", async t => {
+  const policy = require("../../services/urlBlocklist");
+  const edges = require("../../services/urlBlocklistEdgeStats");
+  const cache = require("../../services/cache");
+  const now = Date.parse("2026-12-31T17:30:00Z");
+  const hour = Math.floor(now / 3600000);
+  const day = Math.floor(hour / 24);
+  t.mock.timers.enable({ apis: ["Date"], now });
+  const previous = globalThis.configs;
+  const enabled = process.env.URL_BLOCKLIST_V2_STATS;
+  t.after(() => {
+    globalThis.configs = previous;
+    if (enabled === undefined) delete process.env.URL_BLOCKLIST_V2_STATS;
+    else process.env.URL_BLOCKLIST_V2_STATS = enabled;
+  });
+  globalThis.configs = { site_time_zone: "Asia/Ho_Chi_Minh", site_url: "https://" + host };
+  process.env.URL_BLOCKLIST_V2_STATS = "true";
+  for (const name of ["cloudflare", "nginx"]) t.mock.method(edges, name, async () => ({ state: "unavailable" }));
+  t.mock.method(cache, "redisStatus", () => ({ connected: true }));
+  t.mock.method(cache, "runSharedScript", async (_namespace, _script, keys) =>
+    keys.map(key => {
+      if (key === day) return [JSON.stringify([host, "rule", "GET"]), "9"];
+      if (key === "hours-" + day)
+        return [
+          JSON.stringify([host, hour - 1]),
+          "2",
+          JSON.stringify([host, hour]),
+          "7",
+          JSON.stringify(["other.test", hour]),
+          "10"
+        ];
+      return [];
+    })
+  );
+  const utc = await policy.stats({ host });
+  const local = await policy.stats({ host, calendar: "site", period: "24h" });
+  assert.equal(utc.dailyTimeZone, "UTC");
+  assert.equal(utc.system.series.at(-1).count, 9);
+  assert.equal(local.dailyTimeZone, "Asia/Ho_Chi_Minh");
+  assert.deepEqual(
+    local.system.series.slice(-3).map(point => point.count),
+    [null, 2, 7]
+  );
+  assert.deepEqual(
+    local.system.hourly.slice(-2).map(point => point.count),
+    [2, 7]
+  );
+  assert.deepEqual(local.system.top, utc.system.top);
+});
+
 test("Cloudflare aggregates only owned block IDs and aligns 24h and 7d buckets", async t => {
   const provider = require("../../services/cloudflareDefense");
   const analytics = require("../../services/urlBlocklistEdgeStats");
@@ -423,6 +489,11 @@ test("Cloudflare aggregates only owned block IDs and aligns 24h and 7d buckets",
   const daily = await analytics.cloudflare([host], now, "7d");
   assert.equal(daily.series.length, 7);
   assert.equal(daily.series.at(-1).count, 11);
+  const local = await analytics.cloudflare([host], now, "7d", statsWindow(now, "7d", "America/Caracas"));
+  assert.deepEqual(
+    local.series.slice(-2).map(point => point.count),
+    [6, 5]
+  );
   const combined = await analytics.cloudflare([host, "offline.example.test"], now, "24h");
   assert.equal(combined.hourly.at(-3).count, null);
   assert.equal(combined.hourly.at(-2).count, 6);

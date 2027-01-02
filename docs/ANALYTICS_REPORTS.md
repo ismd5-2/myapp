@@ -1,6 +1,6 @@
-# Thống kê truy cập · QuangIT 1.123.0
+# Thống kê truy cập · QuangIT 1.162.0
 
-Mở **Admin → Thống kê** bằng tài khoản có quyền `analytics.read`. Các ứng dụng cũ tiếp tục dùng dashboard và cách đếm cũ. Tất cả mốc lọc dùng giờ Việt Nam, từ lúc bắt đầu tới trước lúc kết thúc. Khi so sánh hôm nay, chỉ tính tới cùng thời điểm của hôm qua. Với kỳ tùy chọn, kỳ trước có cùng độ dài. Chọn cùng kỳ tuần trước để dịch hai đầu kỳ về 7 ngày.
+Mở **Admin → Thống kê** bằng tài khoản có quyền `analytics.read`. Các ứng dụng cũ tiếp tục dùng dashboard và cách đếm cũ. Bộ lọc, phân nhóm ngày và lịch gửi dùng múi giờ tại **Admin Dashboard → Website → Thiết lập website**, mặc định là `Asia/Ho_Chi_Minh`. Khoảng lọc bao gồm mốc đầu và loại trừ mốc cuối. Khi chuyển giờ mùa hè, một ngày có thể dài 23 hoặc 25 giờ. Khi so sánh hôm nay, chỉ tính tới cùng thời điểm của hôm qua. Với kỳ tùy chọn, kỳ trước có cùng độ dài. Chọn cùng kỳ tuần trước để dịch hai đầu kỳ về 7 ngày.
 
 ## Xem và kiểm chứng
 
@@ -17,7 +17,7 @@ Báo cáo và cảnh báo theo từng tài khoản. Mặc định tắt gửi. X
 
 Cảnh báo mặc định so hai khoảng 15 phút đã kết thúc với cùng giờ tuần trước. Cả hai kỳ gốc phải có ít nhất 30 phiên và cả hai kỳ hiện tại cùng giảm từ 50%. Có thể đổi ngưỡng, lượng mẫu và thời gian chờ. Khi bộ ghi gián đoạn, ưu tiên cảnh báo dữ liệu. Kiểm tra lại lựa chọn kênh khi cấu hình thay đổi.
 
-**Xuất CSV** tạo một tác vụ với bộ lọc báo cáo tại lúc bấm. Trường tìm trong bảng chỉ dành cho điều hướng. CSV gồm tổng theo khoảng, giờ UTC, cột complete và các số đo, không gồm dữ liệu nhận dạng. Tệp thuộc người tạo, yêu cầu quyền đọc tại lúc tải, hết hạn sau 1 giờ. Lịch gửi và CSV không phụ thuộc nhau.
+**Xuất CSV** tạo một tác vụ với bộ lọc báo cáo tại lúc bấm. Trường tìm trong bảng chỉ dành cho điều hướng. Từ 1.162.0, `from` và `to` thay cho `from_utc` và `to_utc`. Hai cột dùng định dạng website tại lúc yêu cầu xuất. Cột `timezone` ghi tên múi giờ IANA. Các cột còn lại gồm `complete` và các số đo tổng hợp, không gồm dữ liệu nhận dạng. Tệp thuộc người tạo, yêu cầu quyền đọc tại lúc tải, hết hạn sau 1 giờ. Lịch gửi và CSV không phụ thuộc nhau.
 
 **Đối chiếu** dùng quyền SEO và bảo mật riêng. So phiên ứng dụng với lượt nhấp Search Console và lượt chặn URL Blocklist. Mỗi nguồn có cửa sổ và độ trễ riêng. Cloudflare có thể trả số ước tính. Chỉ hiển thị dữ liệu đúng phạm vi tên miền. Không cộng các bộ đếm.
 

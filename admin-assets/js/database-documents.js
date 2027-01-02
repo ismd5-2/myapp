@@ -17,6 +17,7 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
   let disposed = false,
     detailEpoch = 0,
     detailController = null,
+    eligibilityController = null,
     dialog = null,
     mutationPending = false,
     chosen = null;
@@ -24,20 +25,32 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
   const root = el("div", "", "card card-flush border border-gray-200 mt-5");
   root.dataset.dbDocuments = "1";
   const head = el("div", "", "card-header align-items-center flex-wrap gap-3");
-  const title = el("h4", t("document_title") + " · " + collection, "card-title fw-bold fs-4 text-break");
-  const controls = el("div", "", "d-flex flex-wrap align-items-center gap-2");
-  const scopeTag = el("span", has("database.write") ? t("write_mode") : t("read_only"), "badge badge-light-primary");
-  const refresh = el("button", t("refresh"), "btn btn-sm btn-light-primary");
-  const deletedHistory = el("button", t("recently_deleted"), "btn btn-sm btn-light-warning");
-  deletedHistory.hidden = !has("database.write") && !has("database.governance.request");
-  const clearAll = el("button", t("clear_all"), "btn btn-sm btn-light-danger");
-  clearAll.type = "button";
-  clearAll.classList.add("d-none");
+  const title = el("h4", t("documents"), "card-title fw-bold fs-4 text-break");
+  const controls = el("div", "", "db-document-tools d-flex flex-wrap align-items-center gap-2");
+  const refresh = el("button", "", "btn btn-sm btn-icon btn-light-primary");
+  refresh.type = "button";
+  refresh.title = t("refresh");
+  refresh.setAttribute("aria-label", refresh.title);
+  refresh.append(el("i", "", "ki-outline ki-arrows-circle fs-3"));
+  const more = el("div");
   const add = el("button", t("create_document"), "btn btn-sm btn-primary");
+  add.type = "button";
   add.dataset.dbAddDocument = "1";
   add.hidden = !has("database.write");
-  controls.append(scopeTag, refresh, deletedHistory, clearAll, add);
+  controls.append(refresh, more, add);
   head.append(title, controls);
+  function actions(canClear) {
+    const items = [];
+    if (has("database.write") || has("database.governance.request"))
+      items.push({ label: t("recently_deleted"), action: openDeletedHistory });
+    if (canClear) {
+      if (items.length) items.push({ divider: true });
+      items.push({ label: t("clear_all"), danger: true, action: clearCollection });
+    }
+    more.replaceChildren();
+    more.hidden = !items.length;
+    if (items.length) more.append(App.actionMenu(items, { label: t("actions") }));
+  }
   const body = el("div", "", "card-body pt-0");
   const notice = el("p", t("document_warning"), "text-muted fs-8 mb-4");
   const clearNotice = el("p", "", "text-muted fs-8 mb-4");
@@ -166,8 +179,7 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
         closeDialog();
         clearDetail();
       }
-      records.changed?.();
-      await pager.reload();
+      await afterChange(action);
     } catch (error) {
       if (current() && error.status === 409 && conflict) await conflict();
       else if (live()) App.toast(error.message, true);
@@ -314,7 +326,7 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
           return [key.value, number];
         }
         if (type.value === "datetime") {
-          const date = new Date(raw);
+          const date = new Date(App.siteTime.parseInput(raw));
           if (Number.isNaN(date.getTime())) throw Error(t("invalid_field_value"));
           return [key.value, { $date: date.toISOString() }];
         }
@@ -436,7 +448,7 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
           "",
           "d-flex align-items-center flex-wrap justify-content-between gap-2 py-2 border-bottom"
         );
-        line.append(el("span", item.operation + " · " + new Date(item.createdAt).toLocaleString(), "fs-8 text-muted"));
+        line.append(el("span", item.operation + " · " + App.formatDateTime(item.createdAt), "fs-8 text-muted"));
         if (has("database.governance.request") && item.operation !== "create") {
           const requestApproval = el("button", App.t("database_governance.request"), "btn btn-sm btn-light-primary");
           requestApproval.addEventListener("click", () => {
@@ -616,7 +628,7 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
     has,
     scope: scope(),
     clearDetail,
-    reload: () => pager.reload()
+    reload: () => afterChange("batch")
   });
   const grid = DatabaseRecords.grid({
     select: batches?.select,
@@ -666,29 +678,41 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
   const showClearAccess = review => {
     if (!live()) return;
     const granted = has("database.delete");
-    clearAll.classList.toggle("d-none", !granted || review?.allowed !== true);
+    actions(granted && review?.allowed === true);
     clearNotice.classList.toggle("d-none", granted && review?.allowed === true);
     clearNotice.textContent = !granted ? t("clear_reason_no_grant") : clearReason(review?.reason);
   };
   const refreshClearAccess = async () => {
     // Fetch permissions per selected collection. Never render a destructive control
     // optimistically: a protected system model must not show it for even a moment.
+    eligibilityController?.abort();
     if (!has("database.delete")) {
       showClearAccess(null);
       return;
     }
+    eligibilityController = new AbortController();
+    const { signal } = eligibilityController;
+    actions(false);
+    clearNotice.classList.add("d-none");
     try {
-      const review = await get("collection-clear/preview", { ...scope(), eligibilityOnly: "1" });
-      showClearAccess(review);
+      const review = await get("collection-clear/preview", { ...scope(), eligibilityOnly: "1" }, signal);
+      if (!signal.aborted) showClearAccess(review);
     } catch (_) {
       // API errors are handled inline (not a second toast), so the operator
       // does not see duplicate "permission denied" notifications.
-      showClearAccess(null);
+      if (!signal.aborted) showClearAccess(null);
     }
   };
+  function afterChange(action) {
+    if (!live()) return;
+    records.changed?.();
+    // Avoid a collection-wide eligibility count for each individual field edit.
+    if (action !== "update") void refreshClearAccess();
+    return pager.refresh();
+  }
   void refreshClearAccess();
 
-  clearAll.addEventListener("click", async () => {
+  async function clearCollection(event, clearAll) {
     if (!live() || !has("database.delete")) return;
     clearAll.disabled = true;
     try {
@@ -729,8 +753,7 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
       download.dataset.collectionClearBackup = "1";
       controls.append(download);
       clearDetail();
-      await pager.reload();
-      await refreshClearAccess();
+      await afterChange("clear");
     } catch (error) {
       if (live())
         App.toast(
@@ -740,10 +763,10 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
     } finally {
       clearAll.disabled = false;
     }
-  });
+  }
 
-  deletedHistory.addEventListener("click", () => {
-    const context = openDialog(t("recently_deleted"), deletedHistory);
+  function openDeletedHistory() {
+    const context = openDialog(t("recently_deleted"), more.querySelector("button"));
     if (!context) return;
     const { panel, active } = context;
     panel.append(el("p", t("deleted_help"), "text-muted fs-7"));
@@ -768,7 +791,7 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
           const line = el("div", "", "d-flex gap-2 flex-wrap justify-content-between border-bottom py-2");
           const label = el("div", "", "text-break");
           label.append(el("code", item.documentId));
-          if (item.createdAt) label.append(el("div", new Date(item.createdAt).toLocaleString(), "text-muted fs-8"));
+          if (item.createdAt) label.append(el("div", App.formatDateTime(item.createdAt), "text-muted fs-8"));
           line.append(label);
           if (has("database.governance.request")) {
             line.append(
@@ -803,7 +826,7 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
       }
     });
     context.cleanup = () => deletedPager.destroy();
-  });
+  }
   const profile = window.renderDatabaseProfile?.({ host: body, database, collection, records, live, el, button });
   add.addEventListener("click", () => openEditor(null, add));
   close.addEventListener("click", clearDetail);
@@ -815,9 +838,14 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
   });
   return () => {
     disposed = true;
+    eligibilityController?.abort();
     closeDialog();
     resetDetail();
-    drawer?.dispose();
+    // Bootstrap still uses the element in its pending transition callbacks.
+    if (drawer && detail.matches(".show, .showing, .hiding")) {
+      detail.addEventListener("hidden.bs.offcanvas", () => drawer.dispose(), { once: true });
+      drawer.hide();
+    } else drawer?.dispose();
     profile?.();
     batches?.destroy();
     pager.destroy();

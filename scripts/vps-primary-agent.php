@@ -55,6 +55,15 @@ function vpCheckPeer(string $id, array $node, string $sha): void
     vfError("node_not_ready");
   }
 }
+function vpAwaitProbes(CurlMultiHandle $multi): void
+{
+  do {
+    $status = curl_multi_exec($multi, $running);
+    if ($running) {
+      curl_multi_select($multi, 0.1);
+    }
+  } while ($running && $status === CURLM_OK);
+}
 function vpProbes(array $profile, ?array $runtime = null): array
 {
   if (!function_exists("curl_multi_init")) {
@@ -80,12 +89,7 @@ function vpProbes(array $profile, ?array $runtime = null): array
     $handles[$id] = $curl;
   }
   $primary = $privatePrimary ? vfPrivateReadinessResponse($runtime["app"]["Id"]) : [];
-  do {
-    $status = curl_multi_exec($multi, $running);
-    if ($running) {
-      curl_multi_select($multi, 0.1);
-    }
-  } while ($running && $status === CURLM_OK);
+  vpAwaitProbes($multi);
   $result = [];
   $storagePort = (int) ($profile["ports"]["storage"] ?? 47049);
   $storageReady = vpRoutingListener($storagePort);
@@ -143,13 +147,42 @@ map $uri $qvf_error_prefix {
 }
 NGINX;
 }
-function vpNginxErrorPages(): string
+// The proxy runs its own nginx.conf, independent of the public vhost.
+// Installation verifies njs out of band. Never invoke a package manager from a probe or a request.
+function vpNginxUpdateConfig(): array
+{
+  $options = vpOptions();
+  $module = "/usr/lib/nginx/modules/ngx_http_js_module.so";
+  if (!is_file($module)) $module = "/usr/lib64/nginx/modules/ngx_http_js_module.so";
+  if ($options["nginx"] === "/www/server/nginx/sbin/nginx") {
+    $module = "/www/server/nginx/modules/ngx_http_js_module.so";
+  }
+  $paths = $options["productionUpdateNjs"] ?? [
+    "module" => $module,
+    "script" => "/etc/nginx/ismd5-production-update.mjs",
+  ];
+  foreach (["module", "script"] as $name) {
+    $path = $paths[$name] ?? null;
+    if (!is_string($path) || !preg_match('~^/[a-zA-Z0-9_/.-]+$~D', $path) || str_contains($path, "..") ||
+        !is_file($path) || !is_readable($path)) {
+      // Never fall back to an existence-only check.
+      return ["", 'set $ismd5_update_active 0;'];
+    }
+  }
+  return [
+    "load_module {$paths['module']};\n",
+    "js_import ismd5_update from {$paths['script']};\n" .
+      'js_set $ismd5_update_active ismd5_update.active;',
+  ];
+}
+function vpNginxErrorPages(string $updateConfig): string
 {
   $repository = vpOptions()["repository"];
   if (!is_string($repository) || !preg_match('~^/[a-zA-Z0-9_/.-]+$~D', $repository)) {
     vfError("invalid_repository_path");
   }
-  $config = str_replace("@repository@", $repository, <<<'NGINX'
+  $config = $updateConfig . "\n" . str_replace("@repository@", $repository, <<<'NGINX'
+set $ismd5_update_root @repository@;
 location = /_ismd5/production-update {
     internal;
     alias @repository@/deploy/error-pages/updating.html;
@@ -175,7 +208,7 @@ NGINX) . "\n";
 error_page @code@ ${qvf_error_prefix}@code@;
 location = /_ismd5/http-error-@code@ {
     internal;
-    if (-f @repository@/locales/runtime/.managed-production-update) { rewrite ^ /_ismd5/production-update last; }
+    if ($ismd5_update_active = 1) { rewrite ^ /_ismd5/production-update last; }
     root @repository@;
     default_type text/html;
     charset utf-8;
@@ -363,9 +396,16 @@ function vpNginxConfig(array $nodes): string
   $logging = $stage ? "" : "access_log off;";
   $selection = $stage ? vpTrafficMaps($stage, $root, vfPort((int) $primary)) : "map \$cookie_qvps_admin \$qvf_socket_pool { default ismd5_socket; 1 ismd5_control; }\nmap \$cookie_qvps_admin \$qvf_http_pool { default ismd5_http; 1 ismd5_control; }\n";
   $revision = hash("sha256", json_encode($nodes));
-  return "worker_processes 1;\npid $root/nginx.pid;\nerror_log $root/proxy-error.log warn;\nevents { worker_connections 2048; }\nhttp { $logging\n" . vpNginxErrorPageMap() . "\nmap \$http_upgrade \$qvf_connection { default upgrade; '' ''; }\nmap \$http_x_forwarded_proto \$qvf_scheme { default \$scheme; https https; }\nmap \$cookie_auth_token \$qvf_affinity { '' \$binary_remote_addr; default \$cookie_auth_token; }\n{$selection}upstream ismd5_http { hash \$qvf_affinity consistent;\n$members}\nupstream ismd5_socket { hash \$qvf_affinity consistent;\n$members}\nupstream ismd5_control { server 127.0.0.1:$primary; }\nserver { listen unix:$root/control.sock; location = /membership { return 200 \"$revision\"; } }\nserver { listen 127.0.0.1:$port; server_name _; client_max_body_size 0;\nset_real_ip_from 127.0.0.1; real_ip_header X-Forwarded-For; real_ip_recursive on;\nproxy_http_version 1.1; proxy_set_header Host \$http_host; proxy_set_header X-Forwarded-For \$remote_addr; proxy_set_header X-Real-IP \$remote_addr; proxy_set_header X-Forwarded-Proto \$qvf_scheme; proxy_set_header Upgrade \$http_upgrade; proxy_set_header Connection \$qvf_connection; proxy_read_timeout 75s; proxy_send_timeout 75s; proxy_next_upstream off; proxy_request_buffering off; proxy_max_temp_file_size 0;\n" . vpNginxErrorPages() . "\nlocation /socket.io/ { proxy_pass http://\$qvf_socket_pool; }\nlocation ^~ /api/admin/ { proxy_pass http://ismd5_control; }\nlocation ^~ /api/bff/v1/admin { proxy_pass http://ismd5_control; }\nlocation ^~ /admin { proxy_pass http://ismd5_control; }\nlocation = /api/fragments/modal { proxy_pass http://ismd5_control; }\nlocation / { " .
-    ($available ? "" : "return 503; ") .
-    "proxy_pass http://\$qvf_http_pool; }\n} }\n";
+  $httpRoute = ($available ? "" : "return 503; ") . "proxy_pass http://\$qvf_http_pool;";
+  // Fleet consumes X-Accel-Buffering by default. Forward it for this SSE route so the HTTPS proxy streams too.
+  [$modules, $updateConfig] = vpNginxUpdateConfig();
+  return $modules . "worker_processes 1;\npid $root/nginx.pid;\nerror_log $root/proxy-error.log warn;\nevents { worker_connections 2048; }\nhttp { $logging\n" . vpNginxErrorPageMap() . "\nmap \$http_upgrade \$qvf_connection { default upgrade; '' ''; }\nmap \$http_x_forwarded_proto \$qvf_scheme { default \$scheme; https https; }\nmap \$cookie_auth_token \$qvf_affinity { '' \$binary_remote_addr; default \$cookie_auth_token; }\n{$selection}upstream ismd5_http { hash \$qvf_affinity consistent;\n$members}\nupstream ismd5_socket { hash \$qvf_affinity consistent;\n$members}\nupstream ismd5_control { server 127.0.0.1:$primary; }\nserver { listen unix:$root/control.sock; location = /membership { return 200 \"$revision\"; } }\nserver { listen 127.0.0.1:$port; server_name _; client_max_body_size 0;\nset_real_ip_from 127.0.0.1; real_ip_header X-Forwarded-For; real_ip_recursive on;\nproxy_http_version 1.1; proxy_set_header Host \$http_host; proxy_set_header X-Forwarded-For \$remote_addr; proxy_set_header X-Real-IP \$remote_addr; proxy_set_header X-Forwarded-Proto \$qvf_scheme; proxy_set_header Upgrade \$http_upgrade; proxy_set_header Connection \$qvf_connection; proxy_read_timeout 75s; proxy_send_timeout 75s; proxy_next_upstream off; proxy_request_buffering off; proxy_max_temp_file_size 0;\n" . vpNginxErrorPages($updateConfig) . "\nlocation /socket.io/ { proxy_pass http://\$qvf_socket_pool; }\nlocation ^~ /api/admin/ { proxy_pass http://ismd5_control; }\nlocation ^~ /api/bff/v1/admin { proxy_pass http://ismd5_control; }\nlocation ^~ /admin { proxy_pass http://ismd5_control; }\nlocation = /api/fragments/modal { proxy_pass http://ismd5_control; }\n" .
+    "location ~ ^/(?:mcp/(?:zalo|telegram|facebook)/assets|api/admin/core/mcp/facebook/agent)$ { client_max_body_size 14m; client_body_timeout 120s; proxy_request_buffering off; proxy_read_timeout 120s; proxy_send_timeout 120s; $httpRoute }\n" .
+    "location = /mcp/zalo/events/wait { proxy_read_timeout 315s; $httpRoute }\n" .
+    "location = /mcp/telegram/events/wait { proxy_read_timeout 315s; $httpRoute }\n" .
+    "location = /mcp/facebook/events/wait { proxy_read_timeout 315s; $httpRoute }\n" .
+    "location = /api/core/v1/notifyvn/events { proxy_pass_header X-Accel-Buffering; $httpRoute }\n" .
+    "location / { $httpRoute }\n} }\n";
 }
 function vpListeners($c)
 {
@@ -437,21 +477,74 @@ function vpApplied(array $nodes, array $old): void
   } while (microtime(true) < $deadline);
   vfError("routing_reload_not_verified");
 }
-function vpTick(): array
+// Only the periodic watcher can retain an existing route for one missed probe.
+// status.json always contains the raw result, so a second miss cannot reuse the first.
+function vpWatchRoutes(array $nodes, array $last, array $profile, array $runtime): array
 {
-  return vfLocked(vpRoot() . "/proxy.lock", fn() => vpTickUnlocked(), 10000);
+  $routes = vpRoutingNodes($nodes);
+  if (!empty($profile["traffic"]) || !empty($profile["editorLocal"]) || empty($profile["ingressActive"]) ||
+      empty($last["ingressActive"]) || ($last["state"] ?? null) !== $profile["state"] ||
+      ($last["release"]["sha"] ?? null) !== $runtime["release"]["sha"] ||
+      ($last["release"]["image"] ?? null) !== $runtime["release"]["image"] ||
+      ($profile["primarySha"] ?? null) !== $runtime["release"]["sha"]) {
+    return $routes;
+  }
+  if (!is_array($last["nodes"] ?? null)) return $routes;
+  $previous = vpRoutingNodes($last["nodes"]);
+  $handles = [];
+  $storageReady = null;
+  foreach ($nodes as $id => $node) {
+    if ($node["readinessReason"] !== "probe_unreachable" || !empty($node["excluded"]) ||
+        ($node["role"] ?? "app") !== "app" || empty($previous[$id]["ready"]) ||
+        empty($previous[$id]["healthy"]) || !empty($last["nodes"][$id]["readinessReason"]) ||
+        (!empty($profile["promotedSha"]) && $node["sha"] !== $profile["promotedSha"])) continue;
+    $age = time() - (int) strtotime($last["nodes"][$id]["measuredAt"] ?? "");
+    $candidate = array_replace($routes[$id], ["healthy" => true, "ready" => true]);
+    if ($age < 0 || $age > 12 || $candidate !== $previous[$id]) continue;
+    if ($id !== "primary") {
+      $storageReady ??= vpRoutingListener((int) ($profile["ports"]["storage"] ?? 47049));
+      if (!$storageReady) continue;
+    }
+
+    // Verify the actual loopback upstream independently. Never admit a node from cached health.
+    $curl = vpReadinessHandle($id, ["port" => $node["port"]]);
+    curl_setopt($curl, CURLOPT_TIMEOUT_MS, 750);
+    $handles[$id] = $curl;
+  }
+  if (!$handles) return $routes;
+  // Bound the extra wait across the cluster, including simultaneous peer failures.
+  $multi = curl_multi_init();
+  foreach ($handles as $curl) curl_multi_add_handle($multi, $curl);
+  vpAwaitProbes($multi);
+  foreach ($handles as $id => $curl) {
+    $body = curl_multi_getcontent($curl);
+    $status = (int) curl_getinfo($curl, CURLINFO_HTTP_CODE);
+    if (curl_errno($curl) === 0 && is_string($body) &&
+        vfReadinessReason($status, json_decode($body, true), $nodes[$id]["sha"]) === null) {
+      $routes[$id] = $previous[$id];
+    }
+    curl_multi_remove_handle($multi, $curl);
+  }
+  curl_multi_close($multi);
+  return $routes;
 }
-function vpTickUnlocked(): array
+function vpTick(bool $watch = false): array
+{
+  return vfLocked(vpRoot() . "/proxy.lock", fn() => vpTickUnlocked($watch), 10000);
+}
+function vpTickUnlocked(bool $watch = false): array
 {
   $profile = vpProfile();
   if (!$profile || empty($profile["proxyStarted"])) {
     return ["configured" => false, "state" => $profile["state"] ?? "unconfigured"];
   }
-  $nodes = vpProbes($profile);
+  $runtime = vpRuntime();
+  $nodes = vpProbes($profile, $runtime);
   $root = vpRoot();
+  $last = vfRead($root . "/status.json");
   $before = is_file($root . "/nginx.conf") ? (string) file_get_contents($root . "/nginx.conf") : "";
   // Keep probe diagnostics out of the routing revision.
-  $stable = vpRoutingNodes($nodes);
+  $stable = $watch ? vpWatchRoutes($nodes, $last, $profile, $runtime) : vpRoutingNodes($nodes);
   $next = vpNginxConfig($stable);
   if ($next !== $before) {
     vfFile($root . "/nginx.conf", $next);
@@ -471,11 +564,12 @@ function vpTickUnlocked(): array
     "configured" => true,
     "state" => $profile["state"],
     "nodes" => $nodes,
-    "release" => empty($profile["editorLocal"]) ? vpRuntime()["release"] : ($profile["release"] ?? null),
+    "retainedRoutes" => array_keys(array_filter($stable, fn($route, $id) =>
+      !empty($route["ready"]) && empty($nodes[$id]["ready"]), ARRAY_FILTER_USE_BOTH)),
+    "release" => empty($profile["editorLocal"]) ? $runtime["release"] : ($profile["release"] ?? null),
     "checkedAt" => gmdate("c"),
     "ingressActive" => !empty($profile["ingressActive"]),
   ];
-  $last = vfRead($root . "/status.json");
   vfWrite($root . "/status.json", $result);
   foreach ($nodes as $id => $node) {
     $reason = $node["readinessReason"];
@@ -1345,7 +1439,7 @@ function vpMain(): void
   if (!getenv("SSH_ORIGINAL_COMMAND") && $arg === "--watch") {
     while (true) {
       try {
-        vpTick();
+        vpTick(true);
       } catch (Throwable $e) {
         vfWrite(vpRoot() . "/watch-error.json", ["code" => $e->getMessage(), "at" => gmdate("c")]);
       }

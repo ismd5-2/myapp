@@ -71,14 +71,15 @@ function projection(revision, status, options = {}) {
 
 const fixturePage = lang => `<!doctype html>
 <html lang="${lang}" data-bs-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="stylesheet" href="/metronic.css"><link rel="stylesheet" href="/web-ui.css"><script src="/socket.io/socket.io.js"></script><script src="/release-progress.js"></script><script src="/updates.js"></script><script src="/github-configuration.js"></script></head>
-<body><main class="container-fluid p-3"><section id="github-configuration"></section><section id="updates"></section></main></body></html>`;
+<link rel="stylesheet" href="/plugins.css"><link rel="stylesheet" href="/metronic.css"><link rel="stylesheet" href="/admin.css"><link rel="stylesheet" href="/web-ui.css"><script src="/socket.io/socket.io.js"></script><script src="/release-progress.js"></script><script src="/updates-ci.js"></script><script src="/updates-center.js"></script><script src="/updates.js"></script><script src="/github-configuration.js"></script></head>
+<body><main class="container-fluid p-3" data-admin-root><section id="github-configuration"></section><section id="updates" data-admin-panel></section></main></body></html>`;
 
 async function fixture() {
   const state = {
     config: projection(0, "idle"),
     posted: [],
     rollbacks: [],
+    deployments: [],
     job: null,
     reads: 0,
     maxConcurrent: 0,
@@ -125,12 +126,19 @@ async function fixture() {
   };
   const json = (res, data, status = 200) =>
     res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify({ data }));
-  const production = () => ({ version: 2, repository: canonical, runs: state.runs });
+  const production = () => ({
+    version: 2,
+    repository: canonical,
+    repositoryId: 727,
+    historyObservedAt: Math.floor(Date.now() / 1000),
+    runs: state.runs
+  });
   const snapshot = () => ({
     available: true,
     current: { sha },
     latest: { sha },
-    ci: { verified: true },
+    ci: { verified: true, sha },
+    ...state.meta,
     versions: state.versions,
     changeSummary: state.changeSummary,
     release: state.release,
@@ -147,8 +155,8 @@ async function fixture() {
       return fs
         .createReadStream(path.join(root, "public/css/style.bundle.css"))
         .pipe(res.writeHead(200, { "content-type": "text/css" }));
-    if (url.pathname === "/updates.js")
-      return fs.createReadStream(path.join(root, "admin-assets/js/admin-updates.js")).pipe(
+    if (["/updates.js", "/updates-ci.js", "/updates-center.js"].includes(url.pathname))
+      return fs.createReadStream(path.join(root, "admin-assets/js", "admin-" + url.pathname.slice(1))).pipe(
         res.writeHead(200, {
           "content-type": "text/javascript"
         })
@@ -166,6 +174,13 @@ async function fixture() {
         .createReadStream(path.join(root, "public/js/i18n.js"))
         .pipe(res.writeHead(200, { "content-type": "text/javascript" }));
     const files = {
+      "/plugins.css": ["public/plugins/global/plugins.bundle.css", "text/css"],
+      "/fonts/keenicons/keenicons-outline.ttf": [
+        "public/plugins/global/fonts/keenicons/keenicons-outline.ttf",
+        "font/ttf"
+      ],
+      "/admin.css": ["admin-assets/css/admin-navigation.css", "text/css"],
+      "/site-time.js": ["public/js/site-time.js", "application/javascript"],
       "/web-ui.css": ["public/css/web-ui.css", "text/css"],
       "/ui-components.js": ["public/js/ui-components.js", "application/javascript"],
       "/plugins.bundle.js": ["public/plugins/global/plugins.bundle.js", "application/javascript"],
@@ -242,6 +257,26 @@ async function fixture() {
       return json(res, state.app);
     }
     if (url.pathname === "/api/admin/system/updates") return json(res, snapshot());
+    if (url.pathname === "/api/admin/system/updates/check" && req.method === "POST") return json(res, snapshot());
+    if (url.pathname === "/api/admin/system/updates/deploy" && req.method === "POST") {
+      state.deployments.push(JSON.parse(Buffer.concat(await Array.fromAsync(req)).toString("utf8")));
+      return json(
+        res,
+        {
+          started: true,
+          job: {
+            repository: canonical,
+            repositoryId: 727,
+            sha,
+            correlation: "c".repeat(24),
+            status: "requested",
+            source: "admin",
+            startedAt: new Date().toISOString()
+          }
+        },
+        202
+      );
+    }
     if (url.pathname === "/api/admin/system/updates/ci/coordinator")
       return json(res, {
         schema: 1,
@@ -355,6 +390,8 @@ async function mount(page, base, lang, theme, width, writable = true) {
     lang,
     select([
       "/api/admin/assets/js/admin-updates.js",
+      "/api/admin/assets/js/admin-updates-ci.js",
+      "/api/admin/assets/js/admin-updates-center.js",
       "/api/admin/assets/js/admin-release-progress.js",
       "/api/admin/assets/js/admin-github-configuration.js",
       "/js/ui-components.js"
@@ -363,10 +400,12 @@ async function mount(page, base, lang, theme, width, writable = true) {
   await page.evaluate(
     bootstrap => {
       window.__appI18nBootstrap = bootstrap;
+      window.config = { site: { timeZone: "Asia/Ho_Chi_Minh" } };
     },
     { lang, messages }
   );
   await page.addScriptTag({ url: base + "/i18n.js" });
+  await page.addScriptTag({ url: base + "/site-time.js" });
   await page.addScriptTag({ url: base + "/plugins.bundle.js" });
   await page.addScriptTag({ url: base + "/ui-components.js" });
   await page.evaluate(
@@ -447,6 +486,165 @@ const showing = (page, value) =>
     target,
     value
   );
+
+test("Production confirmation tracks the reviewed release and only dispatches once", { timeout: 60000 }, async t => {
+  const { realtime, server, state, base } = await fixture();
+  const browser = await puppeteer.launch({
+    executablePath: process.env.PASSKEY_BROWSER_BIN || process.env.CHROME_PATH || "/usr/bin/chromium",
+    args: ["--no-sandbox", "--disable-dev-shm-usage"]
+  });
+  t.after(async () => {
+    await browser.close();
+    await realtime.close();
+    server.close();
+  });
+  const deploy = "[data-release-deploy]";
+  const check = "[data-release-check]";
+  const now = new Date().toISOString();
+  const baseline = "f".repeat(40);
+  state.release = {
+    state: "UPDATE_AVAILABLE",
+    repository: canonical,
+    repositoryId: 727,
+    remoteSha: sha,
+    evaluatedSha: sha,
+    remoteObservedAt: now,
+    runtime: {
+      state: "VERIFIED",
+      deployedSha: baseline,
+      verifiedAt: now,
+      nodes: { primary: { healthy: true, observedSha: baseline } }
+    },
+    analysis: {
+      complete: true,
+      baselineSha: baseline,
+      targetSha: sha,
+      analysisHash: "b".repeat(64),
+      ahead: 3,
+      behind: 0,
+      runtimeFileCount: 9
+    }
+  };
+  state.meta = {
+    ci: { verified: true, sha, url: "https://github.com/" + canonical + "/actions/runs/420" },
+    current: { sha: baseline, version: "1.187.0" },
+    latest: { sha, version: "1.188.0" },
+    safety: { blocker: null, checkedAt: now, backupFreeBytes: 12 * 1024 ** 3 },
+    impact: { baselineSha: baseline, targetSha: sha, counts: { source: 7, migration: 1, configuration: 1, image: 0 } }
+  };
+  state.runs = [
+    {
+      repository: canonical,
+      repositoryId: 727,
+      runId: 421,
+      attempt: 2,
+      sha: baseline,
+      startedAt: now,
+      status: "completed",
+      conclusion: "success",
+      outcome: "deployed",
+      source: "auto"
+    }
+  ];
+  const errors = [];
+  for (const [lang, theme, width, writable] of [
+    ["vi", "light", 1280, true],
+    ["vi", "dark", 390, true],
+    ["en", "light", 320, false]
+  ]) {
+    const page = await browser.newPage();
+    page.on("pageerror", e => errors.push(e.message));
+    await mount(page, base, lang, theme, width, writable);
+    await page.waitForSelector('[data-production-run="421-2"]');
+    await buttonState(page, deploy, writable);
+    await buttonState(page, check, writable);
+    const content = await page.$eval("#updates", el => el.textContent);
+    assert.doesNotMatch(content, /\{\{|update_management\.|recovery_center\./);
+    assert.ok(content.includes(locales[lang].update_management.production.checks));
+    assert.ok(content.includes("1.188.0") && content.includes("1.187.0"));
+    assert.equal(await page.$eval(".release-overview a", a => a.href), state.meta.ci.url);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
+    if (process.env.UI9_SCREENSHOT_DIR) {
+      fs.mkdirSync(process.env.UI9_SCREENSHOT_DIR, { recursive: true });
+      await page.$eval("#github-configuration", el => (el.hidden = true));
+      await page.evaluate(() => document.fonts.ready);
+      await page.screenshot({ path: path.join(process.env.UI9_SCREENSHOT_DIR, "production-" + width + ".png") });
+    }
+    await page.close();
+  }
+  const page = await browser.newPage();
+  page.on("pageerror", e => errors.push(e.message));
+  await mount(page, base, "vi", "light", 1280);
+  await buttonState(page, deploy, true);
+  await page.evaluate(() => {
+    window.notices = [];
+    App.toast = text => notices.push(text);
+    App.confirm = async text => {
+      window.review = text;
+      return false;
+    };
+  });
+  await page.click(deploy);
+  await page.waitForFunction(() => window.review);
+  const review = await page.evaluate(() => window.review);
+  assert.ok(review.includes(sha) && review.includes(canonical) && review.includes(baseline.slice(0, 8)));
+  assert.ok(review.includes("1 migration"));
+  assert.equal(state.deployments.length, 0);
+  await page.evaluate(() => {
+    App.confirm = async () => true;
+    App.ensureRecentAuth = () =>
+      new Promise(resolve => {
+        window.allow = resolve;
+      });
+  });
+  await page.click(deploy);
+  await page.waitForFunction(() => !!window.allow);
+  const job = {
+    repository: canonical,
+    repositoryId: 727,
+    sha,
+    status: "requested",
+    source: "admin",
+    correlation: "e".repeat(24),
+    startedAt: now
+  };
+  realtime.emit("system:updates:production", {
+    repository: canonical,
+    repositoryId: 727,
+    runs: [job],
+    historyObservedAt: Math.floor(Date.now() / 1000)
+  });
+  await page.waitForSelector('[data-production-run^="request-"]');
+  await page.evaluate(() => allow(true));
+  await page.waitForFunction(msg => window.notices.includes(msg), {}, locales.vi.update_management.production.changed);
+  assert.equal(state.deployments.length, 0);
+  await buttonState(page, deploy, false);
+  await page.click(check);
+  await buttonState(page, deploy, true);
+  await page.evaluate(() => {
+    App.ensureRecentAuth = async () => true;
+  });
+  await page.click(deploy);
+  const correlation = "c".repeat(24);
+  await page.waitForSelector('[data-production-run="request-' + correlation + '"][open]');
+  assert.deepEqual(state.deployments, [{ confirm: "DEPLOY", sha }]);
+  await buttonState(page, deploy, false);
+  realtime.emit("system:updates:production", {
+    repository: canonical,
+    repositoryId: 727,
+    historyObservedAt: Math.floor(Date.now() / 1000),
+    runs: [{ ...job, correlation, runId: 422, attempt: 1, status: "in_progress", host: { phase: "building_image" } }]
+  });
+  await page.waitForSelector('[data-production-run="422-1"][open]');
+  assert.equal(new URL(page.url()).searchParams.get("deployRun"), "422-1");
+  assert.equal(await page.$$eval("[data-production-run]", rows => rows.length), 1);
+  if (process.env.UI9_SCREENSHOT_DIR) {
+    await page.$eval("#github-configuration", el => (el.hidden = true));
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.screenshot({ path: path.join(process.env.UI9_SCREENSHOT_DIR, "production-live.png") });
+  }
+  assert.deepEqual(errors, []);
+});
 
 test("Release policy and analytics", { timeout: 60000 }, async t => {
   const { realtime, server, state, base } = await fixture();
@@ -752,6 +950,93 @@ test(
       }
     });
 
+    await t.test("production filters retain live progress and workflow focus", async () => {
+      const page = await browser.newPage();
+      const now = new Date().toISOString();
+      const running = {
+        repository: canonical,
+        runId: 831,
+        attempt: 1,
+        sha,
+        source: "admin",
+        startedAt: now,
+        status: "in_progress",
+        journal: [{ phase: "building_image", at: now }]
+      };
+      const completed = Array.from({ length: 10 }, (_, i) => ({
+        repository: canonical,
+        runId: 830 - i,
+        attempt: 1,
+        sha: (i === 9 ? "c" : "b").repeat(40),
+        source: "auto",
+        startedAt: i === 9 ? "2026-11-03T17:01:00Z" : "2026-11-03T16:59:00Z",
+        updatedAt: now,
+        status: "completed",
+        conclusion: "success",
+        outcome: "deployed",
+        steps: [{ name: "Deploy verified commit", status: "completed", conclusion: "success" }]
+      }));
+      state.runs = [running, ...completed];
+      const active = '[data-production-run="831-1"]';
+      const oldest = '[data-production-run="821-1"]';
+      const search = '[data-production-filter="sha"]';
+      const filter = value =>
+        page.$eval(
+          search,
+          (el, term) => {
+            el.value = term;
+            el.dispatchEvent(new Event("input", { bubbles: true }));
+          },
+          value
+        );
+      const checkRows = async expected => {
+        await page.waitForFunction(
+          n => document.querySelectorAll("[data-production-run]").length === n + 1,
+          {},
+          expected
+        );
+        assert.equal(await page.$eval("[data-production-run]", el => el.dataset.productionRun), "831-1");
+        const count = await page.$eval("[data-production-count]", el => el.textContent.match(/\d+/g).map(Number));
+        assert.deepEqual(count, [expected, 10]);
+      };
+      try {
+        await mount(page, base, "en", "light", 320);
+        await page.waitForSelector(active + ' [data-release-step="building_image"][aria-current="step"]');
+        await checkRows(10);
+        await page.$eval('[data-production-filter="date"]', input => input._flatpickr.setDate("2026-11-04", true));
+        await checkRows(1);
+        assert.ok(await page.$(oldest));
+        await page.click("[data-production-reset]");
+        await checkRows(10);
+        await filter("cccc");
+        await checkRows(1);
+        assert.ok(await page.$(oldest));
+        await filter("deadbeef");
+        await checkRows(0);
+        await filter("#821");
+        await checkRows(1);
+        await page.click(oldest + " > summary");
+        await page.click(oldest + " details > summary");
+        await page.focus(oldest + " details > summary");
+        running.journal.push({ phase: "start_app", at: now });
+        realtime.emit("system:updates:production", { repository: canonical, runs: state.runs });
+        await page.waitForSelector(active + ' [data-release-step="start_app"][aria-current="step"]');
+        await checkRows(1);
+        assert.equal(new URL(page.url()).searchParams.get("deployRun"), "821-1");
+        assert.equal(
+          await page.$eval(oldest + "[open] details[open] > summary", el => el === document.activeElement),
+          true
+        );
+        await page.click("[data-production-reset]");
+        await checkRows(10);
+        assert.equal(await page.$eval(search, el => el.value), "");
+        assert.ok(await page.$(oldest));
+      } finally {
+        state.runs = [];
+        await page.close();
+      }
+    });
+
     await t.test("deployment history uses verified success and localized failure details", async () => {
       const now = new Date().toISOString();
       const run = (runId, fields) => ({
@@ -801,10 +1086,16 @@ test(
         repositoryId: 727,
         outcome: "recovery_coordinator_pending",
         conclusion: "failure",
-        host: { phase: "deployed", observedAt: now, recoveryCoordinator: { state: "failed" } },
+        host: {
+          phase: "deployed",
+          observedAt: now,
+          baselineSha: "d".repeat(40),
+          recoveryCoordinator: { state: "failed" }
+        },
         assessment: {
           status: "blocked",
           outcome: "recovery_coordinator_pending",
+          bound: true,
           activation: "verified",
           coordinator: true,
           observedAt: now,
@@ -876,6 +1167,8 @@ test(
             const pending = await readRun(818);
             const dict = locales[lang];
             assert.equal(pending.success, undefined);
+            assert.equal(pending.steps.runtime, "done");
+            assert.ok(pending.text.includes("d".repeat(40)) && pending.text.includes(sha));
             assert.ok(pending.text.includes(dict.recovery_center.verified_pending));
             assert.ok(pending.text.includes(dict.update_management.labels.failure));
             assert.ok(pending.text.includes(dict.recovery_center.verified));

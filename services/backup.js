@@ -89,7 +89,7 @@ async function ensureDir(dir) {
   await fs.mkdir(dir, { recursive: true });
 }
 
-async function exportCollection(collection, output, assert = () => {}) {
+async function exportCollection(collection, output, session, assert = () => {}) {
   assert();
   const handle = await fs.open(output, "w");
   let count = 0;
@@ -110,7 +110,7 @@ async function exportCollection(collection, output, assert = () => {}) {
   }
   let checkedAt = -8 * 1024 ** 2;
   try {
-    for await (const doc of collection.find({}, { batchSize: catalog.limits().batch })) {
+    for await (const doc of collection.find({}, { session, batchSize: catalog.limits().batch })) {
       assert();
       const line = Buffer.from(`${codec.stringify(doc, { relaxed: false })}\n`);
       if (bytes + line.length - checkedAt >= 8 * 1024 ** 2) {
@@ -169,24 +169,38 @@ async function exportMongo(target, assert = () => {}, progress = null) {
   const ordered = collections.filter(item => item !== studioChunks);
   if (studioChunks) ordered.push(studioChunks);
   let exported = 0;
-  for (const item of ordered) {
-    assert();
-    if (preservesCollection(item.name) || item.name === "studiotransfers") continue;
-    const metadata = collections.find(value => value.name === item.name);
-    const indexes = await mongoose.connection.db.collection(item.name).indexes();
-    const data = await exportCollection(
-      mongoose.connection.db.collection(item.name),
-      path.join(target, `${item.name}.ndjson`),
-      assert
-    );
-    exported += data.bytes;
-    if (progress) await progress("mongo")(exported, manifest.collections.length + 1);
-    manifest.collections.push({
-      name: item.name,
-      ...data,
-      indexes: EJSON.serialize(indexes, { relaxed: false }),
-      options: EJSON.serialize(metadata.options || {}, { relaxed: false })
-    });
+  // All cursors must share one server-selected snapshot, even when other
+  // processes commit between collections. Propagate SnapshotTooOld to the caller.
+  const session = mongoose.connection.getClient().startSession({ snapshot: true });
+  try {
+    for (const item of ordered) {
+      assert();
+      if (
+        preservesCollection(item.name) ||
+        item.name === "studiotransfers" ||
+        item.name === "mcpdownloadcache" ||
+        item.name === "mcpchatgpts"
+      )
+        continue;
+      const metadata = collections.find(value => value.name === item.name);
+      const indexes = await mongoose.connection.db.collection(item.name).indexes();
+      const data = await exportCollection(
+        mongoose.connection.db.collection(item.name),
+        path.join(target, `${item.name}.ndjson`),
+        session,
+        assert
+      );
+      exported += data.bytes;
+      if (progress) await progress("mongo")(exported, manifest.collections.length + 1);
+      manifest.collections.push({
+        name: item.name,
+        ...data,
+        indexes: EJSON.serialize(indexes, { relaxed: false }),
+        options: EJSON.serialize(metadata.options || {}, { relaxed: false })
+      });
+    }
+  } finally {
+    await session.endSession();
   }
   assert();
   await fs.writeFile(path.join(target, "manifest.json"), JSON.stringify(manifest, null, 2));
@@ -420,9 +434,19 @@ async function list({ readOnly = false, includeSize = true } = {}) {
 
 // The legacy list remains for recovery/retention consumers. Inventory only
 // measures the selected page, rather than recursively sizing every archive.
-async function page({ limit = 10, cursor = null, offset = null, pattern = null, filters = null } = {}) {
-  await ensureDir(BACKUP_ROOT);
-  const entries = await catalog.entries();
+async function page({
+  limit = 10,
+  cursor = null,
+  offset = null,
+  pattern = null,
+  filters = null,
+  readOnly = false
+} = {}) {
+  if (!readOnly) await ensureDir(BACKUP_ROOT);
+  const entries = await catalog.entries().catch(error => {
+    if (readOnly && error.code === "ENOENT") return [];
+    throw error;
+  });
   const ids = entries
     .filter(entry => entry.isDirectory() && safeBackupId(entry.name))
     .map(entry => entry.name)
@@ -446,7 +470,10 @@ async function page({ limit = 10, cursor = null, offset = null, pattern = null, 
       if (offset === null) break;
       continue;
     }
-    const [sizeBytes, evidence] = await Promise.all([catalog.size(dir, id).catch(() => null), inventory.evidence(id)]);
+    const [sizeBytes, evidence] = await Promise.all([
+      catalog.size(dir, id, { readOnly }).catch(() => null),
+      inventory.evidence(id)
+    ]);
     items.push({ ...item, sizeBytes, evidence });
   }
   if (offset !== null) return { items, total };
@@ -1172,6 +1199,7 @@ async function applyBackup(
         throw new Error("backup_restore_mismatch");
     }
   }
+  if (!only) await require("./backupFinance").verify(mongoose.connection.db, () => lease?.assert());
   return check;
 }
 

@@ -72,6 +72,8 @@
     return true;
   }
   function language(slot) {
+    if (slot.startsWith("contact.")) slot = slot.slice(8);
+    if (["vi", "en", "html"].includes(slot)) return "html";
     if (slot === "css") return "css";
     if (slot === "js") return "javascript";
     if (["homepage", "header", "footer", "head"].includes(slot) || slot.startsWith("page:")) return "html";
@@ -87,6 +89,13 @@
     "userName",
     "accountUrl"
   ].map(key => "{{" + key + "}}");
+  const contactVariables = [
+    ...variables,
+    "{{contactEmail}}",
+    "{{contactMailto}}",
+    "{{newTicketUrl}}",
+    "{{ticketsUrl}}"
+  ];
   const classes = [
     "container",
     "container-fluid",
@@ -202,8 +211,10 @@
             provideCompletionItems(target, position) {
               if (target !== model) return;
               const line = model.getLineContent(position.lineNumber).slice(0, position.column - 1);
-              const values = suggestions(lang, line);
-              const token = (values === variables ? /\{{0,2}[\w]*$/ : /[\w-]*$/).exec(line)[0];
+              const options = suggestions(lang, line);
+              const isVariable = options === variables;
+              const values = slot === "html" && isVariable ? contactVariables : options;
+              const token = (isVariable ? /\{{0,2}[\w]*$/ : /[\w-]*$/).exec(line)[0];
               const range = new api.Range(
                 position.lineNumber,
                 position.column - token.length,
@@ -215,10 +226,7 @@
                   label,
                   insertText: label,
                   range,
-                  kind:
-                    values === variables
-                      ? api.languages.CompletionItemKind.Variable
-                      : api.languages.CompletionItemKind.Class
+                  kind: isVariable ? api.languages.CompletionItemKind.Variable : api.languages.CompletionItemKind.Class
                 }))
               };
             }

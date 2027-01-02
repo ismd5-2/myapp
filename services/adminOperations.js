@@ -690,7 +690,7 @@ function snapshot(user, input = {}) {
     sections,
     history: { ...history.budget(), viewWindowMinutes: filters.window },
     points: matching
-      ? ring
+      ? (input.latestOnly === true ? ring.slice(-1) : ring)
           .filter(item => item.at >= Date.now() - filters.window * 60000)
           .map(item => ({
             at: item.at,
@@ -739,6 +739,8 @@ async function sample() {
     };
     const redis = meta("redis").state === "available" ? sources.get("redis")?.value : null;
     const cacheSample = meta("cache").state === "available" ? sources.get("cache")?.value?.latest : null;
+    values.redisCpuPct = redis?.cpuPct ?? null;
+    values.redisClients = redis?.state === "available" ? Number(redis.info?.connected_clients) : null;
     values.redisMemoryBytes = redis?.state === "available" ? Number(redis.info?.used_memory) : null;
     values.redisServerHitRatePct = redis?.window?.hitRatePct ?? null;
     values.redisUptimeSeconds = redis?.state === "available" ? Number(redis.info?.uptime_in_seconds) : null;
@@ -785,6 +787,7 @@ function subscribe(socket, input = {}) {
   const options = {
     ...filterOptions(input),
     generation: String(input.generation || "").slice(0, 80),
+    latestOnly: input.latestOnly === true,
     workersOnly: input.workersOnly === true
   };
   const user = socket.data.user || { role: socket.data.role };

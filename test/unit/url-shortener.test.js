@@ -12,7 +12,7 @@ test("URL shortener addon exposes custom protected links", () => {
   const ui = read("examples/addons/url-shortener/ui.js");
 
   assert.equal(manifest.id, "url-shortener");
-  assert.equal(manifest.version, "1.3.0");
+  assert.equal(manifest.version, "1.4.0");
   assert.deepEqual(manifest.permissions, ["storage:own", "public:share"]);
   assert.doesNotThrow(() => new Function(ui));
 

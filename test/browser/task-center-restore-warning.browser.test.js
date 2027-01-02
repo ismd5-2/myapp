@@ -21,7 +21,6 @@ test(
         page.on("pageerror", error => errors.push(error.message));
         await page.setViewport({ width: 390, height: 844 });
         await page.setContent('<!doctype html><html><body><main id="fixture"></main></body></html>');
-        await page.addScriptTag({ path: path.resolve("admin-assets/js/task-center-live.js") });
         await page.evaluate(dictionary => {
           window.restoreReview = false;
           window.dispatch = null;
@@ -106,14 +105,18 @@ test(
               destroy() {}
             })
           };
+        }, labels[language]);
+        await page.addScriptTag({ path: path.resolve("admin-assets/js/task-center-live.js") });
+        await page.evaluate(() => {
+          const live = window.TaskCenterLive;
           window.TaskCenterLive = {
-            ...window.TaskCenterLive,
-            acquire: ({ onChanged }) => {
-              window.taskChange = onChanged;
-              return () => {};
+            ...live,
+            acquire(callbacks) {
+              window.taskChange = callbacks.onChanged;
+              return live.acquire(callbacks);
             }
           };
-        }, labels[language]);
+        });
         await page.addScriptTag({ path: path.resolve("public/js/ui-components.js") });
         await page.addScriptTag({ path: path.resolve("admin-assets/js/task-center-v2.js") });
         await page.evaluate(() => {

@@ -156,6 +156,7 @@ async function requestOnce(url, options, resolver = resolvePublic) {
       if (signal.aborted) abort();
     })
   ]);
+  const agent = await options.outboundAgent?.(url.protocol === "https:", signal);
   signal.throwIfAborted();
   return new Promise((resolve, reject) => {
     const transport = url.protocol === "https:" ? https : http;
@@ -164,7 +165,7 @@ async function requestOnce(url, options, resolver = resolvePublic) {
       {
         method: options.method || "GET",
         signal,
-        agent: false,
+        agent: agent || false,
         lookup: (_name, _options, callback) =>
           _options?.all ? callback(null, [target]) : callback(null, target.address, target.family),
         headers: {
@@ -265,7 +266,11 @@ function client(config, resolver) {
         const cookie = jar.header(url);
         if (cookie) selected.cookie = cookie;
       }
-      const response = await requestOnce(url, { ...options, headers: selected, method, body }, resolver);
+      const response = await requestOnce(
+        url,
+        { ...options, outboundAgent: config.outboundAgent, headers: selected, method, body },
+        resolver
+      );
       if (same) jar.receive(response.headers["set-cookie"], url);
       if (![301, 302, 303, 307, 308].includes(response.status)) return { ...response, chain };
       if (!response.headers.location || i === 5) fail("redirect_limit", 502);

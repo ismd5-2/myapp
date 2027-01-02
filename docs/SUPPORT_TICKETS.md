@@ -2,6 +2,10 @@
 
 ## Tiếng Việt
 
+Chọn một chủ đề trên trang tổng quan để lọc hướng dẫn hoặc mở câu hỏi thường gặp ngay tại đây. Dùng **Xóa bộ lọc** để trở về danh sách đầy đủ. Trên màn hình nhỏ, chọn tiêu đề trên thẻ ticket để xem trao đổi. **Đến khung trả lời** đưa bạn đến trình soạn khi hội thoại còn cho phép phản hồi.
+
+Khi nhân viên chọn **Ghi chú nội bộ**, khung soạn đổi màu và nút gửi chuyển thành **Lưu ghi chú nội bộ**. Cả nội dung lẫn ảnh của ghi chú chỉ hiển thị với nhân viên có quyền. Muốn trả lời người gửi, chọn **Phản hồi công khai** và kiểm tra lại nội dung trước khi gửi.
+
 **Trung tâm hỗ trợ** tại `/support` mở công khai hướng dẫn, tìm kiếm và lọc FAQ theo chủ đề, cùng các kênh liên hệ. Ticket của tôi nằm tại `/support/tickets`, với địa chỉ riêng cho từng ticket. Khách không vào được tài khoản có thể xác minh email từ mục Liên hệ hỗ trợ.
 
 Người dùng mở **Hỗ trợ** từ menu tài khoản, gửi tiêu đề, danh mục, nội dung và tối đa 5 ảnh JPEG, PNG hoặc WebP, mỗi ảnh tối đa 10 MiB. Sau khi tạo, mã ticket xuất hiện trong danh sách và email xác nhận. Khi đội hỗ trợ phản hồi công khai, hệ thống gửi email và thông báo trong ứng dụng. Ảnh được xem trực tiếp trong ticket theo quyền truy cập.
@@ -19,6 +23,10 @@ Từ màn hình đăng nhập, chọn **Không đăng nhập được?** và xá
 Thư hỗ trợ có mã yêu cầu, danh mục, trạng thái hiện tại, thời điểm hoạt động và nút mở ticket. Tiêu đề do người dùng nhập, trao đổi và ảnh được xem trong ticket. Mẫu mặc định Việt–Anh có thể xem trước trong Studio. Thư hỗ trợ xuất hiện trong **Lịch sử gửi email**. Lỗi tạm thời được thử lại trong hàng đợi. Kiểm tra trạng thái SMTP và địa chỉ HTTPS của instance khi cần xử lý lỗi. Ảnh đính kèm lưu riêng trong MongoDB, vì vậy hãy đưa dữ liệu ticket và ảnh vào cùng quy trình sao lưu. Tệp tải lên chưa gắn với ticket hết hạn sau một giờ. Migration tạo chỉ mục và giữ dữ liệu khi rollback.
 
 ## English
+
+Select a topic on the overview to filter guides, or expand an FAQ directly on the page. Clear the filters to see the full list. On small screens, open a ticket by selecting the title on its card. **Go to reply** moves focus to the composer when replies are available.
+
+Selecting an internal note changes the composer color, displays the audience and changes the action to **Save internal note**. Only authorized staff can see the note and its attachments. To respond to the requester, choose a public reply and review the content before sending.
 
 The **Support center** at `/support` offers public guides, searchable FAQs by topic, and contact options. My tickets lives at `/support/tickets`, with a direct URL for each ticket. Use Contact support to find email verification when you cannot sign in.
 

@@ -79,9 +79,168 @@ test("MCP checks the canonical site and advertises only pre-registered S256 clie
 });
 test("MCP grants require a source permission and expose no generic tools", () => {
   const known = [
+    "chatgpt_status",
+    "chatgpt_exchange",
+    "task_reconciliation_request",
+    "support_triage_request",
+    "task_reconciliation",
+    "incident_triage",
+    "release_assessment",
+    "support_queue",
+    "support_reply_draft",
+    "translation_health",
+    "addon_compatibility",
+    "mika_readiness",
+    "release_incidents",
+    "ci_efficiency",
+    "notification_diagnostics",
+    "seo_snapshot",
+    "visitor_trends",
+    "deposit_reconciliation",
+    "menu_trends",
+    "food_order_summary",
+    "cache_refresh_request",
+    "webhook_retry_request",
+    "job_action_request",
+    "backup_create_request",
+    "backup_check_request",
+    "recovery_drill_request",
+    "ssl_renewal_request",
+    "ci_retry_request",
+    "container_restart_request",
+    "maintenance_request",
+    "dns_change_request",
+    "feature_change_request",
+    "release_request",
+    "incident_acknowledge_request",
+    "incident_list",
+    "incident_timeline",
+    "security_overview",
+    "admin_session_summary",
+    "permission_review",
+    "credential_expiry",
+    "audit_summary",
+    "feature_flag_status",
+    "module_dependencies",
+    "api_performance",
+    "webhook_failures",
+    "notifyvn_health",
+    "storage_usage",
+    "ai_budget",
+    "github_pr_details",
+    "github_ci_diagnostics",
+    "release_compare",
+    "deployment_timeline",
+    "deployment_preflight",
+    "rollback_preview",
+    "backup_verification_history",
+    "recovery_preview",
+    "domain_health",
+    "cloudflare_traffic",
+    "dns_diagnostics",
+    "dns_change_preview",
+    "nginx_health",
+    "ssl_certificates",
+    "database_health",
+    "database_statistics",
+    "database_growth_forecast",
+    "database_index_health",
+    "repair_preview",
+    "database_slow_queries",
+    "redis_health",
+    "cache_statistics",
+    "migration_status",
+    "loadbalancer_status",
+    "vps_maintenance_preview",
+    "loadbalancer_traffic",
+    "vps_capacity_forecast",
+    "docker_resource_usage",
+    "docker_diagnostics",
+    "deployment_verify",
+    "backup_recovery_readiness",
     "mika_task_propose",
     "mika_task_status",
     "mika_task_cancel",
+    "facebook_capabilities_get",
+    "facebook_message_get",
+    "facebook_conversation_context",
+    "facebook_conversation_state",
+    "facebook_page_conversation_messages",
+    "facebook_page_conversations",
+    "facebook_page_inbox_sync",
+    "facebook_page_faq_reply",
+    "facebook_page_typing",
+    "facebook_events_list",
+    "facebook_handoff_request",
+    "facebook_reply_draft",
+    "facebook_answer_sources",
+    "facebook_rules_preview",
+    "facebook_connection_health",
+    "facebook_voice_transcribe",
+    "facebook_assets_list",
+    "facebook_chat_action",
+    "facebook_react",
+    "facebook_mark_read",
+    "facebook_reply_edit_preview",
+    "facebook_reply_unsend_preview",
+    "facebook_group_messages_list",
+    "facebook_group_reply_preview",
+    "facebook_group_reply_send",
+    "facebook_requests_summary",
+    "facebook_marketplace_product_get",
+    "facebook_notifications_digest",
+    "facebook_post_draft",
+    "facebook_daily_summary",
+    "facebook_messages_list",
+    "facebook_messages_ack",
+    "facebook_conversations_list",
+    "facebook_conversation_messages",
+    "facebook_inbox_summary",
+    "facebook_recent_conversations",
+    "facebook_reply_preview",
+    "facebook_reply_send",
+    "facebook_delivery_status",
+    "facebook_attachment_read",
+    "facebook_photo_upload",
+    "zalo_group_list",
+    "zalo_group_preview",
+    "zalo_group_send",
+    "zalo_delivery_status",
+    "zalo_group_messages_list",
+    "zalo_group_messages_ack",
+    "zalo_private_messages_list",
+    "zalo_private_messages_ack",
+    "zalo_private_reply_preview",
+    "zalo_private_reply_send",
+    "zalo_attachment_read",
+    "zalo_asset_list",
+    "zalo_asset_upload",
+    "zalo_voice_transcribe",
+    "zalo_link_preview",
+    "zalo_bot_info",
+    "zalo_chat_action",
+    "zalo_send_voice",
+    "zalo_send_file",
+    "zalo_send_sticker",
+    "telegram_group_list",
+    "telegram_group_preview",
+    "telegram_group_send",
+    "telegram_delivery_status",
+    "telegram_group_messages_list",
+    "telegram_group_messages_ack",
+    "telegram_private_messages_list",
+    "telegram_private_messages_ack",
+    "telegram_private_reply_preview",
+    "telegram_private_reply_send",
+    "telegram_attachment_read",
+    "telegram_asset_list",
+    "telegram_asset_upload",
+    "telegram_voice_transcribe",
+    "telegram_bot_info",
+    "telegram_chat_action",
+    "telegram_send_voice",
+    "telegram_send_file",
+    "telegram_send_sticker",
     "notifyvn_send",
     "system_health",
     "system_version",
@@ -151,6 +310,27 @@ test("MCP grants require a source permission and expose no generic tools", () =>
   assert.equal(catalog.permitted({ role: "admin" }, "task_cancel"), false);
   assert.equal(catalog.permitted({ role: "admin" }, "constructor"), false);
 });
+test("Every MCP registration supports the same explicit lifetimes without promoting old logins", () => {
+  const sessions = require("../../services/mcp/sessions");
+  const { nonce } = require("../../services/mcp/policy");
+  const now = Date.now(),
+    hour = 3600000;
+  for (const tool of models.Client.schema.path("tool").enumValues) {
+    const legacy = sessions.newSession({ tool }, now, nonce);
+    assert.equal(legacy.background, false);
+    assert.equal(legacy.refreshUntil.getTime(), now + 8 * hour);
+    for (const durationHours of [8, 24, 168, 720, 2160, 0]) {
+      const grant = sessions.newSession({ tool, durationHours }, now, nonce);
+      assert.equal(grant.background, durationHours !== 8);
+      assert.equal(grant.absoluteUntil?.getTime() ?? null, durationHours ? now + durationHours * hour : null);
+      assert.equal(grant.refreshUntil.getTime(), now + Math.min(durationHours || Infinity, 720) * hour);
+      assert.equal(grant.independent, undefined);
+    }
+  }
+  assert.equal(sessions.options.durationHours.safeParse(9).success, false);
+  assert.equal(sessions.options.durationHours.safeParse("0").success, false);
+});
+
 test("Read session families detect old tokens in constant space and respect hard and idle limits", () => {
   const sessions = require("../../services/mcp/sessions");
   const access = require("../../services/mcp/policy");
@@ -373,10 +553,169 @@ test("MCP version describes only the release, including an unknown SHA or editor
   assert.deepEqual(
     metadata("https://app.example.invalid", true).scopes_supported.sort(),
     [
+      "mcp.addon.compatibility.read",
+      "mcp.release.incidents.read",
+      "mcp.ci.efficiency.read",
+      "mcp.notification.diagnostics.read",
+      "mcp.seo.snapshot.read",
+      "mcp.visitor.trends.read",
+      "mcp.deposit.reconciliation.read",
+      "mcp.menu.trends.read",
+      "mcp.food.order.summary.read",
+      "mcp.incident.triage.read",
+      "mcp.mika.readiness.read",
+      "mcp.release.assessment.read",
+      "mcp.support.queue.read",
+      "mcp.support.reply.draft.read",
+      "mcp.support.triage.request",
+      "mcp.task.reconciliation.read",
+      "mcp.task.reconciliation.request",
+      "mcp.translation.health.read",
+      "mcp.deployment.verify.read",
+      "mcp.backup.recovery.readiness.read",
+      "mcp.loadbalancer.status.read",
+      "mcp.vps.maintenance.preview.read",
+      "mcp.loadbalancer.traffic.read",
+      "mcp.vps.capacity.forecast.read",
+      "mcp.docker.resource.usage.read",
+      "mcp.docker.diagnostics.read",
+      "mcp.database.health.read",
+      "mcp.database.statistics.read",
+      "mcp.database.growth.forecast.read",
+      "mcp.database.index.health.read",
+      "mcp.repair.preview.read",
+      "mcp.database.slow.queries.read",
+      "mcp.redis.health.read",
+      "mcp.cache.statistics.read",
+      "mcp.migration.status.read",
+      "mcp.domain.health.read",
+      "mcp.cloudflare.traffic.read",
+      "mcp.dns.diagnostics.read",
+      "mcp.dns.change.preview.read",
+      "mcp.nginx.health.read",
+      "mcp.ssl.certificates.read",
+      "mcp.github.pr.details.read",
+      "mcp.github.ci.diagnostics.read",
+      "mcp.release.compare.read",
+      "mcp.deployment.timeline.read",
+      "mcp.deployment.preflight.read",
+      "mcp.rollback.preview.read",
+      "mcp.backup.verification.history.read",
+      "mcp.recovery.preview.read",
+      "mcp.incident.list.read",
+      "mcp.incident.timeline.read",
+      "mcp.security.overview.read",
+      "mcp.admin.session.summary.read",
+      "mcp.permission.review.read",
+      "mcp.credential.expiry.read",
+      "mcp.audit.summary.read",
+      "mcp.feature.flag.status.read",
+      "mcp.module.dependencies.read",
+      "mcp.api.performance.read",
+      "mcp.webhook.failures.read",
+      "mcp.notifyvn.health.read",
+      "mcp.storage.usage.read",
+      "mcp.ai.budget.read",
+      "mcp.incident.acknowledge.request",
+      "mcp.cache.refresh.request",
+      "mcp.webhook.retry.request",
+      "mcp.job.action.request",
+      "mcp.backup.create.request",
+      "mcp.backup.check.request",
+      "mcp.recovery.drill.request",
+      "mcp.ssl.renewal.request",
+      "mcp.ci.retry.request",
+      "mcp.container.restart.request",
+      "mcp.maintenance.request",
+      "mcp.dns.change.request",
+      "mcp.feature.change.request",
+      "mcp.release.request",
       "mcp.mika.propose",
       "mcp.mika.status",
       "mcp.mika.cancel",
+      "mcp.zalo.groups.read",
+      "mcp.zalo.groups.preview",
+      "mcp.facebook.capabilities.get",
+      "mcp.facebook.message.get",
+      "mcp.facebook.conversation.context",
+      "mcp.facebook.conversation.state",
+      "mcp.facebook.page.conversation.messages",
+      "mcp.facebook.page.conversations",
+      "mcp.facebook.page.inbox.sync",
+      "mcp.facebook.page.faq.reply",
+      "mcp.facebook.page.typing",
+      "mcp.facebook.events.list",
+      "mcp.facebook.handoff.request",
+      "mcp.facebook.reply.draft",
+      "mcp.facebook.answer.sources",
+      "mcp.facebook.rules.preview",
+      "mcp.facebook.connection.health",
+      "mcp.facebook.voice.transcribe",
+      "mcp.facebook.assets.list",
+      "mcp.facebook.chat.action",
+      "mcp.facebook.react",
+      "mcp.facebook.mark.read",
+      "mcp.facebook.reply.edit.preview",
+      "mcp.facebook.reply.unsend.preview",
+      "mcp.facebook.group.messages.list",
+      "mcp.facebook.group.reply.preview",
+      "mcp.facebook.group.reply.send",
+      "mcp.facebook.requests.summary",
+      "mcp.facebook.marketplace.product.get",
+      "mcp.facebook.notifications.digest",
+      "mcp.facebook.post.draft",
+      "mcp.facebook.daily.summary",
+      "mcp.facebook.messages.read",
+      "mcp.facebook.messages.ack",
+      "mcp.facebook.conversations.read",
+      "mcp.facebook.conversation.messages.read",
+      "mcp.facebook.inbox.summary",
+      "mcp.facebook.recent.read",
+      "mcp.facebook.reply.preview",
+      "mcp.facebook.reply.send",
+      "mcp.facebook.delivery.read",
+      "mcp.facebook.attachment.read",
+      "mcp.facebook.photo.upload",
+      "mcp.zalo.groups.send",
+      "mcp.zalo.delivery.read",
+      "mcp.zalo.messages.read",
+      "mcp.zalo.messages.ack",
+      "mcp.zalo.private.messages.read",
+      "mcp.zalo.private.messages.ack",
+      "mcp.zalo.private.reply.preview",
+      "mcp.zalo.private.reply.send",
+      "mcp.zalo.attachment.read",
+      "mcp.zalo.assets.read",
+      "mcp.zalo.assets.upload",
+      "mcp.zalo.transcribe",
+      "mcp.zalo.preview.link",
+      "mcp.zalo.info",
+      "mcp.zalo.typing",
+      "mcp.zalo.voice.send",
+      "mcp.zalo.file.send",
+      "mcp.zalo.sticker.send",
+      "mcp.telegram.groups.read",
+      "mcp.telegram.groups.preview",
+      "mcp.telegram.groups.send",
+      "mcp.telegram.delivery.read",
+      "mcp.telegram.messages.read",
+      "mcp.telegram.messages.ack",
+      "mcp.telegram.private.messages.read",
+      "mcp.telegram.private.messages.ack",
+      "mcp.telegram.private.reply.preview",
+      "mcp.telegram.private.reply.send",
+      "mcp.telegram.attachment.read",
+      "mcp.telegram.assets.read",
+      "mcp.telegram.assets.upload",
+      "mcp.telegram.transcribe",
+      "mcp.telegram.info",
+      "mcp.telegram.typing",
+      "mcp.telegram.voice.send",
+      "mcp.telegram.file.send",
+      "mcp.telegram.sticker.send",
       "mcp.notifyvn.send",
+      "mcp.chatgpt.status.read",
+      "mcp.chatgpt.exchange",
       "mcp.tasks.retry.request",
       "mcp.system.health.read",
       "mcp.system.version.read",
@@ -486,6 +825,8 @@ test("MCP legacy registrations retain their original limit, with no credential m
   assert.equal(limitFor({ perMinute: 31 }), 30);
   assert.equal(limitFor({ perMinute: -1 }), 1);
   const old = view({ tool: "system_health", generation: "private", requests: [new Date(), new Date(0)] });
+  assert.equal(old.durationHours, 8);
+  assert.equal(old.independent, false);
   assert.equal(old.used, 1);
   assert.equal(old.paused, false);
   assert.equal(old.perMinute, 30);
@@ -517,4 +858,219 @@ test("MCP scheduling skips missed occurrences and rejects unsupported AI decisio
     { signal: AbortSignal.timeout(5000) }
   );
   assert.deepEqual(choice, { focus: "failures", mode: "fallback" });
+});
+
+test("Telegram and Messenger keep legacy empty pages with a scope reason and retry delay", async t => {
+  const { EventEmitter } = require("node:events");
+  const routes = require("../../services/mcp/zaloEvents");
+  const transport = require("../../services/mcp/transport");
+  const access = require("../../services/mcp/policy");
+  const client = { grant: {} };
+  t.mock.method(transport, "bearer", async () => ({ client, challenge: {} }));
+  t.mock.method(access, "principal", async () => ({ until: Infinity }));
+  t.mock.method(catalog, "names", () => []);
+  for (const channel of ["telegram", "facebook"]) {
+    client.tool = channel === "telegram" ? "telegram_group_send" : "facebook_messages_list";
+    for (const query of [{}, { kind: "private" }, ...(channel === "telegram" ? [{ kind: "group" }] : [])]) {
+      const res = Object.assign(new EventEmitter(), {
+        set(headers) {
+          this.headers = headers;
+        },
+        status(code) {
+          this.code = code;
+          return this;
+        },
+        json(body) {
+          this.body = body;
+        }
+      });
+      await routes[channel].wait({ query }, res, "https://example.invalid");
+      assert.equal(res.code, 200);
+      assert.deepEqual(res.headers, { "Retry-After": "60" });
+      assert.deepEqual(res.body, { events: [], nextCursor: null, hasMore: false, reason: "insufficient_scope" });
+    }
+  }
+});
+
+test("Long-poll counters, alerts and redaction stay independent per channel", t => {
+  const telemetry = require("../../services/zaloBot/waitTelemetry");
+  const logger = require("../../services/logger");
+  const records = [];
+  const alerts = [];
+  t.mock.method(logger, "info", (name, meta) => records.push({ name, meta }));
+  t.mock.method(logger, "error", (name, meta) => alerts.push({ name, meta }));
+  for (const channel of ["telegram", "facebook"]) {
+    const trace = {
+      clientRef: "abcd1234abcd1234",
+      requestId: "generated",
+      waitId: "generated",
+      kind: "all",
+      wakeReason: "rescan",
+      token: "never-log",
+      cursor: "never-log"
+    };
+    for (const status of [401, 401, 401, 503, 503, 503, 409, 200, 200, 200])
+      telemetry[channel].completed(trace, status, 10, status === 200 ? 1 : 0);
+    const last = records.at(-1);
+    assert.equal(last.name, channel + ".inbox.completed");
+    assert.equal(last.meta.rescan_recovered_total, 3);
+    assert.equal(last.meta.wait_replaced_total, 1);
+    assert.deepEqual(
+      records.filter(a => a.name.startsWith(channel + ".wait_")).map(a => a.name),
+      ["wait_repeated_401", "wait_consecutive_503", "wait_replaced", "wait_rescan_recovered"].map(
+        n => channel + "." + n
+      )
+    );
+  }
+  assert.equal(alerts.length, 0);
+  assert.doesNotMatch(JSON.stringify({ records, alerts }), /never-log/);
+});
+
+test("Combined Telegram wait and status require both grants before claiming quota", async t => {
+  const { EventEmitter } = require("node:events");
+  const routes = require("../../services/mcp/zaloEvents").telegram;
+  const transport = require("../../services/mcp/transport");
+  const access = require("../../services/mcp/policy");
+  const client = { tool: "telegram_group_send", grant: {} };
+  t.mock.method(transport, "bearer", async () => ({ client, challenge: {} }));
+  t.mock.method(access, "principal", async () => ({ until: Infinity }));
+  let grants;
+  t.mock.method(catalog, "names", () => grants);
+  for (grants of [[], ["telegram_group_messages_list"], ["telegram_private_messages_list"]]) {
+    for (const method of ["wait", "status"]) {
+      const res = Object.assign(new EventEmitter(), {
+        status(n) {
+          this.code = n;
+          return this;
+        },
+        json(body) {
+          this.body = body;
+        }
+      });
+      await routes[method]({ query: { kind: "all" } }, res, "https://example.invalid");
+      assert.equal(res.code, 403);
+      assert.deepEqual(res.body, {
+        error: "insufficient_scope",
+        requiredScopes: ["mcp.telegram.private.messages.read", "mcp.telegram.messages.read"]
+      });
+    }
+  }
+});
+
+test("Muse streams exactly one file with the current OAuth bearer and channel-specific metadata", async t => {
+  const { uploadAsset } = require("../../examples/mcp-asset-upload");
+  const { metadata } = require("../../services/mcp/attachmentLimits");
+  const fs = require("node:fs/promises");
+  const path = __filename;
+  const data = await fs.readFile(path);
+  let expected;
+  const token = "only-for-this-fixture";
+  const getAccessToken = () => token;
+  const send = t.mock.method(globalThis, "fetch", async (url, opts) => {
+    assert.equal(url, "https://quangit.pro/mcp/" + expected.channel + "/assets");
+    assert.equal(opts.redirect, "error");
+    assert.equal(opts.method, "POST");
+    assert.equal(opts.headers.Authorization, "Bearer " + token);
+    assert.equal(opts.headers["Content-Length"], String(data.length));
+    assert.equal(opts.headers["Content-Type"], "application/octet-stream");
+    assert.deepEqual(metadata(opts.headers["X-MCP-Meta"]), expected.meta);
+    const chunks = [];
+    for await (const chunk of opts.body) chunks.push(chunk);
+    assert.ok(Buffer.concat(chunks).equals(data));
+    return Response.json(
+      { assetRef: "a".repeat(24), format: "png", expiresAt: new Date(Date.now() + 60000).toISOString() },
+      { status: 201 }
+    );
+  });
+  for (const channel of ["zalo", "telegram", "facebook"]) {
+    const meta = {
+      replyToMessageRef: "b".repeat(24),
+      format: "png",
+      ...(channel !== "facebook" && { alias: "Ảnh đã duyệt" })
+    };
+    expected = { channel, meta };
+    const result = await uploadAsset({ channel, path, meta, getAccessToken });
+    assert.equal(result.assetRef, "a".repeat(24));
+  }
+  await assert.rejects(uploadAsset({ channel: "arbitrary", path, meta: expected.meta, getAccessToken }));
+  await assert.rejects(uploadAsset({ ...expected, path, meta: { ...expected.meta, url: "unsafe" }, getAccessToken }));
+  assert.equal(send.mock.callCount(), 3);
+  for (const error of ["scanner_not_configured", "/private/clamd.ctl"]) {
+    send.mock.mockImplementation(async (_, options) => {
+      for await (const chunk of options.body) assert.ok(chunk.length);
+      return Response.json({ error }, { status: 503 });
+    });
+    await assert.rejects(
+      uploadAsset({ channel: "zalo", path, meta: { ...expected.meta, alias: "Test" }, getAccessToken }),
+      err => err.message === "Upload failed (HTTP 503)" && err.code === (error.startsWith("/") ? undefined : error)
+    );
+  }
+  assert.throws(() => metadata("e30="));
+  assert.throws(() => metadata("e30/"));
+  assert.throws(() => metadata("e30".repeat(601)));
+});
+
+test("Only exact OAuth asset routes ignore ambient sessions and MCP bounds concurrent buffers", () => {
+  const { CSRF_EXEMPT_PATHS: routes } = require("../../middleware/csrf");
+  const exempt = path => routes.some(pattern => pattern.test(path));
+  for (const channel of ["zalo", "telegram", "facebook"]) {
+    const path = "/mcp/" + channel + "/assets";
+    assert.equal(exempt(path), true);
+    assert.equal(exempt(path + "/"), false);
+    assert.equal(exempt("/api/admin/core" + path), false);
+  }
+  assert.equal(exempt("/api/admin/core/mcp/facebook/agent"), false);
+  assert.equal(exempt("/mcp/other/assets"), false);
+  const { acquire } = require("../../services/mcp/attachmentLimits");
+  const first = acquire(),
+    second = acquire();
+  assert.equal(acquire(), null);
+  first();
+  const next = acquire();
+  assert.equal(typeof next, "function");
+  next();
+  second();
+});
+
+test("MCP summary keeps pause binding but excludes redirect URLs, sessions, policies and inputs", async t => {
+  const access = require("../../services/mcp/policy");
+  const owner = "1".repeat(24);
+  t.mock.method(access, "policy", async () => ({ enabled: true, revision: "r1" }));
+  t.mock.method(access, "origin", () => "https://example.org");
+  t.mock.method(models.Client, "find", filter => {
+    assert.equal(filter.owner, owner);
+    return {
+      sort() {
+        return this;
+      },
+      select() {
+        return this;
+      },
+      lean() {
+        return this;
+      },
+      cursor: () => [
+        {
+          _id: "mcpc_" + "x".repeat(43),
+          tool: "bundle",
+          name: "Reports",
+          origin: "https://example.org",
+          paused: true,
+          generation: "private",
+          redirectUri: "private",
+          allowedIps: ["private"],
+          sessions: [{ ref: "private" }]
+        }
+      ]
+    };
+  });
+  const result = await require("../../services/mcp/management").overview({
+    user: { _id: owner, role: "admin" },
+    query: { view: "summary" }
+  });
+  assert.deepEqual(Object.keys(result).sort(), ["canManage", "clients", "enabled"]);
+  assert.equal(result.clients[0].paused, true);
+  assert.match(result.clients[0].pauseId, /^[a-f0-9]{64}$/);
+  assert.equal(result.clients[0].originChanged, false);
+  assert.equal(JSON.stringify(result).includes("private"), false);
 });

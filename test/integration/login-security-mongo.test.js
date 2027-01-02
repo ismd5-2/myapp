@@ -17,6 +17,16 @@ const config = require("../../services/config");
 
 const uri = process.env.MONGO_URI || "";
 const isolated = /^mongodb:\/\/127\.0\.0\.1:27017\/app_ci$/.test(uri);
+test("login location resolves IPv4 and mapped addresses but omits private and proxy IPs", async () => {
+  const { location } = require("../../services/loginApprovalInfo");
+  for (const ip of ["invalid", "127.0.0.1", "::ffff:192.168.0.1", "fc00::1", "104.16.1.1", "2606:4700::1"]) {
+    assert.equal(await location(ip), "");
+  }
+  const [v4, mapped] = await Promise.all([location("8.8.8.8", "en"), location("::ffff:8.8.8.8", "en")]);
+  assert.match(v4, /United States$/);
+  assert.equal(mapped, v4);
+});
+
 test(
   "login approval, email fallback, 2FA, isolation and bounded device history",
   {
@@ -81,7 +91,9 @@ test(
         return { request, jar };
       }
       const old = await client("Chrome old device");
-      const next = await client("Chrome Android new device");
+      const nextUA =
+        "Mozilla/5.0 (Linux; Android 16; SM-A576B) AppleWebKit/537.36 Chrome/159.0.0.0 Mobile Safari/537.36";
+      const next = await client(nextUA);
       const outsider = await client("Other device");
       assert.equal((await old.request("/login", { identifier: user.username, password })).status, 200);
       await outsider.request("/login", { identifier: other.username, password });
@@ -111,7 +123,8 @@ test(
       assert.equal((await old.request("/me")).status, 200, "old session survives pending approval");
       let pending = (await old.request("/login-security")).data.pending[0];
       assert.ok(pending);
-      const watchReq = { ip: pending.ip, get: () => "Chrome Android new device" };
+      assert.equal(pending.deviceLabel, "Samsung Galaxy A57 · Android 16 · Chrome 159");
+      const watchReq = { ip: pending.ip, get: () => nextUA };
       const state = await security.watchApproval(login.data.challenge, watchReq);
       assert.equal(state.state, "pending");
       assert.equal(state.id, String(pending._id));
@@ -133,7 +146,7 @@ test(
       assert.equal(notice.data.url, "/login-approvals/" + pending._id);
       assert.equal(notice.data.approvalState, "pending");
       const details = await security.approvalDetails(user._id, pending._id);
-      assert.equal(details.userAgent, "Chrome Android new device");
+      assert.equal(details.userAgent, nextUA);
       assert.equal(details.challengeHash, undefined);
       assert.equal(details.codeHash, undefined);
       assert.equal(details.credentialHash, undefined);
@@ -146,7 +159,17 @@ test(
         headers: { cookie: cookie(old.jar) }
       });
       assert.equal(detailPage.status, 200);
-      assert.match(await detailPage.text(), /Chrome Android new device/);
+      const markup = await detailPage.text();
+      assert.doesNotMatch(markup, /Mozilla\/5/);
+      assert.match(markup, /data-approval-device>Samsung Galaxy A57 · Android 16 · Chrome 159</);
+      assert.match(markup, /data-approval-location/);
+      const locationPath = "/login-approvals/" + pending._id + "/location";
+      const location = await old.request(locationPath + "?ip=8.8.8.8");
+      assert.equal(location.status, 200);
+      assert.match(location.response.headers.get("cache-control"), /no-store/);
+      assert.deepEqual(location.data, { location: "" }, "only the original loopback address is used");
+      assert.equal((await outsider.request(locationPath)).status, 404);
+      assert.equal((await fetch(base + "/api/auth" + locationPath)).status, 401);
       const foreignPage = await fetch(base + "/login-approvals/" + pending._id, {
         headers: { cookie: cookie(outsider.jar) }
       });

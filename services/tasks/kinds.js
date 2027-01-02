@@ -15,6 +15,24 @@ function load() {
   // Supplemental CI observation kinds, outside the frozen 110-activity baseline.
   for (const legacy of [
     {
+      id: "REALTIME-SERVICE",
+      kind: "realtime.service",
+      name: "Soketi",
+      category: "application",
+      priority: "P1",
+      riskLevel: "high",
+      telemetryMode: "operation"
+    },
+    {
+      id: "REALTIME-POLICY",
+      kind: "realtime.policy",
+      name: "Realtime",
+      category: "application",
+      priority: "P1",
+      riskLevel: "high",
+      telemetryMode: "operation"
+    },
+    {
       id: "MIKA-AGENT",
       kind: "android.mika.run",
       name: "Mika AI Agent",

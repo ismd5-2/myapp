@@ -154,6 +154,10 @@ def build_workflow(args: argparse.Namespace) -> dict:
             raise WorkflowError("Host environment changed during verified release preparation")
         images = getattr(args, "image_selection", None)
         plan_options = {"image_selection": images} if images is not None else {}
+        if getattr(args, "pusher_host", None):
+            plan_options["pusher_host"] = args.pusher_host
+        if getattr(args, "static_pages", False):
+            plan_options["static_pages"] = True
         plan = make_plan(manifest, second, **plan_options)
         if plan.get("installationEnabled") is not False or plan.get("hostServicesChanged") is not False:
             raise WorkflowError("Unexpected executable deployment plan")

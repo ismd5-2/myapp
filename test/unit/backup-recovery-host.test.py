@@ -243,6 +243,27 @@ class LabRunnerCapacity(unittest.TestCase):
 
 
 class LabDiagnostics(unittest.TestCase):
+    def test_lab_mongo_state_reports_only_bounded_state_and_never_masks_failure(self):
+        spec = importlib.util.spec_from_file_location(
+            "recovery_docker_lab_mongo", Path(__file__).parents[1] / "integration/backup-rebuild-docker-lab.py")
+        lab = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(lab)
+        secret = "private_process_output"
+        state = {"Running": False, "OOMKilled": True, "ExitCode": 137,
+                 "Health": {"Status": "unhealthy", "Log": [secret]}, "Error": secret}
+        with mock.patch.object(lab, "run", return_value=json.dumps(state)) as run:
+            result = lab.lab_mongo_state("isolated")
+            run.assert_called_once_with("docker", "inspect", "--format", "{{json .State}}",
+                                        "isolated-mongodb-1", timeout=10)
+        self.assertEqual(result, {"available": True, "running": False, "oomKilled": True,
+                                  "exitCode": 137, "health": "unhealthy"})
+        self.assertNotIn(secret, json.dumps(result))
+        for response in (None, [], "invalid"):
+            with mock.patch.object(lab, "run", return_value=json.dumps(response)):
+                self.assertEqual(lab.lab_mongo_state("isolated"), {"available": False})
+        with mock.patch.object(lab, "run", side_effect=RuntimeError(secret)):
+            self.assertEqual(lab.lab_mongo_state("isolated"), {"available": False})
+
     def test_disposable_command_diagnostics_are_allowlisted(self):
         spec = importlib.util.spec_from_file_location(
             "recovery_docker_lab", Path(__file__).parents[1] / "integration/backup-rebuild-docker-lab.py")

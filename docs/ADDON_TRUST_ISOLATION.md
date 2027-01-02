@@ -106,6 +106,8 @@ Addon health states:
 - `degraded`
 - `quarantined`
 
+Health updates match the installed ZIP digest. Each runtime failure increments the counters atomically. Only the operation that crosses the threshold records the quarantine event. A successful request that started before a new failure cannot reset that failure. A rejected request due to worker or native concurrency limits leaves health unchanged. The performance report tracks these rejections separately in `capacityRejected`.
+
 Repeated worker/native runtime failures are counted in a rolling 5-minute window. Three failures quarantine that addon. Quarantine:
 
 - removes homepage ownership;

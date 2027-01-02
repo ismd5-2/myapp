@@ -32,9 +32,9 @@
         }
       ]
     });
-  if (window.CompositeUtility) return start();
+  if (window.CompositeUtility?.layout === 2) return start();
   const script = document.createElement("script");
-  script.src = "/api/addons/media-studio/assets/assets/composite-ui.js";
+  script.src = "/api/addons/media-studio/assets/assets/composite-ui.js?v=2";
   script.defer = true;
   script.addEventListener("load", start, { once: true });
   document.head.append(script);

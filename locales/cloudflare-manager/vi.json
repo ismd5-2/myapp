@@ -38,11 +38,16 @@
     "cache_header": "CF-Cache-Status",
     "verify_cache": "Kiểm tra ETag",
     "cache_verified": "Đã thấy ETag dự kiến",
-    "cache_mismatch": "ETag quan sát chưa khớp"
+    "cache_mismatch": "ETag quan sát chưa khớp",
+    "records": "Bản ghi DNS",
+    "edit_row": "Sửa",
+    "automatic": "Tự động",
+    "ttl_hint": "60–86.400 giây hoặc để trống",
+    "files": "Nhập / xuất"
   },
   "help": {
-    "controls": "Tổng quan chọn zone, kiểm tra kết nối và mở modal cấu hình.\nDNS mở modal thêm, sửa hoặc thêm tên miền phụ.\nKiểm tra DNS mở chẩn đoán hostname. Nhập và xuất dùng JSON theo zone.\nLịch sử có bộ lọc, đối soát, khôi phục và liên kết đến tác vụ.\nCache tạo tác vụ purge theo URL.",
+    "controls": "Tổng quan chọn zone, kiểm tra kết nối và mở modal cấu hình.\nTrong DNS, quản trị viên toàn quyền có thể chọn Sửa ngay trên dòng khi zone cho phép ghi DNS. Thao tác chứa Kiểm tra DNS, bật/tắt proxy nếu hỗ trợ và xóa bản ghi. Thêm bản ghi DNS và Thêm tên miền phụ mở hộp thoại.\nKiểm tra DNS mở chẩn đoán hostname. Nhập và xuất dùng JSON theo zone.\nLịch sử có bộ lọc, đối soát, khôi phục và liên kết đến tác vụ.\nCache tạo tác vụ purge theo URL.",
     "states": "Đã lưu nghĩa là Cloudflare đã xác nhận cấu hình.\nQuyền ghi cần bằng chứng từ thao tác thực tế.\nChẩn đoán DNS và HTTPS ghi kết quả tại điểm quan sát.\nCloudflare chấp nhận purge và quay lại thấy ETag mới là hai kết quả riêng.\nDùng Đối soát khi kết quả thao tác chưa rõ.",
-    "steps": "Chọn đúng zone rồi kiểm tra quyền kết nối.\nMở Thêm/Sửa hoặc Thêm tên miền phụ.\nNhập thông tin và chọn Xem trước.\nRà soát dữ liệu rồi chọn Áp dụng.\nKiểm tra DNS và HTTPS từ bảng DNS.\nKhi nhập JSON, chọn tối đa 25 dòng.\nĐặt change là delete và nhập tên zone để xác nhận xóa.\nTrong Lịch sử, chọn URL đã được chấp nhận purge rồi nhập ETag phiên bản mới để kiểm chứng."
+    "steps": "Chọn đúng zone rồi kiểm tra quyền kết nối.\nChọn Sửa ở bản ghi cần đổi. Sửa hostname, giá trị, TTL và các trường riêng của MX hoặc CAA. Để trống TTL để dùng chế độ tự động. Bản ghi bật proxy luôn dùng TTL tự động.\nNhập thông tin và chọn Xem trước.\nSo sánh giá trị trước và sau ngay trong bảng. Chọn Quay lại chỉnh sửa để giữ bản nháp, Hủy hoặc Esc để bỏ, Áp dụng để ghi sau khi xác thực. Nếu có xung đột, kiểm tra dữ liệu hiện tại và xem trước lại.\nKiểm tra DNS và HTTPS từ bảng DNS.\nKhi nhập JSON, chọn tối đa 25 dòng.\nĐặt change là delete và nhập tên zone để xác nhận xóa.\nTrong Lịch sử, chọn URL đã được chấp nhận purge rồi nhập ETag phiên bản mới để kiểm chứng."
   }
 }

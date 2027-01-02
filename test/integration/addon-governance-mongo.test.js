@@ -243,3 +243,164 @@ test(
     }
   }
 );
+
+test(
+  "Worker leases keep native sessions ready, isolate owners and drain before disable without counting capacity as a crash",
+  { skip: !isolated && "requires disposable app_ci MongoDB", timeout: 60000 },
+  async t => {
+    const Data = require("../../models/AddonData");
+    const Lock = require("../../models/AddonLock");
+    const Policy = require("../../models/AddonLimitPolicy");
+    const native = require("../../services/addons/native");
+    const reconcile = require("../../services/addons/reconcile");
+    const limits = require("../../services/addons/limits");
+    const metrics = require("../../services/addons/performance");
+    const previousRoot = process.env.ADDON_ROOT;
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "addon-leases-"));
+    process.env.ADDON_ROOT = root;
+    await mongoose.connect(uri, { dbName: "addon_leases_" + process.pid, serverSelectionTimeoutMS: 15000 });
+    const id = "active-probe",
+      other = "waiting-probe";
+    const user = { id: "a".repeat(24), role: "admin" };
+    const second = { user: { ...user, id: "b".repeat(24) }, body: {} };
+    const entered = Promise.withResolvers(),
+      release = Promise.withResolvers();
+    let first, disabling;
+    try {
+      const buffer = await zip({
+        "addon.json": JSON.stringify({
+          ...manifest(id),
+          permissions: ["storage:own"],
+          native: { entry: "host.js", routes: [] }
+        }),
+        "host.js": "module.exports=()=>({});",
+        "server.js": 'exports.handle=async (req,api)=>({value:await api.data.get("value")});',
+        "ui.js": ""
+      });
+      const parsed = await pkg.inspect(buffer);
+      await governance.approve(parsed, null, { allowNative: true });
+      await manager.install({ archive: buffer.toString("base64"), digest: parsed.digest }, null);
+      await manager.enabled(id, true);
+      await approveAndInstall(await archive(other, "1.0.0", "exports.handle=async()=>({ok:true});"));
+      await manager.enabled(other, true);
+      await Policy.create({ _id: other, admin: { nodeConcurrency: 1 } });
+      await limits.refresh();
+
+      const find = Data.findById;
+      t.mock.method(Data, "findById", function (key, ...args) {
+        if (key !== id + ":" + user.id) return find.call(this, key, ...args);
+        return {
+          lean: async () => {
+            entered.resolve();
+            await release.promise;
+            return null;
+          }
+        };
+      });
+      first = manager.execute(id, { user, body: {} });
+      await Promise.race([
+        entered.promise,
+        first.then(() => assert.fail("worker finished before reaching its storage call"))
+      ]);
+      await reconcile.tick();
+      assert.equal(reconcile.readiness().ready, true);
+      assert.ok(native.sessionIds().includes(id));
+      assert.deepEqual(await manager.execute(id, second), { value: null });
+      const busy = error => error.statusCode === 409 && error.i18nKey === "addons.busy";
+      await assert.rejects(manager.execute(id, { user, body: {} }), busy);
+      for (let index = 0; index < 3; index++)
+        await assert.rejects(
+          manager.execute(other, second),
+          error => error.statusCode === 429 && error.i18nKey === "addons.busy"
+        );
+      const doc = await manager.get(other);
+      assert.equal(doc.health.status, "healthy");
+      assert.equal(doc.health.failureCount, 0);
+      const record = (await metrics.snapshot()).items.find(item => item.id === other);
+      assert.deepEqual([record.capacityRejected, record.calls, record.errors, record.p95Ms], [3, 0, 0, null]);
+
+      disabling = manager.enabled(id, false);
+      await t.waitFor(async () => assert.ok(await Lock.exists({ _id: id })), { interval: 10, timeout: 5000 });
+      await assert.rejects(manager.execute(id, second), busy);
+      await reconcile.tick();
+      assert.ok(native.sessionIds().includes(id));
+      assert.equal((await manager.get(id)).enabled, true);
+      release.resolve();
+      assert.deepEqual(await first, { value: null });
+      await disabling;
+      assert.equal((await manager.get(id)).enabled, false);
+      assert.equal(await Lock.countDocuments(), 0);
+      assert.deepEqual(await manager.execute(other, second), { ok: true });
+    } finally {
+      release.resolve();
+      await Promise.allSettled([first, disabling]);
+      await native.stop();
+      await reconcile.stop();
+      await mongoose.connection.dropDatabase();
+      await mongoose.disconnect();
+      if (previousRoot === undefined) delete process.env.ADDON_ROOT;
+      else process.env.ADDON_ROOT = previousRoot;
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  }
+);
+
+test(
+  "Snapshots stop fetching oversized owner data, clean partial files and preserve v2 JSON and ZIP on retry",
+  { skip: !isolated && "requires disposable app_ci MongoDB", timeout: 60000 },
+  async () => {
+    const Data = require("../../models/AddonData");
+    const previousRoot = process.env.ADDON_ROOT;
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "addon-backup-"));
+    const backups = path.join(root, "backups");
+    process.env.ADDON_ROOT = root;
+    await mongoose.connect(uri, {
+      dbName: "addon_snapshot_" + process.pid,
+      monitorCommands: true,
+      serverSelectionTimeoutMS: 15000
+    });
+    const id = "snapshot-probe";
+    try {
+      const buffer = await archive(id, "1.0.0", "exports.handle=async()=>({ok:true});");
+      await approveAndInstall(buffer);
+      // UTF-8 byte length exceeds the limit before the JS string length does.
+      const sample = "đ".repeat(5 * 1024 * 512);
+      for (let i = 0; i < 6; i++)
+        await Data.create({ _id: id + ":" + i, owner: String(i), addon: id, values: { sample } });
+      let fetched = 0;
+      const collect = event => {
+        const cursor = event.reply?.cursor;
+        if (cursor?.ns?.endsWith("." + Data.collection.name))
+          fetched += (cursor.firstBatch || cursor.nextBatch || []).length;
+      };
+      const client = mongoose.connection.getClient();
+      client.on("commandSucceeded", collect);
+      const uninstall = () => manager.uninstall(id, { confirmation: id, deleteData: true });
+      await assert.rejects(
+        uninstall(),
+        error => error.statusCode === 409 && error.i18nKey === "addons.backup_too_large"
+      );
+      client.off("commandSucceeded", collect);
+      assert.equal(fetched, 4);
+      assert.deepEqual(await fs.readdir(backups), []);
+      assert.ok(await Addon.exists({ _id: id }));
+      assert.equal(await Data.countDocuments({ addon: id }), 6);
+      await Data.updateMany({ addon: id }, { $set: { "values.sample": 'ghi chú "mới"' } });
+      const result = await uninstall();
+      const saved = JSON.parse(await fs.readFile(path.join(backups, result.backup), "utf8"));
+      assert.equal(saved.format, 2);
+      assert.equal(saved.addon._id, id);
+      assert.equal(saved.archive, result.archive);
+      assert.deepEqual(saved.data.map(row => row.owner).sort(), ["0", "1", "2", "3", "4", "5"]);
+      assert.ok(saved.data.every(row => row.values.sample === 'ghi chú "mới"'));
+      assert.deepEqual(await fs.readFile(path.join(backups, saved.archive)), buffer);
+      assert.equal(await Data.countDocuments({ addon: id }), 0);
+    } finally {
+      await mongoose.connection.dropDatabase();
+      await mongoose.disconnect();
+      if (previousRoot === undefined) delete process.env.ADDON_ROOT;
+      else process.env.ADDON_ROOT = previousRoot;
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  }
+);

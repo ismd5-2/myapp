@@ -1,4 +1,5 @@
 "use strict";
+const { AsyncLocalStorage } = require("node:async_hooks");
 const express = require("express");
 const auth = require("../../middleware/auth");
 const Addon = require("../../models/Addon");
@@ -13,14 +14,17 @@ module.exports = (req, res, next) => {
       const doc = await Addon.findById(match[1]).lean();
       if (!doc || !require("./manager").allowed(doc, req.user)) throw new AppError(404, "addons.not_found");
       await require("../commerceAccess").enforce(doc._id, req.user);
-      await require("./limits").init();
-      const bytes = require("./governance").budget(doc.manifest, req.user).bodyBytes;
-      express.json({
-        limit: bytes || Infinity,
-        verify: (request, _response, buffer) => {
-          request.addonBodyBytes = buffer.length;
-        }
-      })(req, res, next);
+      const limits = require("./limits");
+      await limits.init();
+      limits.withSnapshot(req.user, () => {
+        const bytes = require("./governance").budget(doc.manifest, req.user).bodyBytes;
+        express.json({
+          limit: bytes || Infinity,
+          verify: (request, _response, buffer) => {
+            request.addonBodyBytes = buffer.length;
+          }
+        })(req, res, AsyncLocalStorage.bind(next));
+      });
     })().catch(next);
   });
 };

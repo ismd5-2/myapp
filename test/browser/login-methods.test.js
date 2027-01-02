@@ -391,6 +391,41 @@ test(
       assert.equal(await page.$eval("[data-auth-captcha]", el => el.classList.contains("d-none")), true);
       assert.equal(await page.$eval('[data-social-provider="google"]', el => el.hidden), true);
       assert.equal(await page.$eval('[data-social-provider="facebook"]', el => el.hidden), true);
+      for (const [role, target] of [
+        ["user", "/support/tickets"],
+        ["admin", "/support/tickets?filter=open&next=a%2Fb#list"]
+      ]) {
+        const account = await User.create({
+          name: "Redirect " + role,
+          email: role + "-redirect@example.invalid",
+          role,
+          passwordHash: await bcrypt.hash(password, 8),
+          emailVerification: { verified: true },
+          settings: { loginAlerts: false }
+        });
+        await context.close();
+        context = await browser.createBrowserContext();
+        page = modalEditorInteractions(await context.newPage());
+        await attach(page);
+        await go("/support/tickets");
+        assert.equal(page.url(), base + "/auth/login?redirect=%2Fsupport%2Ftickets");
+        if (role === "admin") await go("/auth/login?redirect=" + encodeURIComponent(target));
+        await page.type('[name="username"]', account.email);
+        await page.type('[name="password"]', password);
+        const login = page.waitForResponse(
+          response => response.url() === base + "/api/auth/login" && response.request().method() === "POST"
+        );
+        await click("#kt_sign_in_submit");
+        assert.equal((await login).status(), 200, role);
+        await page.waitForFunction(() => location.pathname === "/support/tickets");
+        assert.equal(page.url(), base + target, role);
+        const otherTab = await context.newPage();
+        const reopened = await otherTab.goto(base + "/auth/login?redirect=%2Fsupport%2Ftickets", {
+          waitUntil: "domcontentloaded"
+        });
+        assert.equal(reopened.status(), 200);
+        assert.equal(otherTab.url(), base + "/support/tickets");
+      }
       assert.deepEqual(errors, []);
     } catch (error) {
       console.error("BROWSER_DIAGNOSTIC", interaction, page?.url(), errors);

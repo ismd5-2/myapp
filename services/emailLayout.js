@@ -43,7 +43,7 @@ function textHtml(value) {
 function render({ subject = "", bodyHtml = "", actionUrl = "", actionLabel = "", language } = {}) {
   const appName = String(config.get("app_name", process.env.APP_NAME || "ISMD5") || "Application").trim();
   const safeAction = /^https:\/\//i.test(String(actionUrl || "")) ? String(actionUrl) : "";
-  const locale = (language || config.get("site_language", "vi")) === "en" ? "en" : "vi";
+  const locale = require("./languageTags").canonical(language || config.get("site_language", "vi")) || "vi";
   const common = require("./documentTemplates").common("email");
   if (common?.mode === "full")
     return require("./documentTemplates").wrap("email", String(bodyHtml || ""), {

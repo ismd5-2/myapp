@@ -163,7 +163,7 @@ function productionCenterApi(array $source): Closure
         productionApi($step, $path, $body, $method, $source);
 }
 
-function githubCenterPage(string $kind, int $page): array
+function githubCenterPage(string $kind, int $page, ?callable $api = null): array
 {
     $paths = [
         'branches' => '/branches',
@@ -178,9 +178,9 @@ function githubCenterPage(string $kind, int $page): array
     if (!isset($paths[$kind]) || $page < 1 || $page > 100) throw new RuntimeException('github_request_invalid');
     $source = releaseEvidenceSource();
     $repo = $source['repository'];
-    $api = productionCenterApi($source);
+    $api ??= productionCenterApi($source);
     $info = $api('verify_repository', '');
-    productionRequireRepository($info, $repo, source: $source);
+    $public = productionRequireRepository($info, $repo, source: $source);
     $items = $api('read_repository', $paths[$kind] . '?per_page=15&page=' . $page
         . (in_array($kind, ['issues', 'pulls'], true) ? '&state=all' : ''));
     if ($kind === 'runs') $items = $items['workflow_runs'] ?? [];
@@ -192,25 +192,46 @@ function githubCenterPage(string $kind, int $page): array
         $status = (string) ($row['conclusion'] ?? $row['state'] ?? $row['status'] ?? '');
         $link = (string) ($row['html_url'] ?? '');
         if ($kind === 'issues' && isset($row['pull_request'])) continue;
+        $sha = match ($kind) {
+            'branches', 'tags' => $row['commit']['sha'] ?? null,
+            'commits' => $row['sha'] ?? null,
+            'runs' => $row['head_sha'] ?? null,
+            'pulls' => $row['head']['sha'] ?? null,
+            default => null
+        };
+        if (!is_string($sha) || !productionSha($sha)) $sha = null;
+        $ref = match ($kind) {
+            'runs' => $row['head_branch'] ?? '',
+            'pulls' => $row['head']['ref'] ?? '',
+            'releases' => $row['tag_name'] ?? '',
+            default => ''
+        };
         if ($kind === 'commits') {
-            $title = strtok((string) ($row['commit']['message'] ?? ''), "\n") ?: '';
-            $status = substr((string) ($row['sha'] ?? ''), 0, 12);
+            $title = explode("\n", (string) ($row['commit']['message'] ?? ''), 2)[0];
+            if ($title === '') $title = substr($sha ?? '', 0, 12);
         }
-        if ($kind === 'branches') {
-            $status = substr((string) ($row['commit']['sha'] ?? ''), 0, 12);
+        if (in_array($kind, ['branches', 'tags', 'commits'], true)) $status = substr($sha ?? '', 0, 12);
+        if (in_array($kind, ['branches', 'tags'], true)) {
             $link = 'https://github.com/' . $repo . '/tree/' . rawurlencode($title);
         }
-        if ($kind === 'pulls' && ($row['draft'] ?? false) && ($row['state'] ?? '') === 'open') $status = 'draft';
-        if ($kind === 'tags' && productionSha($row['commit']['sha'] ?? '')) {
-            $status = substr($row['commit']['sha'], 0, 12);
-            $link = 'https://github.com/' . $repo . '/tree/' . rawurlencode($title);
+        if ($kind === 'pulls') {
+            if (!empty($row['merged_at'])) $status = 'merged';
+            elseif (($row['draft'] ?? false) && $status === 'open') $status = 'draft';
+        }
+        if ($kind === 'releases') {
+            if ($title === '') $title = (string) $ref;
+            $status = !empty($row['draft']) ? 'draft' : (!empty($row['prerelease']) ? 'prerelease' : 'published');
         }
         if ($title === '') continue;
+        $date = $kind === 'commits' ? ($row['commit']['committer']['date'] ?? '')
+            : ($row['updated_at'] ?? $row['published_at'] ?? $row['created_at'] ?? '');
         $rows[] = [
-            'title' => substr($title, 0, 260), 'status' => substr($status, 0, 40),
+            'title' => githubCenterText($title, 260), 'status' => githubCenterText($status, 40),
             'url' => str_starts_with($link, 'https://github.com/' . $repo . '/') ? $link : '',
             'number' => isset($row['number']) ? (int) $row['number'] : null,
-            'sha' => $kind === 'branches' && productionSha($row['commit']['sha'] ?? '') ? $row['commit']['sha'] : null,
+            'sha' => $sha, 'ref' => githubCenterText((string) $ref, 260),
+            'updatedAt' => githubCenterText((string) $date, 40),
+            'attempt' => $kind === 'runs' && is_int($row['run_attempt'] ?? null) ? $row['run_attempt'] : null,
             'runId' => $kind === 'runs' && is_int($row['id'] ?? null) ? $row['id'] : null,
             'controllable' => $kind === 'runs' && githubCenterControllableRun($row),
             'workflowPath' => $kind === 'workflows' && is_string($row['path'] ?? null)
@@ -219,6 +240,7 @@ function githubCenterPage(string $kind, int $page): array
         ];
     }
     return ['repository' => $repo, 'repositoryId' => $info['id'], 'branch' => $info['default_branch'],
+        'visibility' => $public ? 'public' : 'private',
         'rows' => $rows, 'next' => count($items) === 15 && $page < 100];
 }
 
@@ -296,7 +318,7 @@ function githubCenterDetail(array $input, ?callable $api = null): array
                 'url' => 'https://github.com/' . $repo . '/commit/' . $entry['sha']];
         }
         $files = $result['files'] ?? [];
-        return ['status' => githubCenterText((string) ($result['status'] ?? ''), 24),
+        return ['repositoryId' => $source['repositoryId'], 'status' => githubCenterText((string) ($result['status'] ?? ''), 24),
             'ahead' => (int) ($result['ahead_by'] ?? 0), 'behind' => (int) ($result['behind_by'] ?? 0),
             'files' => githubCenterFiles($files), 'commits' => $commits,
             'limited' => count($files) > 20 || (int) ($result['total_commits'] ?? 0) > count($commits),
@@ -326,7 +348,9 @@ function githubCenterDetail(array $input, ?callable $api = null): array
         ($fresh['base']['sha'] ?? '') !== $baseSha || ($fresh['head']['sha'] ?? '') !== $headSha)
         throw new ProductionUpdateFailure('read_pull_request', 'github_pull_changed', 409);
     $total = (int) ($pull['changed_files'] ?? 0);
-    return ['revision' => $key, 'head' => $headSha, 'base' => $baseSha, 'total' => $total,
+    return ['repositoryId' => $source['repositoryId'], 'number' => $number,
+        'state' => $fresh['state'] ?? null, 'merged' => $fresh['merged'] ?? null,
+        'revision' => $key, 'head' => $headSha, 'base' => $baseSha, 'total' => $total,
         'files' => githubCenterFiles($files), 'next' => count($files) === 20 && $page < 150 && ($page * 20 < $total),
         'url' => 'https://github.com/' . $repo . '/pull/' . $number . '/files'];
 }
@@ -359,13 +383,19 @@ function githubCenterRun(int $runId, ?callable $api = null): array
         if (!is_int($job['id'] ?? null) || ($job['run_id'] ?? null) !== $runId) continue;
         $steps = [];
         foreach (array_slice($job['steps'] ?? [], 0, 25) as $step)
-            $steps[] = ['name' => substr((string) ($step['name'] ?? ''), 0, 160),
-                'status' => substr((string) ($step['conclusion'] ?? $step['status'] ?? ''), 0, 35)];
-        $jobs[] = ['name' => substr((string) ($job['name'] ?? ''), 0, 160),
-            'status' => substr((string) ($job['conclusion'] ?? $job['status'] ?? ''), 0, 35),
+            $steps[] = ['name' => githubCenterText((string) ($step['name'] ?? ''), 160),
+                'status' => githubCenterText((string) ($step['conclusion'] ?? $step['status'] ?? ''), 35)];
+        $jobs[] = ['name' => githubCenterText((string) ($job['name'] ?? ''), 160),
+            'status' => githubCenterText((string) ($job['conclusion'] ?? $job['status'] ?? ''), 35),
             'url' => $url . '/job/' . $job['id'], 'steps' => $steps];
     }
-    return ['url' => $url, 'jobs' => $jobs, 'total' => (int) ($response['total_count'] ?? 0)];
+    return ['url' => $url, 'jobs' => $jobs, 'total' => (int) ($response['total_count'] ?? 0),
+        'repositoryId' => $source['repositoryId'], 'runId' => $runId, 'sha' => $run['head_sha'] ?? null,
+        'attempt' => $run['run_attempt'] ?? null,
+        'pullRequestCheck' => githubCenterControllableRun($run) && ($run['conclusion'] ?? null) === 'failure',
+        'attemptBound' => isset($run['run_attempt']) && !empty($jobs) && count($jobs) === count($response['jobs']) &&
+            !array_filter($response['jobs'], static fn($job) => ($job['run_attempt'] ?? null) !== $run['run_attempt'] ||
+                ($job['head_sha'] ?? null) !== ($run['head_sha'] ?? null))];
 }
 
 function githubCenterWrite(string $input, ?callable $api = null): array
@@ -660,7 +690,7 @@ function productionObserveRun(array $run, bool $withJournal = false): array
     if (!isset($run['runId'], $run['attempt'])) return $run;
     $file = PRODUCTION_UPDATE_STATE . '/runs/' . $run['runId'] . '-' . $run['attempt'];
     if (productionActive($run['status']) || !isset($run['outcome']) ||
-        in_array($run['outcome'], ['success_unverified', 'post_verification_pending', 'recovery_coordinator_pending'], true)) {
+        in_array($run['outcome'], ['success_unverified', 'post_verification_pending', 'recovery_coordinator_pending', 'recovery_required'], true)) {
         $event = productionRead($file . '.json');
         $release = ($event['phase'] ?? '') === 'post_verification_pending' && function_exists('updateReleaseState')
             ? updateReleaseState() : [];
@@ -682,9 +712,58 @@ function productionObserveRun(array $run, bool $withJournal = false): array
     return $run;
 }
 
+function productionRecoveryRecord(string $path): array
+{
+    $st = @lstat($path);
+    if (!$st || $st['uid'] !== 0 || ($st['mode'] & 0170077) !== 0100000 ||
+        $st['size'] > 262144 || $st['nlink'] !== 1) return [];
+    return productionRead($path);
+}
+
+function productionRecoveryView(array $event, array $source, array $ticket): ?array
+{
+    // Never forward the private transaction journal, raw errors, backup paths or CI credentials.
+    if (($event['environment'] ?? '') !== 'production' ||
+        ($event['repositoryId'] ?? 0) < 1 || ($event['repositoryId'] ?? 0) !== ($source['repositoryId'] ?? null) ||
+        ($event['repository'] ?? '') !== ($source['repository'] ?? null) ||
+        !preg_match('/^[a-f0-9]{32}$/D', (string) ($event['transaction'] ?? '')) ||
+        !preg_match('/^[1-9][0-9]{0,15}$/D', (string) ($event['runId'] ?? '')) ||
+        !preg_match('/^[1-9][0-9]{0,3}$/D', (string) ($event['attempt'] ?? '')) ||
+        !productionSha((string) ($event['targetSha'] ?? '')) || !productionSha((string) ($event['baselineSha'] ?? '')) ||
+        !in_array($event['attempts'] ?? null, [0, 1, 2], true) ||
+        !in_array($event['mode'] ?? '', ['observe', 'confirm', 'restore', 'queue'], true) ||
+        !in_array($event['phase'] ?? '', ['active', 'rolled_back', 'checking', 'confirming', 'restoring',
+            'blocked', 'waiting_ci', 'waiting', 'providers_verified', 'fleet_verified', 'writers_fenced',
+            'post_verification_pending', 'needs_restore', 'would_confirm', 'would_restore'], true)) return null;
+    $view = array_intersect_key($event, array_flip(['repositoryId', 'repository', 'transaction', 'mode', 'phase',
+        'targetSha', 'baselineSha', 'attempts']));
+    $view['runId'] = (int) $event['runId'];
+    $view['attempt'] = (int) $event['attempt'];
+    $view['alert'] = ($event['alert'] ?? false) === true;
+    foreach (['observedAt', 'nextCheck'] as $key) {
+        $at = is_string($event[$key] ?? null) ? strtotime($event[$key]) : false;
+        $view[$key] = $at ? gmdate('c', $at) : null;
+    }
+    if (!$view['observedAt']) return null;
+    $view['sourceSha'] = productionSha((string) ($event['sourceSha'] ?? '')) ? $event['sourceSha'] : null;
+    foreach (['reason' => $event['reason'] ?? '', 'failure' => $event['failure']['reason'] ?? '',
+              'step' => $event['failure']['step'] ?? ''] as $key => $value) {
+        $view[$key] = is_string($value) && preg_match('/^[a-z0-9_:-]{1,100}$/D', $value) ? $value : null;
+    }
+    if (($ticket['state'] ?? '') === 'waiting' && ($ticket['environment'] ?? '') === 'production' &&
+        ($ticket['repository'] ?? '') === $view['repository'] && ($ticket['repositoryId'] ?? 0) === $view['repositoryId'] &&
+        ($ticket['transaction'] ?? '') === $view['transaction'] && ($ticket['created'] ?? 0) >= time() - 1800 &&
+        productionSha((string) ($ticket['sha'] ?? ''))) $view['pendingSha'] = $ticket['sha'];
+    return $view;
+}
+
 function productionObserveRuns(array $snapshot): array
 {
     $snapshot['runs'] = array_map(static fn ($run) => productionObserveRun($run, true), $snapshot['runs'] ?? []);
+    $event = productionRecoveryRecord(PRODUCTION_UPDATE_STATE . '/source-recovery.json');
+    $recovery = productionRecoveryView($event, $snapshot,
+        productionRecoveryRecord('/var/lib/quangit-release/aws-source/pending-deploy.json'));
+    if ($recovery) $snapshot['recovery'] = $recovery;
     return $snapshot;
 }
 
@@ -825,6 +904,12 @@ function productionDispatch(string $target, callable $releaseState): array
             if (productionActive($run['status'])) {
                 return ['started' => false, 'reason' => 'already_running', 'job' => $run];
             }
+        }
+        $recovery = productionRecoveryView(
+            productionRecoveryRecord(PRODUCTION_UPDATE_STATE . '/source-recovery.json'), $source, []);
+        if ($recovery && !in_array($recovery['phase'], ['active', 'rolled_back'], true) &&
+            ($recovery['mode'] !== 'queue' || $recovery['phase'] === 'blocked')) {
+            throw new ProductionUpdateFailure('check_deploy_sha', 'unfinished_release_requires_recovery', 409);
         }
         $file = PRODUCTION_UPDATE_STATE . '/dispatch.json';
         $pending = productionPending(productionRead($file), $runs, $source);

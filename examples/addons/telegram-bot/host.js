@@ -111,7 +111,24 @@ module.exports = host => {
   const webhook = host.express.Router();
   const broadcasts = new Set();
   let cachedBot = null;
-  const read = async () => (await Settings.findById("bot").select("+token +secret").lean()) || {};
+  // A legacy token can belong to Login or Core. Keep settings accessible but
+  // isolate the conflicting identity from both inbound and outbound traffic.
+  let blockedIdentity = null;
+  const identity = token => String(token || "").split(":")[0];
+  const restricted = token => blockedIdentity !== null && identity(token) === blockedIdentity;
+  const readRaw = async () => (await Settings.findById("bot").select("+token +secret").lean()) || {};
+  const denied = async token =>
+    host.services.telegramWebhook?.authorized
+      ? !(await host.services.telegramWebhook.authorized(token))
+      : restricted(token);
+  const read = async () => {
+    const settings = await readRaw();
+    if (settings.token && host.services.telegramWebhook?.authorized) {
+      settings.blocked = await denied(settings.token);
+      blockedIdentity = settings.blocked ? identity(settings.token) : null;
+    }
+    return settings;
+  };
   const generation = settings =>
     crypto
       .createHash("sha256")
@@ -122,6 +139,7 @@ module.exports = host => {
     chatId: value.chatId || "",
     commands: value.commands || [],
     hasToken: Boolean(value.token),
+    ...((value.blocked ?? restricted(value.token)) && { ownershipConflict: true }),
     ownerIds: value.ownerIds || [],
     autoReply: value.autoReply !== false,
     welcomeText: value.welcomeText || "",
@@ -166,6 +184,7 @@ module.exports = host => {
     }`;
   };
   async function call(settings, method, payload = {}, options = {}) {
+    if (settings.token && (await denied(settings.token))) throw new AppError(409, "telegram.conflict");
     if (!settings.token) throw fail("tokenRequired");
     let result;
     let response;
@@ -319,14 +338,24 @@ module.exports = host => {
     route(async (req, res) => {
       const current = await read();
       const clean = v.settings(req.body || {}, current);
+      if (clean.token) await host.services.telegramWebhook?.reserve(clean.token);
       const secret =
         current.token === clean.token && current.secret ? current.secret : crypto.randomBytes(32).toString("hex");
       await Settings.findOneAndUpdate(
-        { _id: "bot" },
+        {
+          _id: "bot",
+          ...(host.services.telegramWebhook?.authorized && {
+            token: current.token ?? null,
+            secret: current.secret ?? null
+          })
+        },
         { $set: { ...clean, secret } },
         { upsert: true, runValidators: true }
       );
+      if (restricted(clean.token)) blockedIdentity = null;
       if (current.token && current.token !== clean.token) {
+        if (!restricted(current.token) && current.token.split(":")[0] !== clean.token?.split(":")[0])
+          await host.services.telegramWebhook?.release(current.token);
         cachedBot = null;
         await Promise.all([
           Update.deleteMany(recordsFor(current)),
@@ -724,7 +753,8 @@ module.exports = host => {
         try {
           const parsed = new URL(result.url);
           parsed.username = parsed.password = parsed.search = parsed.hash = "";
-          url = cleanText(parsed.href, settings, 2048);
+          if (!/^\/api\/integrations\/telegram(?:-bot)?\/webhook\//i.test(parsed.pathname))
+            url = cleanText(parsed.href, settings, 2048);
         } catch {
           url = "";
         }
@@ -745,6 +775,9 @@ module.exports = host => {
       const base = String(process.env.APP_URL || "").replace(/\/$/, "");
       if (!/^https:\/\//.test(base)) throw fail("httpsRequired");
       const url = new URL("/share/telegram-bot/webhook", base).href;
+      await host.services.telegramWebhook?.reserve(settings.token);
+      const previous = await call(settings, "getWebhookInfo");
+      if (typeof previous?.url !== "string" || (previous.url && previous.url !== url)) throw fail("webhookConflict");
       await call(settings, "setWebhook", { url, secret_token: settings.secret, allowed_updates: UPDATE_TYPES });
       await audit(req, "webhook_enable");
       changed();
@@ -754,7 +787,13 @@ module.exports = host => {
   api.delete(
     "/webhook",
     route(async (req, res) => {
-      await call(await read(), "deleteWebhook");
+      const settings = await read();
+      await host.services.telegramWebhook?.reserve(settings.token);
+      const previous = await call(settings, "getWebhookInfo");
+      const base = String(process.env.APP_URL || "").replace(/\/$/, "");
+      if (!/^https:\/\//.test(base) || previous?.url !== new URL("/share/telegram-bot/webhook", base).href)
+        throw fail("webhookConflict");
+      await call(settings, "deleteWebhook");
       await audit(req, "webhook_disable");
       changed();
       res.apiSuccess();
@@ -898,6 +937,8 @@ module.exports = host => {
       const supplied = String(req.get("x-telegram-bot-api-secret-token") || "");
       const expected = settings.secret || "";
       if (
+        !settings.token ||
+        (settings.blocked ?? restricted(settings.token)) ||
         !expected ||
         Buffer.byteLength(supplied) !== Buffer.byteLength(expected) ||
         !crypto.timingSafeEqual(Buffer.from(supplied), Buffer.from(expected))
@@ -989,13 +1030,29 @@ module.exports = host => {
     webhook,
     init: async () => {
       await Promise.all(models.map(model => model.init()));
+      if (host.services.telegramWebhook) {
+        const { token } = await readRaw();
+        if (token) {
+          try {
+            await host.services.telegramWebhook.reserve(token);
+            blockedIdentity = null;
+          } catch (error) {
+            if (error?.i18nKey !== "telegram.conflict") throw error;
+            blockedIdentity = identity(token);
+            cachedBot = null;
+            host.services.logger?.warn("telegram_bot.ownership_conflict", { addon: "telegram-bot" });
+          }
+        }
+      }
     },
     stop: async () => {
       for (const controller of broadcasts) controller.abort();
       cachedBot = null;
     },
     removeData: async () => {
+      const { token } = await read();
       await Promise.all(models.map(model => model.deleteMany({})));
+      if (token && !restricted(token)) await host.services.telegramWebhook?.release(token);
       cachedBot = null;
     }
   };

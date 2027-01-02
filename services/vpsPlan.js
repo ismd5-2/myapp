@@ -1,5 +1,6 @@
 "use strict";
 const crypto = require("node:crypto");
+const { utils } = require("ssh2");
 const PLANS = {
   add: [
     ["preflight", 5],
@@ -63,7 +64,8 @@ const PLANS = {
 const terminal = new Set(["succeeded", "failed", "cancelled"]);
 const id = value => typeof value === "string" && /^[a-f0-9]{24}$/.test(value);
 const sha = value => typeof value === "string" && /^[a-f0-9]{40}$/.test(value);
-const invalid = code => Object.assign(new Error(code), { code, statusCode: 400, i18nKey: "errors.validation" });
+const invalid = (code, i18nKey = "errors.validation") =>
+  Object.assign(new Error(code), { code, statusCode: 400, i18nKey });
 const fingerprint = value => typeof value === "string" && /^SHA256:[a-zA-Z0-9+/]{43}$/.test(value);
 function plan(action) {
   if (!PLANS[action]) throw invalid("invalid_action");
@@ -122,10 +124,10 @@ function connection(input) {
     !Number.isInteger(port) ||
     port < 1 ||
     port > 65535 ||
-    !/^[a-z_][a-z0-9_-]{0,31}$/.test(username) ||
-    !fingerprint(input?.fingerprint)
+    !/^[a-z_][a-z0-9_-]{0,31}$/.test(username)
   )
-    throw invalid("invalid_connection");
+    throw invalid("invalid_connection", "vps.errors.invalid_connection");
+  if (!fingerprint(input?.fingerprint)) throw invalid("invalid_connection", "vps.errors.invalid_fingerprint");
   return { address, port, username, fingerprint: input.fingerprint };
 }
 function credential(input) {
@@ -138,9 +140,12 @@ function credential(input) {
     (password && privateKey) ||
     Buffer.byteLength(password + privateKey + passphrase + sudoPassword) > 65536
   )
-    throw invalid("bootstrap_credential_required");
-  if (privateKey && !require("ssh2").utils.parseKey(privateKey, passphrase || undefined)?.getPublicSSH)
-    throw invalid("invalid_private_key");
+    throw invalid("bootstrap_credential_required", "vps.errors.bootstrap_credential_required");
+  if (privateKey) {
+    const parsed = utils.parseKey(privateKey, passphrase || undefined);
+    const key = Array.isArray(parsed) ? parsed[0] : parsed;
+    if (!key?.isPrivateKey?.()) throw invalid("invalid_private_key", "vps.errors.invalid_private_key");
+  }
   return {
     ...(password ? { password } : { privateKey, ...(passphrase ? { passphrase } : {}) }),
     ...(sudoPassword ? { sudoPassword } : {})

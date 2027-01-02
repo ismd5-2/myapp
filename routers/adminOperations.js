@@ -57,6 +57,26 @@ for (const action of ["capacity-reserve", "capacity-release", "cleanup-preview",
     res.apiSuccess(await capacity.act(req, req.params.id, action, req.body || {}))
   );
 }
+const manager = require("../services/redisManager");
+const recentAuth = require("../middleware/recentAuth");
+const managerLimit = require("../middleware/rateLimit")({
+  scope: "admin-redis-manager",
+  store: "memory",
+  max: 180,
+  exemptAdmin: false,
+  keyBy: req => String(req.user._id)
+});
+router.get("/redis-manager", check("redis.read"), (req, res) => res.apiSuccess(manager.profiles(req)));
+for (const operation of manager.operations) {
+  const sensitive = ["apply", "backup", "export", "console", "scheduleSave"].includes(operation);
+  router.post(
+    "/redis-manager/" + operation,
+    check("redis.read"),
+    managerLimit,
+    ...(sensitive ? [recentAuth] : []),
+    async (req, res) => res.apiSuccess(await manager.dispatch(req, operation))
+  );
+}
 router.get("/redis/server", check("cache.read"), async (req, res) =>
   res.apiSuccess(require("../services/adminOperations").snapshot(req.user).sections.redis)
 );
@@ -83,16 +103,28 @@ router.get("/redis/history", check("cache.read"), async (req, res) => {
     }))
   });
 });
-router.get("/redis/keys", check("cache.read"), async (req, res) =>
-  res.apiSuccess(await require("../services/redisInspector").scan(req.query, req.user._id))
-);
-router.post("/redis/detail", check("cache.inspect"), async (req, res) =>
+// The earlier Cache panel must not reveal managed or protected keys.
+const keyPolicy = require("../services/redisManager/policy");
+function ordinaryKey(req, res, next) {
+  keyPolicy.ordinary(req.body?.key);
+  next();
+}
+router.get("/redis/keys", check("cache.read"), async (req, res) => {
+  const page = await require("../services/redisInspector").scan(req.query, req.user._id);
+  for (const row of page.items) {
+    if (keyPolicy.classify(row.key).kind === "data" && !row.sensitive) continue;
+    row.key = "••• " + keyPolicy.hash(row.key).slice(0, 10);
+    row.restricted = true;
+  }
+  res.apiSuccess(page);
+});
+router.post("/redis/detail", check("cache.inspect"), ordinaryKey, async (req, res) =>
   res.apiSuccess(await require("../services/redisInspector").detail(req, req.body || {}))
 );
-router.post("/redis/preview", check("cache.write"), async (req, res) =>
+router.post("/redis/preview", check("cache.write"), ordinaryKey, recentAuth, async (req, res) =>
   res.apiSuccess(await require("../services/redisInspector").preview(req, req.body || {}))
 );
-router.post("/redis/apply/:id", check("cache.write"), async (req, res) =>
+router.post("/redis/apply/:id", check("cache.write"), ordinaryKey, recentAuth, async (req, res) =>
   res.apiSuccess(await require("../services/redisInspector").apply(req, req.params.id, req.body || {}))
 );
 router.get("/database/performance", check("database.performance.read"), async (req, res) =>

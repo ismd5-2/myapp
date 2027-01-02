@@ -16,8 +16,19 @@ const taskIds = z
   .refine(ids => new Set(ids).size === ids.length);
 const observations = require("./observations");
 const extensions = require("./extensions");
+const apps = require("./apps");
+const limits = require("./limits");
 const mika = require("../mika/delegation");
+const requests = require("./requests");
+const facebook = require("../facebook/delegation");
+const zalo = require("../zaloBot/delegation");
+const peer = require("./chatgpt/peer");
 const scopes = Object.freeze({
+  chatgpt_exchange: "mcp.chatgpt.exchange",
+  ...facebook.scopes,
+  ...zalo.scopes,
+  ...zalo.telegram.scopes,
+  ...requests.scopes,
   mika_task_propose: "mcp.mika.propose",
   mika_task_status: "mcp.mika.status",
   mika_task_cancel: "mcp.mika.cancel",
@@ -83,7 +94,17 @@ const definitions = {
 };
 const bundleTools = Object.keys(definitions).filter(name => name !== "addon_report");
 const names = client =>
-  client.tool === "mika_task_propose" ? mika.tools : client.tool === "bundle" ? client.tools || [] : [client.tool];
+  client.tool === zalo.telegram.tool
+    ? zalo.telegram.granted(client)
+    : client.tool === facebook.tool
+      ? facebook.granted(client)
+      : client.tool === zalo.tool
+        ? zalo.granted(client)
+        : client.tool === "mika_task_propose"
+          ? mika.tools
+          : client.tool === "bundle"
+            ? client.tools || []
+            : [client.tool];
 const scope = client =>
   names(client)
     .map(name => scopes[name])
@@ -94,6 +115,7 @@ function single(client, name) {
 function bundleAllowed(user, client) {
   const tools = names(client);
   return (
+    limits.live(client) &&
     !!tools.length &&
     tools.every(name => bundleTools.includes(name) && permitted(user, name)) &&
     (client.durationHours === 8 || permissions.can(user, "system.write"))
@@ -105,8 +127,15 @@ const annotations = Object.freeze({
   idempotentHint: true,
   openWorldHint: false
 });
-function permitted(user, tool) {
+function permitted(user, tool, facebookChannels) {
   if (!permissions.can(user, "mcp.write")) return false;
+  if (tool === peer.tool)
+    return user.role === "admin" && permissions.can(user, "system.write") && permissions.can(user, "secrets.write");
+  if (tool === facebook.tool)
+    return facebook.eligible(user) && (facebookChannels || facebook.available(user)).length > 0;
+  if (tool === zalo.tool) return zalo.permit(user);
+  if (tool === zalo.telegram.tool) return zalo.telegram.permit(user);
+  if (requests.has(tool)) return requests.actions[tool].grants.every(g => permissions.can(user, g));
   if (Object.hasOwn(observations.tools, tool)) return observations.allowed(user, tool);
   if (tool === "mika_task_propose") return mika.permitted(user);
   switch (tool) {
@@ -186,11 +215,22 @@ async function selection(user, client) {
   return { binding: createHash("sha256").update(JSON.stringify(identity)).digest("hex"), docs: values.map(v => v.doc) };
 }
 async function authorized(user, client) {
+  if (!limits.live(client)) return false;
   if (client.tool === "bundle") {
     if (!bundleAllowed(user, client)) return false;
     return (await Promise.all(names(client).map(name => authorized(user, single(client, name))))).every(Boolean);
   }
+  if (client.tool === facebook.tool) return facebook.permittedNow(user, client);
   if (!permitted(user, client.tool)) return false;
+  if (client.tool === zalo.tool) return !!(await zalo.resolve(user, client));
+  if (client.tool === zalo.telegram.tool) return !!(await zalo.telegram.resolve(user, client));
+  if (requests.has(client.tool))
+    return (
+      String(client.owner) === String(user._id) &&
+      !!client.binding &&
+      !!client.actionRevision &&
+      !!client.operationsRevision
+    );
   if (client.tool === "mika_task_propose") return !!(await mika.resolve(user, client));
   if (client.tool === "addon_report")
     return (
@@ -200,6 +240,7 @@ async function authorized(user, client) {
     );
   if (Object.hasOwn(observations.tools, client.tool))
     return !!client.owner && String(client.owner) === String(user._id);
+  if (client.tool === peer.tool) return !!client.operationsRevision && String(client.owner) === String(user._id);
   if (client.tool === send) return !!client.owner && String(client.owner) === String(user._id);
   if (client.tool === "system_health" || client.tool === "system_version") return true;
   const picked = await selection(user, client);
@@ -218,14 +259,16 @@ function taskState(doc, user, now) {
   });
 }
 async function read(user, client, args, now = Date.now) {
-  if (!Object.hasOwn(definitions, client.tool) || !permitted(user, client.tool)) return null;
+  if (!limits.live(client) || !Object.hasOwn(definitions, client.tool) || !permitted(user, client.tool)) return null;
   const { inputSchema, outputSchema } = definitions[client.tool];
   if (!inputSchema.safeParse(args).success) return null;
   if (client.tool === "addon_report")
     return client.owner && String(client.owner) === String(user._id) ? extensions.read(client) : null;
   if (Object.hasOwn(observations.tools, client.tool)) {
     if (!client.owner || String(client.owner) !== String(user._id)) return null;
-    const result = await observations.tools[client.tool].read(user, args, now());
+    const result = client.targetRef
+      ? await limits.restricted(observations.tools, user, client, args, now())
+      : await observations.tools[client.tool].read(user, args, now(), client);
     return result ? outputSchema.parse(result) : null;
   }
   if (client.tool === "system_health") {
@@ -262,19 +305,24 @@ function register(server, user, client, beforeSend) {
     for (const name of names(client)) register(server, user, single(client, name), beforeSend);
     return;
   }
+  if (client.tool === facebook.tool) return facebook.register(server, user, client, beforeSend);
   if (!permitted(user, client.tool)) throw new Error("unavailable");
+  if (client.tool === zalo.tool) return zalo.register(server, user, client, beforeSend);
+  if (client.tool === zalo.telegram.tool) return zalo.telegram.register(server, user, client, beforeSend);
+  if (client.tool === peer.tool) return peer.register(server, user, client, beforeSend);
   if (client.tool === "mika_task_propose") return mika.register(server, user, client, beforeSend);
-  if (client.tool === "task_retry_request") {
+  if (client.tool === "task_retry_request" || requests.has(client.tool)) {
     server.registerTool(
       client.tool,
       {
         description:
+          requests.actions[client.tool]?.description ??
           "Propose retrying verification of the one registered backup task. Only the owner may approve it in Admin. Reuse eventId on retries. No restore.",
         annotations: { ...annotations, readOnlyHint: false, openWorldHint: true },
         inputSchema: z.strictObject({ eventId: z.string().regex(/^[a-zA-Z0-9._-]{1,80}$/) }),
         outputSchema: z.strictObject({
           id: z.string().regex(/^[a-f0-9]{64}$/),
-          state: z.enum(["pending", "expired", "declined", "running", "done", "invalid", "unknown"]),
+          state: z.enum(["pending", "expired", "declined", "running", "done", "reviewed", "invalid", "unknown"]),
           expiresAt: z.iso.datetime()
         })
       },
@@ -320,6 +368,7 @@ function register(server, user, client, beforeSend) {
     client.tool,
     {
       ...definitions[client.tool],
+      ...apps.metadata(client.tool),
       annotations: client.tool === "dns_list" ? { ...annotations, openWorldHint: true } : annotations
     },
     async args => {

@@ -12,6 +12,7 @@ const auditLogSchema = new mongoose.Schema(
     target: { type: String, default: "", trim: true, maxlength: 240 },
     requestId: { type: String, default: "", trim: true, maxlength: 160 },
     ip: { type: String, default: "", trim: true, maxlength: 80 },
+    deviceHints: { model: String, platformVersion: String },
     userAgent: { type: String, default: "", maxlength: 500 },
     before: { type: mongoose.Schema.Types.Mixed, default: null },
     after: { type: mongoose.Schema.Types.Mixed, default: null },

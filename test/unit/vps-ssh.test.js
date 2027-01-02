@@ -148,7 +148,14 @@ test("SSH commands have a deadline, output budget and abort semantics", async ()
 });
 test("sudo passwords survive validated credential storage while malformed private keys are rejected", () => {
   assert.deepEqual(plan.credential({ password, sudoPassword: "sudo-test" }), { password, sudoPassword: "sudo-test" });
-  assert.throws(() => plan.credential({ privateKey: "bad" }), { code: "invalid_private_key" });
+  assert.throws(() => plan.credential({}), { i18nKey: "vps.errors.bootstrap_credential_required" });
+  const encrypted = utils.generateKeyPairSync("ed25519", { cipher: "aes256-ctr", passphrase: password, rounds: 1 });
+  for (const privateKey of ["bad", clientKey.publicKey, encrypted.private])
+    assert.throws(() => plan.credential({ privateKey }), {
+      code: "invalid_private_key",
+      i18nKey: "vps.errors.invalid_private_key"
+    });
+  assert.equal(plan.credential({ privateKey: encrypted.private, passphrase: password }).passphrase, password);
   assert.ok(plan.credential({ privateKey: clientKey.privateKey }).privateKey);
 });
 test("managed SSH key generation rejects malformed encoder output before storing or installing an identity", t => {

@@ -22,6 +22,11 @@ window.renderApiManagement = async (host, vi, has, isActive = () => true) => {
   host.append(root);
   const docs = node("a", App.t("open_api.title"), "btn btn-sm btn-light-primary mb-4");
   docs.href = "/open-api";
+  if (state.realtimeConfigured) {
+    const rt = node("a", App.t("rt.title"), "btn btn-sm btn-light-primary me-3 mb-4");
+    rt.href = "/admin?tab=core&coreTab=pusher";
+    root.append(rt);
+  }
   docs.target = "_blank";
   docs.rel = "noopener";
   root.append(
@@ -282,11 +287,7 @@ window.renderApiManagement = async (host, vi, has, isActive = () => true) => {
           editing = item._id;
           controls.name.value = item.name;
           controls.rateLimit.value = item.rateLimit;
-          controls.expiresAt.value = item.expiresAt
-            ? new Date(new Date(item.expiresAt).getTime() - new Date(item.expiresAt).getTimezoneOffset() * 60000)
-                .toISOString()
-                .slice(0, 16)
-            : "";
+          controls.expiresAt.value = App.siteTime.localInput(item.expiresAt);
           scopeInputs.forEach(input => (input.checked = item.scopes.includes(input.value)));
           cancel.hidden = false;
           save.textContent = App.t("addons.public_note_save");
@@ -375,7 +376,7 @@ window.renderApiManagement = async (host, vi, has, isActive = () => true) => {
         const values = {
           name: controls.name.value,
           scopes: scopeInputs.filter(input => input.checked).map(input => input.value),
-          expiresAt: controls.expiresAt.value ? new Date(controls.expiresAt.value).toISOString() : null,
+          expiresAt: controls.expiresAt.value ? App.siteTime.inputISO(controls.expiresAt.value) : null,
           rateLimit: Number(controls.rateLimit.value)
         };
         if (!editing && !(await App.ensureRecentAuth())) return;

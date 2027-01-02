@@ -31,6 +31,7 @@ function locks() {
   };
 }
 function defenseFixture(values = {}, database) {
+  const zaloSignals = new (require("node:events").EventEmitter)();
   let now = 1000000,
     sequence = 0;
   const rows = database || new Map(),
@@ -137,6 +138,7 @@ function defenseFixture(values = {}, database) {
       }
       if (id === "./quarantineEscalation") return require("../../services/quarantineEscalation");
       if (id === "../models/SecurityDefenseEvent") return { db: { readyState: 1 }, create: async x => events.push(x) };
+      if (id === "./zaloBot/signals") return zaloSignals;
       if (id === "./cloudflareDefense") return cf;
       if (id === "./realtime") return { emitLocalPermission() {} };
       throw Error(id);
@@ -204,6 +206,7 @@ function defenseFixture(values = {}, database) {
   }
   return {
     defense,
+    zaloSignals,
     config,
     cf,
     rows,

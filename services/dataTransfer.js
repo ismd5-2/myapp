@@ -10,6 +10,7 @@ const permissions = require("./permissionEngine");
 const features = require("./featureFlags");
 const layout = require("./siteLayout");
 const site = require("./siteSettings");
+const siteTime = require("./siteTime");
 const tasks = require("./systemTasks");
 const audit = require("./audit");
 const realtime = require("./realtime");
@@ -33,7 +34,9 @@ const SITE_FIELDS = Object.freeze({
   appName: ["app_name", "string", 120],
   description: ["siteDescription", "string", 500],
   theme: ["site_theme", "string", 10],
-  language: ["site_language", "string", 10],
+  language: ["site_language", "string", 12],
+  timeZone: ["site_time_zone", "string", 80],
+  dateTimeFormat: ["site_date_time_format", "string", 32],
   announcementEnabled: ["site_announcement_enabled", "boolean"],
   announcementTitle: ["site_announcement_title", "string", 160],
   announcementContent: ["site_announcement_content", "string", 64000],
@@ -134,9 +137,13 @@ function normalize(resource, input) {
     if (input.key !== "site") invalid();
     const result = { key: "site" };
     for (const [field, [, type, max]] of Object.entries(SITE_FIELDS)) {
+      // Old bundles predate site-wide time settings. Leave those keys untouched on import.
+      if ((field === "timeZone" || field === "dateTimeFormat") && !Object.hasOwn(input, field)) continue;
       if (typeof input[field] !== type) invalid();
       result[field] = type === "string" ? text(input[field], max, field === "appName") : input[field];
     }
+    if (result.timeZone !== undefined && !siteTime.validZone(result.timeZone)) invalid();
+    if (result.dateTimeFormat !== undefined && !siteTime.formats.includes(result.dateTimeFormat)) invalid();
     if (!site.THEMES.includes(result.theme) || !site.LANGUAGES.includes(result.language)) invalid();
     return result;
   }
@@ -190,11 +197,13 @@ function before(entry, doc) {
 }
 function entriesFor(resource, value) {
   if (resource !== "site") return [{ resource, key: value.key, value }];
-  const entries = Object.entries(SITE_FIELDS).map(([field, [key]]) => ({
-    resource,
-    key,
-    value: { key, value: value[field] }
-  }));
+  const entries = Object.entries(SITE_FIELDS)
+    .filter(([field]) => Object.hasOwn(value, field))
+    .map(([field, [key]]) => ({
+      resource,
+      key,
+      value: { key, value: value[field] }
+    }));
   entries.push({ resource, key: "site_title", value: { key: "site_title", value: value.appName } });
   return entries;
 }
@@ -511,6 +520,8 @@ async function exportBundle(req, resources, filter) {
               description: value.description,
               theme: value.theme,
               language: value.language,
+              timeZone: value.timeZone,
+              dateTimeFormat: value.dateTimeFormat,
               announcementEnabled: value.announcement.enabled,
               announcementTitle: value.announcement.title,
               announcementContent: value.announcement.content,

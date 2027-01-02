@@ -1,0 +1,36 @@
+<resources>
+    <string name="cfg_keys">Configuration keys</string>
+    <string name="cfg_changes">Configuration history</string>
+    <string name="cfg_languages">Languages</string>
+    <string name="cfg_mail">SMTP configuration</string>
+    <string name="cfg_missing">Missing translations</string>
+    <string name="cfg_review">Pending review</string>
+    <string name="cfg_stored">Stored settings</string>
+    <string name="cfg_defaults">Default values</string>
+    <string name="cfg_sensitive">Sensitive</string>
+    <string name="cfg_public">Public</string>
+    <string name="cfg_clock">Website time and date</string>
+    <string name="cfg_zone">Time zone</string>
+    <string name="cfg_zone_hint">Enter UTC or a city name such as Ho_Chi_Minh</string>
+    <string name="cfg_sample">Preview · %1$s</string>
+    <string name="cfg_save">Save time settings</string>
+    <string name="cfg_confirm">Apply website time settings?</string>
+    <string name="cfg_effect">This affects dates on the website and in email. API timestamps remain in UTC.</string>
+    <string name="cfg_yes">Configured</string>
+    <string name="cfg_no">Not set</string>
+    <string name="cfg_default_lang">Default language</string>
+    <string name="cfg_progress">Translated · %1$d of %2$d</string>
+    <string name="cfg_remaining">Missing · %1$d · Pending review · %2$d</string>
+    <string name="cfg_port">SMTP port · %1$d</string>
+    <string name="cfg_tls">Immediate TLS enabled</string>
+    <string name="cfg_starttls">Immediate TLS disabled</string>
+    <string name="cfg_host">Host · %1$s</string>
+    <string name="cfg_user">Username · %1$s</string>
+    <string name="cfg_password">Password · %1$s</string>
+    <string name="cfg_sender">Sender address · %1$s</string>
+    <string name="cfg_mail_hint">These checks only show which fields are set. See SMTP history for connection checks.</string>
+    <string name="cfg_type">Type · %1$s · Revision · %2$d</string>
+    <string name="cfg_count">Changed keys · %1$d</string>
+    <string name="cfg_less">Show fewer keys</string>
+    <string name="cfg_more">Show all keys</string>
+</resources>

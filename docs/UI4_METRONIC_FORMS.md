@@ -21,6 +21,12 @@ Call `App.forms.mount(fragment)` after adding async controls, and `App.forms.unm
 
 Registration and profile-name forms are the initial real integrations. This stage does not claim all Admin form migrations (UI6), all installed Addon forms (UI7), production customer-data writes, or real-phone acceptance. Login/2FA/approval forms retain their existing conditional authentication flows.
 
+## Select2 inside a label
+
+A label can wrap both the original select and the selection rendered by Select2. A click on that selection would also activate the hidden select through the label. The shared adapter cancels the click's default action only when the wrapping label targets that select. Select2 still handles the gesture and the original select still supplies the form value. Separate labels, native controls and externally managed instances keep their own behavior.
+
+The UI6 Admin and UI7 User/Addon browser suites exercise real clicks on wrapped controls, including pointer selection, keyboard selection and a single change notification.
+
 ## Validation and submission
 
 The form owner remains responsible for API calls, permissions, CSRF, recent authentication, request idempotency and network busy state. UI4 blocks invalid submits, focuses the invalid field (or Select2 selection), renders translated field feedback linked with aria-describedby, then replays one valid requestSubmit with the original submitter. Trusted click submission is replayed in the next browser task (Chromium ignores reentrant requestSubmit within its current submission algorithm). Pending validation prevents duplicate replay; reset, edits and departure/hidden modal invalidate late replay. No endpoint or backend policy changes. Existing descriptions/invalid styles/noValidate are restored at teardown. Do not call form.submit() to bypass validation. App.forms.validate(form) is available to explicit module handlers.

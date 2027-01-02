@@ -1,0 +1,28 @@
+<resources>
+    <string name="rt_apps">Realtime apps</string>
+    <string name="rt_online">Realtime metrics available</string>
+    <string name="rt_offline">Realtime metrics unavailable</string>
+    <string name="rt_unconfigured">Pusher is not configured for this site</string>
+    <string name="rt_connections">Concurrent connections (1–500)</string>
+    <string name="rt_rate">Publishes per second (1–100)</string>
+    <string name="rt_reads">Reads per second (1–100)</string>
+    <string name="rt_size">Event size in KiB (1–16)</string>
+    <string name="rt_channels">Channels per event (1–10)</string>
+    <string name="rt_blocked">Blocked by an administrator</string>
+    <string name="rt_paused">Paused by owner</string>
+    <string name="rt_revoking">Disconnecting previous sessions</string>
+    <string name="rt_none">No samples available</string>
+    <string name="rt_live">Connections %1$d/%2$d · Events %3$d · Rejected %4$d</string>
+    <string name="rt_history">Usage history</string>
+    <string name="rt_unblock">Unblock app</string>
+    <string name="rt_block">Block app</string>
+    <string name="rt_limits">Review and edit limits</string>
+    <string name="rt_save">Apply limits</string>
+    <string name="rt_reason">Reason (1–80 characters)</string>
+    <string name="rt_impact">This change can disconnect active clients. Recent authentication is required.</string>
+    <string name="rt_hours">%1$d h</string>
+    <string name="rt_min">One sample per minute, newest first</string>
+    <string name="rt_hour">One sample per hour, newest first</string>
+    <string name="rt_peak">Peak %1$d · Events %2$d · Deliveries %3$d</string>
+    <string name="rt_rejected">Rejected %1$d · Quota %2$d</string>
+</resources>

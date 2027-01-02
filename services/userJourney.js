@@ -10,10 +10,7 @@ const SCOPE = "user-journey";
 const active = new Set();
 
 function notify() {
-  require("./realtime").emitLocalPermission?.("api.read", "api-monitor:journey", {});
-  require("./realtimeCluster")
-    .publish("emit-permission", { grant: "api.read", event: "api-monitor:journey", data: {} })
-    .catch(() => {});
+  require("./realtime").emitLocalPermission("api.read", "api-monitor:journey", {});
 }
 function view(row) {
   return {

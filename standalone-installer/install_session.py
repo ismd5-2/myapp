@@ -302,34 +302,20 @@ def ensure_docker(domain: str) -> None:
 
 
 def pull_images(manifest, distribution_host, services=None):
-    from distribution import image_locations, OFFLINE_REGISTRY, runtime_images, VPS_MIRRORS
+    from distribution import image_locations, OFFLINE_REGISTRY
 
-    registry = manifest["registryImages"]
-    original = runtime_images(registry, manifest.get("registryMirrors", {}))
+    images = manifest["registryImages"]
     if distribution_host == OFFLINE_REGISTRY:
-        sources = [image_locations(registry, OFFLINE_REGISTRY)]
-    elif distribution_host == "auto":
-        sources = [registry, *(image_locations(registry, host) for host in VPS_MIRRORS)]
-    elif distribution_host in VPS_MIRRORS:
-        sources = [image_locations(registry, distribution_host), registry]
-    elif distribution_host == "install.quangit.pro":
-        sources = [registry]
-    else:
+        images = image_locations(images, OFFLINE_REGISTRY)
+    elif distribution_host not in ("github", "auto"):
         raise SessionError("Unapproved image distribution source")
     result = {}
-    for name in services or registry:
-        choices = [source[name] for source in sources]
-        if distribution_host == "auto":
-            choices.append(original[name])
-        for ref in dict.fromkeys(choices):
-            try:
-                apply_engine.docker(["pull", ref], timeout=900)
-                result[name] = ref
-                break
-            except apply_engine.ImageUnavailable:
-                continue
-        else:
-            raise SessionError(f"No registry supplies the verified {name} image")
+    for name in services or images:
+        try:
+            apply_engine.docker(["pull", images[name]], timeout=900)
+        except apply_engine.ImageUnavailable as error:
+            raise SessionError(f"Registry does not supply the verified {name} image") from error
+        result[name] = images[name]
     return result
 
 
@@ -350,8 +336,15 @@ def install(statement: dict, archive: Path, domain: str, *, confirm=input, distr
         prepare=False,
         workspace=None,
     )
+    import pusher_host
+    options.pusher_host = pusher_host.hostname(domain)
+    # Only managed HTTPS installations own a shared directory on the host.
+    options.static_pages = True
     preview = workflow.build_workflow(options)
+    if options.pusher_host:
+        print("Pusher · " + options.pusher_host + " (Soketi, Nginx, TLS, systemd)")
     import https_ingress
+    import vpn_host
 
     if https_ingress.STATE.exists() or https_ingress.STATE.is_symlink():
         raise SessionError(
@@ -359,6 +352,7 @@ def install(statement: dict, archive: Path, domain: str, *, confirm=input, distr
         )
     if offline is not None:
         offline.validate_tls(domain)
+    vpn_host.preview()
     phrase = "INSTALL-STANDALONE:" + domain + ":" + statement["commit"]
     if confirm("Bạn xác nhận cài đặt? [y/n]: ").strip().lower() != "y":
         raise SessionError("Installation cancelled before any host changes")
@@ -392,6 +386,8 @@ def install(statement: dict, archive: Path, domain: str, *, confirm=input, distr
                 experimental_lab=True,
                 confirm=phrase,
                 image_selection=getattr(options, "image_selection", None),
+                pusher_host=options.pusher_host,
+                static_pages=options.static_pages,
             )
         )
     port = int(result["appBinding"].rsplit(":", 1)[1])
@@ -401,8 +397,12 @@ def install(statement: dict, archive: Path, domain: str, *, confirm=input, distr
         ingress = https_ingress.install(domain, port, statement["commit"])
     else:
         ingress = https_ingress.install(domain, port, statement["commit"], local_tls=offline.tls)
+    vpn_status = vpn_host.provision(apply_engine.PROJECT)
+    pusher = pusher_host.provision(apply_engine.PROJECT, options.pusher_host, offline is not None)
     return {
         **result,
+        "pusher": pusher,
+        "vpn": vpn_status,
         "status": "ready-https",
         "phase": "standalone-install-session",
         "tls": "verified",

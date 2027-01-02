@@ -184,7 +184,7 @@ window.AndroidAutomationTriggerPanel = (ctx, selection) => {
             row.deviceId,
             t("trigger_" + row.type),
             t(row.enabled ? "enabled" : "disabled"),
-            row.nextRunAt ? new Date(row.nextRunAt).toLocaleString() : t("trigger_none"),
+            row.nextRunAt ? App.formatDateTime(row.nextRunAt) : t("trigger_none"),
             last
           ])
             tr.append(node("td", text));

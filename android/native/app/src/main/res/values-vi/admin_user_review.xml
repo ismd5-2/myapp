@@ -1,0 +1,19 @@
+<resources>
+    <string name="ur_open">Tra cứu hoạt động tài khoản</string>
+    <string name="ur_tickets">Phiếu hỗ trợ</string>
+    <string name="ur_orders">Đơn hàng</string>
+    <string name="ur_rights">Quyền sử dụng</string>
+    <string name="ur_wallet">Giao dịch ví</string>
+    <string name="ur_addons">Tiện ích</string>
+    <string name="ur_sessions">Phiên còn hiệu lực</string>
+    <string name="ur_limit">Mỗi mục hiển thị tối đa 10 bản ghi gần nhất. Chạm tên mục để mở.</string>
+    <string name="ur_created">Đã tạo · %1$s</string>
+    <string name="ur_updated">Cập nhật · %1$s</string>
+    <string name="ur_used">Lần dùng cuối · %1$s</string>
+    <string name="ur_opened">Lần mở cuối · %1$s</string>
+    <string name="ur_units">Số lượng · %1$d</string>
+    <string name="ur_revoked">Số phiên đã thu hồi · %1$d</string>
+    <string name="ur_revoke">Thu hồi toàn bộ phiên</string>
+    <string name="ur_confirm">Đăng xuất người dùng này trên mọi thiết bị?</string>
+    <string name="ur_warning">Thao tác thu hồi mọi phiên, kể cả phiên ngoài danh sách. Người dùng phải đăng nhập lại.</string>
+</resources>

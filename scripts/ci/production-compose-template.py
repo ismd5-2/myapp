@@ -24,7 +24,7 @@ ALLOWED_SERVICE_KEYS = frozenset((
     "security_opt", "ulimits", "volumes",
 ))
 BIND_TARGETS = {
-    "/app/nginx-error-pages": ("${ISMD5_APP_ROOT:?required}/error-pages", True),
+    "/app/nginx-error-pages": ("${ISMD5_APP_ROOT:?required}/error-pages", False),
     "/app/locales/runtime": ("${ISMD5_APP_ROOT:?required}/locales/runtime", False),
     "/run/secrets/system_update_key": ("${ISMD5_UPDATE_KEY_FILE:?required}", True),
     "/opt/app/mongo-init.js": ("${ISMD5_MONGO_INIT_FILE:?required}", True),
@@ -54,6 +54,14 @@ CRAWLER_ENV_PREFIX = "WEBSITE_CRAWLER_CHROMIUM_"
 CRAWLER_SOCKET_KEY = CRAWLER_ENV_PREFIX + "SOCKET"
 CRAWLER_SOCKET = CRAWLER_CONTROL_TARGET + "/chromium.sock"
 CRAWLER_USERS_KEY = CRAWLER_ENV_PREFIX + "USERS"
+ZALO_SCAN_KEY = "ZALO_MCP_CLAMD_SOCKET"
+ZALO_SCAN_SOCKET = "/run/clamav/clamd.ctl"
+ZALO_SCAN_MOUNT = "/run/clamav:/run/clamav:ro"
+REALTIME_ENV = {"REALTIME_APPS_HOST": "rt.quangit.pro"}
+REALTIME_MOUNTS = (
+    "/var/lib/quangit-realtime/core:/run/realtime:rw",
+    "/run/quangit-realtime-ops:/run/realtime-ops:ro",
+)
 IMAGE_VARS = {
     "app": "${ISMD5_APP_IMAGE:?required}",
     "vps-manager": "${ISMD5_APP_IMAGE:?required}",
@@ -161,6 +169,35 @@ def without_crawler_pilot(app: dict) -> dict:
     }
 
 
+def without_zalo_scanner(app: dict) -> dict:
+    """The combined app runs both HTTP staging and Zalo delivery."""
+    variables, mounts = app["environment"], app["volumes"]
+    if ZALO_SCAN_KEY not in variables and ZALO_SCAN_MOUNT not in mounts:
+        return app
+    if variables.get(ZALO_SCAN_KEY) != ZALO_SCAN_SOCKET or mounts.count(ZALO_SCAN_MOUNT) != 1:
+        raise TemplateError("invalid Zalo scanner overlay")
+    return {
+        **app,
+        "environment": {k: v for k, v in variables.items() if k != ZALO_SCAN_KEY},
+        "volumes": [m for m in mounts if m != ZALO_SCAN_MOUNT],
+    }
+
+
+def without_realtime_pilot(app: dict) -> dict:
+    """Validate the exact single-host app sockets before comparing the base blueprint."""
+    variables, mounts = app["environment"], app["volumes"]
+    pilot = {k: v for k, v in variables.items() if k.startswith("REALTIME_APPS_")}
+    if not pilot and not any(m in mounts for m in REALTIME_MOUNTS):
+        return app
+    if pilot != REALTIME_ENV or any(mounts.count(m) != 1 for m in REALTIME_MOUNTS):
+        raise TemplateError("invalid Realtime pilot overlay")
+    return {
+        **app,
+        "environment": {k: v for k, v in variables.items() if k not in pilot},
+        "volumes": [m for m in mounts if m not in REALTIME_MOUNTS],
+    }
+
+
 def mika_gateway(variables: dict) -> str | None:
     """Accept only an app-side pilot for one device through the private Docker gateway."""
     pilot = {key: value for key, value in variables.items() if key.startswith("MIKA_")}
@@ -204,6 +241,8 @@ def transform(source: dict) -> dict:
     services = without_task_journal(canonical_overlays(services))
     services = {**services, "app": without_crawler_pilot(without_ci_observation(services["app"]))}
     services["app"] = without_mika_pilot(services["app"])
+    services["app"] = without_realtime_pilot(services["app"])
+    services["app"] = without_zalo_scanner(services["app"])
     source = {**source, "services": services}
     defs = source.get("volumes")
     if not isinstance(defs, dict) or not defs:

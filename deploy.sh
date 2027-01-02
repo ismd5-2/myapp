@@ -115,7 +115,7 @@ if [ "$(hostname -s)" = "ip-172-31-31-107" ]; then
             echo "ERROR: Public source requires the verified AWS workflow and exact main SHA." >&2
             exit 1
         }
-        git archive "$AWS_TARGET" scripts/verify-release-ci.php | tar -xf - -C "$AWS_BUNDLE"
+        git archive "$AWS_TARGET" scripts/verify-release-ci.php scripts/ci/aws-source-recovery.py | tar -xf - -C "$AWS_BUNDLE"
     elif { [ -e "$vault/github-app.json" ] || [ -L "$vault/github-app.json" ] ||
          [ -e "$vault/github-app.pem" ] || [ -L "$vault/github-app.pem" ]; } &&
        ! grep -Fq 'function releaseCiUsesGithubApp()' /www/server/app-update/verify-release-ci.php; then
@@ -585,15 +585,21 @@ end_production_update() {
         kill "$UPDATE_HEARTBEAT" 2>/dev/null || true
         wait "$UPDATE_HEARTBEAT" 2>/dev/null || true
     fi
-    rm -f -- "$UPDATE_MARKER"
+    if [[ ! -L "$UPDATE_MARKER" && "$UPDATE_MARKER" -ef /proc/self/fd/8 ]]; then
+        rm -f -- "$UPDATE_MARKER"
+    fi
+    exec 8<&-
 }
 mkdir -p "$APP_DIR/locales/runtime"
 test ! -L "$APP_DIR/locales/runtime"
+# Pin the original inode across checkout. A replacement belongs to another lease.
+UPDATE_TEMP="$(mktemp "$APP_DIR/locales/runtime/.managed-updating-XXXXXXXX")"
+exec 8<"$UPDATE_TEMP"
 trap end_production_update EXIT
-mv -fT "$(mktemp "$APP_DIR/locales/runtime/.managed-updating-XXXXXXXX")" "$UPDATE_MARKER"
+mv -fT "$UPDATE_TEMP" "$UPDATE_MARKER"
 (
-    while sleep 20 && kill -0 "$$" 2>/dev/null; do
-        touch -ch "$UPDATE_MARKER" || exit
+    while sleep 20 && [[ /proc/$$/fd/8 -ef /proc/self/fd/8 ]]; do
+        touch -c /proc/self/fd/8 || continue
     done
 ) 9>&- </dev/null >/dev/null 2>&1 &
 UPDATE_HEARTBEAT=$!
@@ -607,6 +613,15 @@ if ! verify_source_permissions; then
     git reset --hard "$OLD_COMMIT"
     normalize_source_permissions
     exit 1
+fi
+
+# Only run the installer from a verified target that ships it, never on rollback to an older tree.
+if git cat-file -e "$NEW_COMMIT:standalone-installer/nginx_update.py" 2>/dev/null; then
+    if ! python3 -I "$APP_DIR/standalone-installer/nginx_update.py"; then
+        git reset --hard "$OLD_COMMIT"
+        normalize_source_permissions
+        exit 1
+    fi
 fi
 
 # Keep the forced-command runtime and its CI helper in sync with the pinned source.
@@ -759,13 +774,22 @@ if [ "$HEALTH_OK" != true ]; then
 fi
 
 verify_release_evidence
+if [ -f /var/lib/quangit-vpn/owner ]; then
+    vpn_project="$(docker inspect --format '{{index .Config.Labels "com.docker.compose.project"}}' "$(docker compose ps -q "$SERVICE")")"
+    python3 -I "$APP_DIR/standalone-installer/vpn_host.py" refresh "$vpn_project"
+fi
 fleet_hook end
 fleet_manager_start
 
 # Provision fixed Nginx helper permissions after successful release verification.
-# This never starts/reloads Nginx or installs packages.
+# Provisioning itself never starts/reloads Nginx or installs packages.
 if [ -f /www/server/app-update/nginx-manager-host.py ]; then
     python3 /www/server/app-update/nginx-manager-host.py --provision
+    # Only a direct app vhost can match. Fleet manages its own upstream separately.
+    if origin=$(docker compose exec -T "$SERVICE" node -p 'process.env.APP_URL'); then
+        python3 -I /www/server/app-update/nginx-manager-host.py --notifyvn "$origin" 3000 ||
+            echo "WARNING: NotifyVN Nginx configuration needs review." >&2
+    fi
 fi
 
 echo "======================================"

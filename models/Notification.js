@@ -37,5 +37,6 @@ const schema = new mongoose.Schema(
   { timestamps: true, versionKey: false }
 );
 schema.index({ user: 1, createdAt: -1 });
+schema.index({ user: 1, createdAt: 1, _id: 1 });
 schema.index({ user: 1, dedupeKey: 1 }, { unique: true, partialFilterExpression: { dedupeKey: { $type: "string" } } });
 module.exports = mongoose.model("Notification", schema);

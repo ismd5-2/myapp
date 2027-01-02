@@ -31,7 +31,9 @@ async function keys() {
     });
   return keyRequest;
 }
-function claims(token, jwks, sha, source = repositories.configured()) {
+function claims(token, jwks, sha, source = repositories.configured(), action = null) {
+  const gate = action === "start" || action === "finish";
+  const workflow = gate ? "deploy" : "full-ci";
   if (typeof token !== "string" || token.length > 16384) throw Error("invalid_oidc");
   const header = jwt.decode(token, { complete: true })?.header;
   if (header?.alg !== "RS256" || typeof header.kid !== "string") throw Error("invalid_oidc");
@@ -40,9 +42,9 @@ function claims(token, jwks, sha, source = repositories.configured()) {
   const value = jwt.verify(token, crypto.createPublicKey({ key: jwk, format: "jwk" }), {
     algorithms: ["RS256"],
     issuer: ISSUER,
-    audience: AUDIENCE,
+    audience: gate ? AUDIENCE + "/deployment/" + action : AUDIENCE,
     clockTolerance: 10,
-    maxAge: "1h"
+    maxAge: gate ? "45s" : "1h"
   });
   if (
     !Number.isFinite(value.exp) ||
@@ -53,7 +55,8 @@ function claims(token, jwks, sha, source = repositories.configured()) {
     value.repository_id !== String(source.repositoryId) ||
     (source.ownerId && value.repository_owner_id !== String(source.ownerId)) ||
     (source.visibility && value.repository_visibility !== source.visibility) ||
-    value.workflow_ref !== value.repository + "/.github/workflows/full-ci.yml@refs/heads/main" ||
+    value.workflow_ref !== value.repository + "/.github/workflows/" + workflow + ".yml@refs/heads/main" ||
+    (gate && (value.workflow_sha !== sha || value.repository !== source.repository)) ||
     value.ref !== "refs/heads/main" ||
     value.event_name !== "workflow_dispatch" ||
     value.sha !== sha ||
@@ -62,6 +65,25 @@ function claims(token, jwks, sha, source = repositories.configured()) {
   )
     throw Error("invalid_oidc");
   return value;
+}
+// Deployment has a separate audience per action and authenticates the new
+// main commit. A full CI log packet can never establish a maintenance lease.
+async function deployment(req) {
+  const { action } = req.params;
+  const sha = req.body?.sha;
+  if (!["start", "finish"].includes(action) || !/^[a-f0-9]{40}$/.test(sha || ""))
+    throw new AppError(400, "errors.validation");
+  const header = req.get("authorization") || "";
+  if (!/^Bearer [A-Za-z0-9_.-]{1,16384}$/.test(header)) throw new AppError(401, "errors.unauthorized");
+  let signed;
+  try {
+    signed = claims(header.slice(7), await keys(), sha, await repositories.current(), action);
+  } catch {
+    throw new AppError(401, "errors.unauthorized");
+  }
+  const run = { sha, runId: Number(signed.run_id), attempt: Number(signed.run_attempt) };
+  require("./productionUpdate").signal(run, action === "start", signed.iat * 1000);
+  return { accepted: true };
 }
 function clean(text) {
   return String(text)
@@ -168,4 +190,4 @@ async function snapshot(fullCi) {
     ? { checks: data.checksText, browser: data.browserText, phase: data.phase, receivedAt: data.receivedAt }
     : null;
 }
-module.exports = { receive, snapshot, claims, packet, clean, AUDIENCE };
+module.exports = { receive, deployment, snapshot, claims, packet, clean, AUDIENCE };

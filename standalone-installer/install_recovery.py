@@ -15,7 +15,7 @@ import tempfile
 
 import apply_engine
 import deploy_engine
-from distribution import selected_images, DistributionError, OFFLINE_REGISTRY
+from distribution import selected_images, DistributionError, OFFLINE_REGISTRY, VPS_MIRRORS
 from install_session import SessionError
 
 
@@ -168,6 +168,7 @@ def record_recovered_health(
 
 def resume(statement: dict, manifest: dict, domain: str, *, confirm=input, offline=None) -> dict:
     import https_ingress
+    import vpn_host
 
     root, lock, marker, fixture = apply_engine.lab_paths()
     if (
@@ -188,6 +189,8 @@ def resume(statement: dict, manifest: dict, domain: str, *, confirm=input, offli
             if not local:
                 raise SessionError("Use the online installer to recover an online installation")
             offline.validate_tls(domain)
+        if "project" in plan:
+            vpn_host.preview()
         if confirm("Bạn xác nhận tiếp tục cài đặt? [y/n]: ").strip().lower() != "y":
             raise SessionError("Recovery cancelled; existing data retained")
         port = int(plan["appBinding"].rsplit(":", 1)[1])
@@ -207,6 +210,8 @@ def resume(statement: dict, manifest: dict, domain: str, *, confirm=input, offli
                     "setupUrl": "https://" + domain + "/setup",
                     "tls": "verified",
                     "alreadyInstalled": True,
+                    "pusher": restore_pusher(plan, local),
+                    "vpn": restore_vpn(plan),
                     "volumesRetained": True,
                     "ingress": installed,
                 }
@@ -249,19 +254,25 @@ def resume(statement: dict, manifest: dict, domain: str, *, confirm=input, offli
         ):
             raise SessionError("Recovery host checks blocked; existing data retained")
         if not apply_engine.ready(port, owner["commit"]):
-            pull = []
+            # Historical plans may name a retired mirror. Only reuse the exact
+            # local copies in that case. Never fetch from the old server.
+            legacy = any(ref.split("/", 1)[0] in VPS_MIRRORS for ref in plan["release"]["imageDigests"].values())
+            pull = ["--pull", "never"] if legacy else []
             if offline is not None:
                 from install_session import pull_images
 
                 with offline.registry():
                     pull_images(manifest, OFFLINE_REGISTRY)
                 pull = ["--pull", "never"]
+            apply_engine.prepare_error_pages(root, plan, resume=True)
             apply_engine.compose(root, ["up", "-d", *pull, "--wait", "--wait-timeout", "240"], timeout=330)
             if not apply_engine.ready(port, owner["commit"]):
                 raise SessionError("Application readiness failed; rerun to resume with data retained")
         record_recovered_health(root, domain, owner, plan, statement, manifest)
         print("Tiếp tục cấu hình HTTPS; giữ nguyên dữ liệu và tài khoản...")
         tls_options = {"local_tls": offline.tls} if offline is not None else {}
+        if plan.get("staticErrorPages") is True:
+            tls_options["static_pages"] = True
         ingress = https_ingress.install(
             domain, port, owner["commit"], state=https_ingress.STATE, recover=True, **tls_options
         )
@@ -272,8 +283,22 @@ def resume(statement: dict, manifest: dict, domain: str, *, confirm=input, offli
             "setupUrl": "https://" + domain + "/setup",
             "tls": "verified",
             "resumed": True,
+            "pusher": restore_pusher(plan, local),
+            "vpn": restore_vpn(plan),
             "volumesRetained": True,
             "ingress": ingress,
         }
     finally:
         os.close(fd)
+
+
+def restore_vpn(plan):
+    import vpn_host
+    return vpn_host.provision(plan["project"]) if "project" in plan else "disabled"
+
+
+def restore_pusher(plan, offline):
+    if "pusherHost" not in plan:
+        return "unmanaged"
+    import pusher_host
+    return pusher_host.provision(plan["project"], plan["pusherHost"], offline)

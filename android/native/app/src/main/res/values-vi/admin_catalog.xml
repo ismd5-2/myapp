@@ -1,0 +1,17 @@
+<resources>
+    <string name="catalog_draft">Tạo sản phẩm ẩn</string>
+    <string name="catalog_description">Mô tả sản phẩm</string>
+    <string name="catalog_delivery">Thay nội dung bàn giao</string>
+    <string name="catalog_archive">Đưa vào thùng rác</string>
+    <string name="catalog_hidden">Sản phẩm được tạo ở trạng thái ẩn. Kiểm tra nội dung và danh mục trước khi mở bán.</string>
+    <string name="catalog_sku">Mã sản phẩm (SKU)</string>
+    <string name="catalog_days">Số ngày sử dụng (0–3650, nhập 0 nếu không hết hạn)</string>
+    <string name="catalog_duration">Thời hạn (ngày, 0 là không hết hạn) · %1$d</string>
+    <string name="catalog_contents">Nội dung bàn giao cho người mua</string>
+    <string name="catalog_future">Áp dụng cho các đơn mới. Mọi người mua sản phẩm này đều nhận cùng nội dung. Không nhập khóa riêng hoặc mật khẩu cá nhân.</string>
+    <string name="catalog_hide">Ẩn nội dung</string>
+    <string name="catalog_show">Xem nội dung vừa nhập</string>
+    <string name="catalog_blank">Để trống mô tả</string>
+    <string name="catalog_empty_only">Chỉ đưa danh mục trống vào thùng rác. Hãy kiểm tra cả sản phẩm trong thùng rác còn gắn danh mục này.</string>
+    <string name="catalog_unsold_only">Sản phẩm ẩn chưa bán sẽ chuyển vào thùng rác. Máy chủ sẽ kiểm tra cả liên kết tiếp thị.</string>
+</resources>

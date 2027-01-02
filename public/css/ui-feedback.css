@@ -59,6 +59,12 @@
 .swal2-html-container {
   white-space: pre-line;
 }
+/* Let the grid account for SweetAlert's side margins instead of adding them to 100% width. */
+.swal2-popup > .swal2-input.form-control {
+  width: auto;
+  min-width: 0;
+  justify-self: stretch;
+}
 
 /* Let the full form fit before scrolling, including on a short mobile viewport. */
 .swal2-popup.recent-auth-dialog {

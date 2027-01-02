@@ -1,7 +1,6 @@
 package com.ismd5.notifyvn
 
 import android.app.Application
-import android.app.NotificationManager
 import android.app.job.JobInfo
 import android.app.job.JobParameters
 import android.app.job.JobScheduler
@@ -10,11 +9,9 @@ import android.app.job.JobWorkItem
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.provider.Settings
 import com.google.android.gms.tasks.Tasks
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
@@ -59,7 +56,8 @@ internal object QuangItPush {
     private data class Pairing(val origin: String, val encoded: String, val binding: String) {
         fun current(c: Context) = this == pairing(c)
 
-        fun call(path: String, method: String = "GET", body: JSONObject? = null): JSONObject {
+        fun call(path: String, method: String = "GET", body: JSONObject? = null,
+                 cursor: String? = null): JSONObject {
             val key = QuangItFeed.decrypt(origin, encoded)
             val http = URL("$origin/api/core/v1/notifyvn/$path").openConnection() as HttpsURLConnection
             try {
@@ -70,6 +68,7 @@ internal object QuangItPush {
                 http.useCaches = false
                 http.setRequestProperty("X-API-Key", key)
                 http.setRequestProperty("X-NotifyVN-Binding", binding)
+                if (cursor != null) http.setRequestProperty("Last-Event-ID", cursor)
                 http.setRequestProperty("Accept", "application/json")
                 if (body != null) {
                     http.doOutput = true
@@ -165,7 +164,7 @@ internal object QuangItPush {
                         "Đã đăng ký nhận tin nền"
                     }
                 }
-            }.getOrDefault("Chưa đăng ký được · Kiểm tra QuangIT và dịch vụ Google Play")
+            }.getOrDefault("Chưa đăng ký được · Kiểm tra máy chủ và dịch vụ Google Play")
             main.post {
                 if (pair.current(app)) {
                     val editor = QuangItFeed.prefs(app).edit()
@@ -190,21 +189,18 @@ internal object QuangItPush {
             .enqueue(job, JobWorkItem(Intent().putExtra("binding", pair.binding)))
     }
 
-    private fun granted(c: Context): Boolean {
-        val component = ComponentName(c, NotificationReaderService::class.java)
-        if (Build.VERSION.SDK_INT >= 27)
-            return c.getSystemService(NotificationManager::class.java).isNotificationListenerAccessGranted(component)
-        return Settings.Secure.getString(c.contentResolver, "enabled_notification_listeners").orEmpty()
-            .split(":").any { it.equals(component.flattenToString(), true) }
-    }
 
     fun sync(c: Context, binding: String?) {
         val pair = pairing(c) ?: return
-        if (pair.binding != binding || !granted(c)) return
-        val (now, batch) = QuangItFeed.parseFrame(pair.call("snapshot"))
+        if (pair.binding != binding || !notificationAccess(c)) return
+        while (pair.current(c) && notificationAccess(c)) {
+            val requested = QuangItFeed.resumeFrom(c)
+            val page = QuangItFeed.parseFrame(pair.call("snapshot", cursor = requested), requested)
+            if (!QuangItFeed.consume(c, page) { pair.current(c) && notificationAccess(c) }) return
+            if (!page.more) break
+        }
         main.post {
-            if (pair.current(c) && granted(c)) {
-                QuangItFeed.receive(c, now, batch)
+            if (pair.current(c) && notificationAccess(c)) {
                 state = "Đã nhận tín hiệu và đồng bộ"
                 QuangItFeed.onStatus?.invoke()
             }
@@ -219,7 +215,14 @@ class QuangItSyncJob : JobService() {
         worker = thread(name = "QuangIT-sync") {
             while (!Thread.currentThread().isInterrupted) {
                 val work = runCatching { params.dequeueWork() }.getOrNull() ?: break
-                val success = runCatching { QuangItPush.sync(context, work.intent.getStringExtra("binding")) }.isSuccess
+                val success = try {
+                    QuangItPush.sync(context, work.intent.getStringExtra("binding"))
+                    true
+                } catch (_: InterruptedException) {
+                    return@thread
+                } catch (_: Exception) {
+                    false
+                }
                 if (!success && work.deliveryCount < 3 && !Thread.currentThread().isInterrupted) {
                     jobFinished(params, true)
                     break

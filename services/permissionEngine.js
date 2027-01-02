@@ -126,12 +126,41 @@ const CORE_GRANTS = [
   "trash.write",
   "api.read",
   "api.write",
+  "zalo.read",
+  "zalo.write",
+  "zalo.bots.manage",
+  "zalo.groups.manage",
+  "zalo.groups.send",
+  "zalo.messages.read",
+  "zalo.private.reply",
+  "zalo.audit.read",
+  "telegram.read",
+  "telegram.write",
+  "telegram.bots.manage",
+  "telegram.menus.edit",
+  "telegram.menus.publish",
+  "telegram.menus.test",
+  "telegram.store.manage",
+  "telegram.payments.reconcile",
+  "telegram.payments.refund",
+  "telegram.groups.manage",
+  "telegram.groups.send",
+  "telegram.messages.read",
+  "telegram.private.reply",
+  "telegram.audit.read",
   "mcp.read",
   "mcp.write",
   "repair.read",
   "repair.write",
   "capacity.read",
   "capacity.write",
+  "redis.read",
+  "redis.inspect",
+  "redis.write",
+  "redis.delete",
+  "redis.sensitive",
+  "redis.bulk",
+  "redis.console",
   "cache.inspect",
   "cache.read",
   "cache.write",
@@ -394,6 +423,7 @@ function forRequest(req) {
   const url = String(req.originalUrl || req.path || "")
     .split("?")[0]
     .toLowerCase();
+  if (/^\/api\/admin\/egress(?:\/|$)/.test(url)) return "egress.admin";
   // Task Center endpoints apply their own capability- and domain-scoped checks.
   if (/^\/api\/admin\/system\/tasks(?:\/|$)/.test(url)) return null;
   if (/^\/api\/admin\/support(?:\/|$)/i.test(url)) return "support.write";
@@ -417,6 +447,10 @@ function forRequest(req) {
     return "layout.publish";
   if (req.method === "POST" && /^\/api\/admin\/layout\/publish\/?$/.test(url)) return "layout.publish";
   if (req.method === "POST" && /^\/api\/admin\/layout\/(?:preview|visual-check)\/?$/.test(url)) return "layout.read";
+  if (/^\/api\/admin\/realtime(?:\/|$)/.test(url)) {
+    if (/\/(?:policy|service)\/?$/.test(url)) return "system.write";
+    return ["GET", "HEAD"].includes(req.method) ? "api.read" : "api.write";
+  }
   if (url === "/api/admin/table-presentation") return null; // The router checks the table or settings grant.
   if (url === "/admin" || url === "/api/admin" || url === "/api/admin/" || url === "/api/admin/permissions")
     return null;
@@ -517,6 +551,9 @@ function forRequest(req) {
     [/\/core\/api-management/, "api"],
     [/\/core\/api-monitor/, "api"],
     [/\/core\/fcm(?:\/|$)/, "secrets"],
+    [/\/core\/packages(?:\/|$)/, "updates"],
+    [/\/core\/zalo(?:\/|$)/, "zalo"],
+    [/\/core\/telegram(?:\/|$)/, "telegram"],
     [/\/core\/mcp(?:\/|$)/, "mcp"],
     [/\/core\/webhooks/, "webhooks"],
     [/\/core\/permissions/, "permissions"],

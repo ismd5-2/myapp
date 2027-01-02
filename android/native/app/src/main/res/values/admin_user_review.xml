@@ -1,0 +1,19 @@
+<resources>
+    <string name="ur_open">Review account activity</string>
+    <string name="ur_tickets">Support tickets</string>
+    <string name="ur_orders">Orders</string>
+    <string name="ur_rights">Entitlements</string>
+    <string name="ur_wallet">Wallet transactions</string>
+    <string name="ur_addons">Add-ons</string>
+    <string name="ur_sessions">Active sessions</string>
+    <string name="ur_limit">Up to 10 recent entries per section. Tap a section to expand.</string>
+    <string name="ur_created">Created · %1$s</string>
+    <string name="ur_updated">Updated · %1$s</string>
+    <string name="ur_used">Last used · %1$s</string>
+    <string name="ur_opened">Last opened · %1$s</string>
+    <string name="ur_units">Units · %1$d</string>
+    <string name="ur_revoked">Sessions revoked · %1$d</string>
+    <string name="ur_revoke">Revoke all sessions</string>
+    <string name="ur_confirm">Sign this user out on every device?</string>
+    <string name="ur_warning">All sessions will be revoked, including sessions outside this list. The user must sign in again.</string>
+</resources>

@@ -1,6 +1,10 @@
 # Standalone installer delivery
 
-## Current setup and recovery delivery — 2026-11-10
+> **2026-12-25** — Standalone 1.72.3 has been withdrawn. Its archived release and
+> tag have been removed. These records describe past installations. The new
+> [GitHub channel](ONLINE_INSTALL.md) requires fresh signed evidence and acceptance.
+
+## Historical setup and recovery delivery — 2026-11-10
 
 The lab download channel now serves signed **core 1.72.3** source
 `b86cf76334dcf05e128007b7035eeab832ebba88`, app digest

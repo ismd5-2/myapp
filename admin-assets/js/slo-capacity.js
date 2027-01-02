@@ -404,7 +404,7 @@ window.renderSloCapacity = (panel, vi, options = {}) => {
                 ? "frontend.slo_capacity.redis_fallback"
                 : "activity.disabled"
           ),
-          new Date(item.measuredAt).toLocaleString(vi ? "vi-VN" : "en-US")
+          App.formatDateTime(item.measuredAt)
         ])
           row.append(node("td", text, "text-break"));
         target.append(row);
@@ -536,7 +536,7 @@ window.renderSloCapacity = (panel, vi, options = {}) => {
       theme: { mode: document.documentElement.getAttribute("data-bs-theme") === "dark" ? "dark" : "light" },
       stroke: { curve: "straight", width: 2 },
       markers: { size: 3 },
-      xaxis: { type: "datetime", labels: { datetimeUTC: false } },
+      xaxis: { type: "datetime", labels: { formatter: App.siteTime.chartLabel, hideOverlappingLabels: true } },
       yaxis: { min: 0, labels: { formatter: value => number(value) } },
       tooltip: { x: { formatter: value => App.formatDateTime(value) } },
       series: [{ name: label, data }]

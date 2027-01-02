@@ -6,9 +6,13 @@ const notify = require("../notifyVn");
 const AppError = require("../appError");
 const access = require("./policy");
 const report = require("./report");
+const team = require("./desk/team");
+const sources = require("./desk/sources");
+const advanced = kind => kind === "team" || report.advanced(kind);
+const valid = (user, kind, config) => (kind === "team" ? team.permitted(user, config) : report.permitted(user, kind));
 const hours = 3600000;
 const rev = z.string().regex(/^[\w-]{43}$/);
-const kindSchema = z.enum(Object.keys(report.recipes));
+const kindSchema = z.enum([...Object.keys(report.recipes), "team"]);
 const common = {
   revision: rev.nullable(),
   background: z.literal(true),
@@ -30,7 +34,8 @@ const parse = (schema, data) => {
   return value.data;
 };
 function next(rule, now = Date.now()) {
-  if (rule.kind !== "daily") return new Date(now + rule.interval * hours);
+  if (rule.kind !== "daily" && !(rule.kind === "team" && Number.isInteger(rule.hour)))
+    return new Date(now + rule.interval * hours);
   // Asia/Ho_Chi_Minh is UTC+07 year-round. A delayed run skips missed slots.
   const local = new Date(now + 7 * hours);
   const candidate = local.setUTCHours(rule.hour, 0, 0, 0) - 7 * hours;
@@ -43,9 +48,10 @@ function ownerKey(req) {
 async function list(req) {
   access.requireGrant(req.user);
   const rows = await Agent.find({ owner: req.user._id }).lean();
+  const policy = await access.policy();
   const items = Object.keys(report.recipes).flatMap(kind => {
     const row = rows.find(entry => entry.kind === kind);
-    const canUse = report.permitted(req.user, kind);
+    const canUse = report.permitted(req.user, kind) && (!report.advanced(kind) || policy.operations);
     if (!canUse && !row?.enabled) return [];
     const item = { kind, canUse, revision: row?.revision || null, enabled: !!row?.enabled };
     if (row && canUse)
@@ -64,13 +70,18 @@ async function list(req) {
   const profiles = await report.available(req.user).catch(() => []);
   return { items, profiles, canNotify: access.scoped(req.user, "notifications.write") };
 }
-async function save(req) {
+async function save(req, config, expected) {
   const key = ownerKey(req);
-  const args = parse(key.kind === "daily" ? daily : periodic, req.body);
-  if (!report.permitted(req.user, key.kind)) throw new AppError(403, "errors.forbidden");
+  const args = parse(
+    key.kind === "daily" || (key.kind === "team" && req.body?.hour !== undefined) ? daily : periodic,
+    req.body
+  );
+  if (!valid(req.user, key.kind, config)) throw new AppError(403, "errors.forbidden");
   if (args.notify) access.requireGrant(req.user, "notifications.write");
   const item = {
+    emergencyEpoch: await require("./safety").guard(),
     ...key,
+    ...(config ? { config, history: [] } : {}),
     revision: access.nonce(),
     enabled: true,
     state: "scheduled",
@@ -83,6 +94,16 @@ async function save(req) {
     profile: args.ai?.id || null,
     profileRevision: args.ai?.revision ?? null
   };
+  if (advanced(key.kind)) {
+    const p = await access.policy();
+    if (
+      !p.operations ||
+      (expected &&
+        (p.operationsRevision !== expected.operationsRevision || item.emergencyEpoch !== expected.emergencyEpoch))
+    )
+      throw invalid();
+    item.operationsRevision = p.operationsRevision;
+  }
   if (args.ai) {
     try {
       await report.model(item, req.user);
@@ -123,10 +144,15 @@ async function disable(req) {
   return { enabled: false };
 }
 async function actor(rule) {
+  await require("./safety").guard(rule);
+  if (advanced(rule.kind)) {
+    const p = await access.policy();
+    if (!p.operations || p.operationsRevision !== rule.operationsRevision) throw invalid();
+  }
   const user = await access.backgroundActor(rule.owner, rule.device);
   if (
     !user ||
-    !report.permitted(user, rule.kind) ||
+    !valid(user, rule.kind, rule.config) ||
     (rule.notify && !access.scoped(user, "notifications.write")) ||
     access.origin() !== rule.origin
   )
@@ -136,7 +162,7 @@ async function actor(rule) {
 }
 function alertBody(rule, ref, recovered) {
   const en = rule.lang === "en",
-    summary = rule.kind === "daily";
+    summary = rule.kind === "daily" || (rule.kind === "team" && Number.isInteger(rule.hour));
   return {
     eventId: ref,
     title: en ? "Operations report" : "Báo cáo vận hành",
@@ -195,12 +221,35 @@ async function execute(rule, manual, lease) {
   try {
     const { user, profile } = await check();
     await receipt("admit", "verified");
-    const observed = await report.observe(rule, user);
-    const priority = await report.prioritize(user, profile, observed, { check, signal: lease.signal });
-    const item = { ...observed, ...priority, at: new Date(), manual, delivery: "none" };
+    const projectCheck = async () => {
+      if (rule.kind === "team" && (await sources.project()) !== rule.config.project) {
+        revoked = true;
+        throw invalid();
+      }
+    };
+    await projectCheck();
+    const observed =
+      rule.kind === "team"
+        ? await team.execute(user, rule.config, {
+            check,
+            signal: AbortSignal.any([lease.signal, AbortSignal.timeout(45000)])
+          })
+        : await report.observe(rule, user);
+    await projectCheck();
+    const priority = await report.prioritize(user, profile, observed, {
+      check: async () => {
+        await projectCheck();
+        await check();
+      },
+      signal: lease.signal
+    });
+    // Detailed results may include short-lived imports. Never retain them in the schedule.
+    const summary = rule.kind === "team" ? { issues: observed.issues, metrics: observed.metrics } : observed;
+    const item = { ...summary, ...priority, at: new Date(), manual, delivery: "none" };
     const signature = item.issues.join("|") || "clear";
     const changed = signature !== rule.lastAlert && (signature !== "clear" || !!rule.lastAlert);
-    if (rule.notify && (rule.kind === "daily" || changed)) {
+    if (rule.notify && (rule.kind === "daily" || (rule.kind === "team" && Number.isInteger(rule.hour)) || changed)) {
+      await projectCheck();
       await check();
       try {
         await notify.send(rule.owner, "MCP", "report:" + rule._id, alertBody(rule, ref, signature === "clear"));
@@ -211,6 +260,7 @@ async function execute(rule, manual, lease) {
       }
     }
     await check();
+    await projectCheck();
     await receipt("allow", item.mode);
     const saved = await Agent.updateOne(
       { ...current, leaseUntil: { $gt: new Date() } },
@@ -221,9 +271,18 @@ async function execute(rule, manual, lease) {
       }
     );
     if (!saved.matchedCount) throw invalid();
+    if (!manual && (rule.kind === "daily" || Number.isInteger(rule.hour) || changed))
+      require("../zaloBot/signals").emit("alert", {
+        topic: "desk",
+        agent: rule.kind,
+        owner: rule.owner,
+        count: item.issues.length,
+        eventId: ref,
+        proof: { rule: rule._id, revision: rule.revision, at: item.at.getTime() }
+      });
     return true;
-  } catch {
-    const state = revoked ? "revoked" : "unknown";
+  } catch (error) {
+    const state = revoked ? "revoked" : error.i18nKey === "mcp.deskExhausted" ? "exhausted" : "unknown";
     await Agent.updateOne(
       { ...current, leaseUntil: { $gt: new Date() } },
       {
@@ -245,7 +304,7 @@ async function execute(rule, manual, lease) {
 async function run(req) {
   const key = ownerKey(req);
   const { revision } = parse(z.strictObject({ revision: rev }), req.body);
-  if (!report.permitted(req.user, key.kind)) throw new AppError(403, "errors.forbidden");
+  if (key.kind === "team" || !report.permitted(req.user, key.kind)) throw new AppError(403, "errors.forbidden");
   const rule = await Agent.findOne({ ...key, enabled: true, revision }).lean();
   if (!rule) throw invalid();
   await writes.run(guard => execute(rule, true, guard));
@@ -253,10 +312,16 @@ async function run(req) {
 }
 let timer,
   pending,
+  planPending,
   stopping = false;
 async function tick() {
   const now = new Date();
+  for (const worker of [require("./automation"), require("./flows")]) {
+    if (stopping) return;
+    await worker.tick().catch(() => require("../logger").warn("mcp.agent_tick_failed"));
+  }
   const due = await Agent.find({
+    kind: { $in: [...Object.keys(report.recipes), "team"] },
     enabled: true,
     nextAt: { $lte: now },
     $or: [{ leaseUntil: null }, { leaseUntil: { $lte: now } }]
@@ -273,19 +338,27 @@ function start() {
   if (timer) return;
   stopping = false;
   timer = setInterval(() => {
-    if (pending || stopping) return;
+    if (stopping) return;
+    if (!planPending)
+      planPending = require("./chatgpt/worker")
+        .tick()
+        .catch(() => require("../logger").warn("mcp.chatgpt_tick_failed"))
+        .finally(() => {
+          planPending = null;
+        });
+    if (pending) return;
     pending = tick()
       .catch(() => require("../logger").warn("mcp.agent_tick_failed"))
       .finally(() => {
         pending = null;
       });
-  }, 60000);
+  }, 30000);
   timer.unref();
 }
 async function stop() {
   stopping = true;
   clearInterval(timer);
   timer = null;
-  await pending;
+  await Promise.all([pending, planPending]);
 }
-module.exports = { list, save, disable, run, tick, start, stop, next };
+module.exports = { actor, list, save, disable, run, tick, start, stop, next };

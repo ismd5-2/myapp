@@ -122,6 +122,7 @@ async function runMode(adapter, mode, guard) {
             logger.warn("task_center.notification_failed", { adapter: adapter.id, code: safeCode(error) });
           }
         }
+        if (result.applied && result.task?.isTerminal) require("../zaloBot/signals").emit("task", result.task);
         if (result.applied) pageApplied++;
       } catch (error) {
         guard.assert();

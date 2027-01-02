@@ -174,6 +174,11 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
   const refresh = node("button", App.t("login_security.refresh"), "btn btn-sm btn-light-primary");
   refresh.type = "button";
   header.append(title, refresh);
+  if (grants.some(grant => ["*", "updates.read", "updates.write"].includes(grant))) {
+    const packages = node("a", App.t("packages.security"), "btn btn-sm btn-light-primary");
+    packages.href = "/admin?tab=core&coreTab=packages&packageFilter=risks";
+    header.append(packages);
+  }
   header.dataset.defenseToolbar = "1";
   panel.replaceChildren(header);
 
@@ -1133,6 +1138,7 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
     void refreshAll(false);
   };
   socket?.on("security:defense:metrics", onMetrics);
+  const stopFeed = App.watchAdminFeed?.("defense", onChanged);
   socket?.on("security:defense", onChanged);
   socket?.on("connect", onChanged);
   refresh.addEventListener("click", onChanged);
@@ -1148,6 +1154,7 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
     summaryController?.abort();
     quarantinePager?.destroy();
     eventPager?.destroy();
+    stopFeed?.();
     socket?.off("security:defense:metrics", onMetrics);
     socket?.off("security:defense", onChanged);
     socket?.off("connect", onChanged);

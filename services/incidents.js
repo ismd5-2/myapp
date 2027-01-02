@@ -1,5 +1,6 @@
 const crypto = require("crypto");
 const Incident = require("../models/Incident");
+const User = require("../models/User");
 const AppError = require("./appError");
 
 const { incidentSummary, sampleProjection } = require("./incidentSummary");
@@ -140,6 +141,7 @@ async function capture(payload = {}, options = {}) {
 }
 
 const activeStatuses = ["open", "investigating", "mitigating", "monitoring"];
+const viewerId = viewer => new Incident.base.Types.ObjectId(String(viewer));
 
 function filterFor(
   {
@@ -155,15 +157,16 @@ function filterFor(
     group = "",
     assignment = ""
   } = {},
-  viewer
+  viewer,
+  now = new Date()
 ) {
   const filter = { _trash: { $exists: false } };
   if (status) filter.status = status === "active" ? { $in: activeStatuses } : status;
   if (assignment) {
-    if (assignment === "mine" && viewer) filter.assignee = new Incident.base.Types.ObjectId(String(viewer));
+    if (assignment === "mine" && viewer) filter.assignee = viewerId(viewer);
     else if (assignment === "unassigned") filter.assignee = null;
     else if (assignment === "overdue") {
-      filter.dueAt = { $lte: new Date(), $type: "date" };
+      filter.dueAt = { $lte: now, $type: "date" };
       filter.$and = [{ status: { $in: activeStatuses } }];
     } else throw new AppError(400, "errors.validation");
   }
@@ -259,8 +262,49 @@ async function groupedPage(filter, offset, size, order) {
   };
 }
 
+// These counters refer to active records across all pages, independent of grouping and filters.
+async function activeSummary(viewer, now) {
+  const countIf = condition => ({ $sum: { $cond: [condition, 1, 0] } });
+  const [summary] = await Incident.aggregate([
+    { $match: filterFor({ status: "active" }) },
+    {
+      $group: {
+        _id: null,
+        open: { $sum: 1 },
+        critical: countIf({ $eq: ["$severity", "critical"] }),
+        unassigned: countIf({ $eq: [{ $ifNull: ["$assignee", null] }, null] }),
+        overdue: countIf({ $and: [{ $eq: [{ $type: "$dueAt" }, "date"] }, { $lte: ["$dueAt", now] }] }),
+        mine: viewer ? countIf({ $eq: ["$assignee", viewerId(viewer)] }) : { $sum: 0 }
+      }
+    },
+    { $project: { _id: 0 } }
+  ]);
+  return summary || { open: 0, critical: 0, unassigned: 0, overdue: 0, mine: 0 };
+}
+
+async function listItems(items, t) {
+  // A group's representative record does not own the other members' assignments.
+  const owner = item => {
+    if (item.groupRecords > 1 || !Incident.base.isObjectIdOrHexString(item.assignee)) return null;
+    return String(item.assignee);
+  };
+  const ids = [...new Set(items.map(owner).filter(Boolean))];
+  const people = ids.length
+    ? await User.find({ _id: { $in: ids } })
+        .select("name")
+        .lean()
+    : [];
+  const names = new Map(people.map(user => [String(user._id), user.name]));
+  return items.map(({ sample, ...item }) => ({
+    ...item,
+    assigneeName: names.get(owner(item)) || null,
+    summaryText: incidentSummary(item.title, sample, t)
+  }));
+}
+
 async function list({ page = 1, limit = 10, view = "", order = "", ...filters } = {}, viewer, t) {
-  const filter = filterFor(filters, viewer);
+  const now = new Date();
+  const filter = filterFor(filters, viewer, now);
   if (!["", "recurrence", "oldest"].includes(order)) throw new AppError(400, "errors.validation");
   const sort = {
     ...(order === "recurrence" ? { episode: -1 } : order === "oldest" ? { firstSeenAt: 1 } : {}),
@@ -277,23 +321,18 @@ async function list({ page = 1, limit = 10, view = "", order = "", ...filters } 
           Incident.find(filter).sort(sort).skip(offset).limit(safeLimit).lean(),
           Incident.countDocuments(filter)
         ]).then(([items, total]) => ({ items, total }));
-  const [{ items, total }, open, critical, recordTotal] = await Promise.all([
+  const [{ items, total }, summary, recordTotal] = await Promise.all([
     rows,
-    Incident.countDocuments({ _trash: { $exists: false }, status: { $in: activeStatuses } }),
-    Incident.countDocuments({
-      _trash: { $exists: false },
-      status: { $in: activeStatuses },
-      severity: "critical"
-    }),
+    activeSummary(viewer, now),
     view === "groups" && !filters.group ? Incident.countDocuments(filter) : Promise.resolve(null)
   ]);
   return {
-    items: items.map(({ sample, ...item }) => ({ ...item, summaryText: incidentSummary(item.title, sample, t) })),
+    items: await listItems(items, t),
     total,
     ...(recordTotal === null ? {} : { recordTotal }),
     page: safePage,
     limit: safeLimit,
-    summary: { open, critical }
+    summary
   };
 }
 
@@ -348,7 +387,29 @@ async function event(item, type, actor, data = {}, bucket = require("crypto").ra
   }
   publish({ id, type });
 }
+// Acknowledge exactly one unchanged episode. Never close, reassign or remove quarantine.
+async function acknowledge(user, id, preview, receipt) {
+  const permissions = require("./adminPermissions");
+  if (!permissions.can(user, "incidents.read") || !permissions.can(user, "incidents.write"))
+    throw new AppError(403, "errors.forbidden");
+  const item = await Incident.findOneAndUpdate(
+    {
+      ...filterFor({ status: "active" }, user._id),
+      _id: id,
+      episode: preview.episode,
+      $and: [{ status: preview.status }],
+      updatedAt: new Date(preview.updatedAt),
+      lastSeenAt: new Date(preview.lastSeenAt),
+      "acknowledgement.episode": { $ne: preview.episode }
+    },
+    { $set: { acknowledgement: { episode: preview.episode, at: new Date(), actor: user._id, receipt } } },
+    { returnDocument: "after" }
+  );
+  if (!item) return false;
+  await event(item, "acknowledged", user._id, {}, receipt);
+  return true;
+}
 async function discard(req, id) {
   return require("./trash").discard("core.incidents", { _id: new Incident.base.Types.ObjectId(String(id)) }, req);
 }
-module.exports = { capture, list, filterFor, setStatus, fingerprint, event, publish, discard };
+module.exports = { acknowledge, capture, list, filterFor, setStatus, fingerprint, event, publish, discard };

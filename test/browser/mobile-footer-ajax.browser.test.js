@@ -97,7 +97,7 @@ test("mobile shell supports shortcuts, notifications and AJAX", { timeout: 18000
       }),
       true
     );
-    const contact = '#kt_app_content_container a[href="/support/contact"]';
+    const contact = '#kt_app_content_container a[href="/contact"]';
     // The preferences panel changes size before the cookie ResizeObserver
     // publishes the matching document scroll offset.
     await page.waitForFunction(
@@ -202,14 +202,17 @@ test("mobile shell supports shortcuts, notifications and AJAX", { timeout: 18000
       ["addons", "/addons/manage"],
       ["admin", "/admin"]
     ]) {
-      await page.click(`[data-mobile-tab="${tab}"]`);
+      const tabSelector = `[data-mobile-tab="${tab}"]`;
+      await page.click(tabSelector);
       await page.waitForFunction(
         route => location.pathname === route && !document.body.classList.contains("page-loading"),
         {},
         route
       );
+      // The URL changes before app:page-loaded updates the footer, and fast routes can skip the loader.
+      await page.waitForSelector(tabSelector + "[aria-current]", { visible: true });
       assert.equal(await page.evaluate(() => window.bootMarker), boot, route + " must keep document");
-      assert.equal(await page.$eval(`[data-mobile-tab="${tab}"]`, el => el.getAttribute("aria-current")), "page");
+      assert.equal(await page.$eval(tabSelector, el => el.getAttribute("aria-current")), "page");
       if (tab === "home") {
         const orderLink = '[data-user-quick-access] a[href="/shop?tab=orders"]';
         await page.click(orderLink);

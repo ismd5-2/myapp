@@ -3,7 +3,7 @@ const provider = require("./cloudflareDefense");
 const bridge = require("./adminHostBridge");
 
 const hourMs = 3600000;
-const dayMs = 24 * hourMs;
+const windowFor = require("./urlBlocklistWindow");
 const ttl = 5 * 60000;
 const nginxTtl = 30000;
 const nginxFreshnessSeconds = 90;
@@ -11,33 +11,25 @@ const cached = new Map();
 const missing = { state: "unavailable" };
 const unavailable = reason => ({ ...missing, reason });
 
-function windowFor(now, period) {
-  const hourly = period === "24h";
-  const currentHour = Math.floor(now / hourMs) * hourMs;
-  const start = hourly ? currentHour - 23 * hourMs : Math.floor(now / dayMs) * dayMs - 6 * dayMs;
-  return { hourly, start, end: now, step: hourly ? hourMs : dayMs };
-}
-
 function summarize(window, sources, estimated = false) {
-  const { start, end, step, hourly } = window;
+  const { hourly, bins } = window;
   const available = sources.filter(Boolean);
-  const points = [];
-  for (let time = start; time <= end; time += step) {
-    const samples = available.map(source => source.counts.get(time)).filter(count => count !== undefined);
+  if (!available.length) return missing;
+  const points = bins.map(({ start, end, ...label }) => {
     const complete =
-      sources.length > 0 &&
-      samples.length === sources.length &&
-      available.every(source => time >= source.since && time + step <= source.asOf);
-    const count = samples.reduce((sum, hits) => sum + hits, 0);
+      available.length === sources.length && available.every(source => start >= source.since && end <= source.asOf);
+    let count = 0;
+    for (let time = start; time < end; time += hourMs) {
+      for (const source of available) count += source.counts.get(time) || 0;
+    }
     const sampled = complete || count > 0;
-    points.push({
-      [hourly ? "hour" : "day"]: new Date(time).toISOString().slice(0, hourly ? undefined : 10),
+    return {
+      ...label,
       count: sampled ? count : null,
       sampled,
       coverage: complete ? "complete" : sampled ? "partial" : "unknown"
-    });
-  }
-  if (!available.length) return missing;
+    };
+  });
   const sampled = points.some(point => point.sampled);
   return {
     state: points.every(point => point.coverage === "complete") ? "observed" : sampled ? "partial" : "empty",
@@ -76,9 +68,9 @@ function ownedIds(delivery) {
 }
 
 async function cloudflareBuckets(zone, host, ids, window, since) {
-  const { start, end, step } = window;
+  const { start, end } = window;
   const timestamp = value => JSON.stringify(new Date(value).toISOString());
-  const limit = 169;
+  const limit = Math.ceil((end - start) / hourMs) + 1;
   const body = {
     query: `query BlocklistCounts($zone: string) { viewer { zones(filter:{zoneTag:$zone}) {
       firewallEventsAdaptiveByTimeGroups(filter:{datetime_geq:${timestamp(start)},datetime_lt:${timestamp(end)},
@@ -92,10 +84,6 @@ async function cloudflareBuckets(zone, host, ids, window, since) {
   const groups = data.viewer?.zones?.[0]?.firewallEventsAdaptiveByTimeGroups;
   if (!Array.isArray(groups) || groups.length >= limit || provider.settings().zoneId !== zone) return null;
   const counts = new Map();
-  for (let time = start; time < end; time += step) {
-    if (time >= since && time + step <= end) counts.set(time, 0);
-  }
-  const seen = new Set();
   for (const { count, dimensions } of groups) {
     const hour = Date.parse(dimensions?.datetimeHour);
     if (
@@ -105,21 +93,18 @@ async function cloudflareBuckets(zone, host, ids, window, since) {
       hour < start ||
       hour >= end ||
       hour % hourMs ||
-      seen.has(hour)
+      counts.has(hour)
     )
       return null;
-    const bucket = Math.floor(hour / step) * step;
-    if (bucket >= since || count > 0) counts.set(bucket, (counts.get(bucket) || 0) + count);
-    seen.add(hour);
+    counts.set(hour, count);
   }
   return { counts, since, asOf: end };
 }
 
-async function cloudflare(hosts, now, period) {
+async function cloudflare(hosts, now, period, window = windowFor(now, period)) {
   const connection = provider.settings();
   if (!hosts.length || !connection.enabled || !connection.hasToken || !/^[a-f0-9]{32}$/.test(connection.zoneId))
     return unavailable("edge_not_configured");
-  const window = windowFor(now, period);
   try {
     const deliveries = await Delivery.find({ _id: { $in: hosts.map(host => "cloudflare:" + host) } })
       .select("target owner state pending observed")
@@ -221,22 +206,20 @@ async function nginxBuckets(delivery, window) {
     started > 0 &&
     started <= result.asOf &&
     (await nginxVerification(delivery, window.end))?.state === "verified";
-  const since = hasCoverage ? Math.max(started * 1000, new Date(delivery.checkedAt || 0).getTime()) : Infinity;
-  for (let time = window.start; time + window.step <= Math.min(window.end, asOf); time += window.step) {
-    if (time >= since) counts.set(time, 0);
-  }
+  const since = hasCoverage
+    ? Math.max(started * 1000, new Date(delivery.checkedAt || 0).getTime(), (Math.floor(asOf / hourMs) - 167) * hourMs)
+    : Infinity;
   for (const [hour, count] of Object.entries(result.hours)) {
     if (!/^[0-9]{6,8}$/.test(hour) || !Number.isSafeInteger(count) || count < 1) return null;
-    const time = Math.floor((Number(hour) * hourMs) / window.step) * window.step;
+    const time = Number(hour) * hourMs;
     if (time < window.start || time > window.end) continue;
     counts.set(time, (counts.get(time) || 0) + count);
   }
   return { counts, since, asOf };
 }
 
-async function nginx(hosts, now, period) {
+async function nginx(hosts, now, period, window = windowFor(now, period)) {
   if (!hosts.length) return unavailable("edge_not_configured");
-  const window = windowFor(now, period);
   try {
     const deliveries = await Delivery.find({ layer: "nginx", site: { $in: hosts } })
       .select("target site state pending verified checkedAt observed")

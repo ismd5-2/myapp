@@ -37,6 +37,13 @@ class MorphePreviewTest {
             root.layout(0,0,1170,2532)
             assertFalse(descendants(root).filterIsInstance<TextView>().any {it.text=="Không thể hiển thị màn hình"})
             assertEquals(1,descendants(root).count {it.isSelected})
+            val labels = descendants(root).filterIsInstance<TextView>().map { it.text.toString() }
+            assertFalse(labels.any { it.contains("QuangIT", true) || it.contains("Morphe", true) })
+            if (page == "home") {
+                assertNotNull(root.findViewWithTag<View>("reader_restart"))
+                assertNotNull(root.findViewWithTag<View>("reader_enabled"))
+                assertTrue(labels.contains("Cần cấp quyền"))
+            }
             val bitmap=Bitmap.createBitmap(1170,2532,Bitmap.Config.ARGB_8888)
             root.draw(Canvas(bitmap))
             val file=File("build/reports/morphe-ui/$mode-$page.png")

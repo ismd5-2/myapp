@@ -18,6 +18,9 @@ const grant = name => (req, res, next) => {
 };
 router.use(middleware.auth, middleware.admin);
 router.get("/", grant("loadbalancer.read"), async (req, res) => res.apiSuccess(await fleet.snapshot()));
+router.get("/system-map", grant("loadbalancer.read"), async (req, res) =>
+  res.apiSuccess(await require("../services/systemMap").snapshot(req))
+);
 router.get("/nodes", grant("loadbalancer.read"), async (req, res) => {
   const { limit, before } = apiPagination.parse(req.query, { defaultLimit: 10 });
   const filter = { activeRegistration: true };
@@ -59,7 +62,16 @@ router.post(
   "/fingerprint",
   grant("vps.provision"),
   require("../middleware/rateLimit")({ windowMs: 60000, max: 10, scope: "vps-fingerprint" }),
-  async (req, res) => res.apiSuccess(await ssh.observe(req.body.address, Number(req.body.port ?? 22)))
+  async (req, res) => {
+    if (typeof req.body?.address !== "string") throw new AppError(400, "vps.errors.invalid_connection");
+    try {
+      res.apiSuccess(await ssh.observe(req.body.address.trim(), Number(req.body.port ?? 22)));
+    } catch (error) {
+      if (error.code === "invalid_connection") throw new AppError(400, "vps.errors.invalid_connection");
+      if (error.code === "ssh_unreachable") throw new AppError(422, "vps.errors.ssh_unreachable");
+      throw error;
+    }
+  }
 );
 router.post("/nodes", grant("vps.provision"), async (req, res) =>
   res.apiSuccess(await fleet.create(req, req.body, req.get("idempotency-key")), 202)

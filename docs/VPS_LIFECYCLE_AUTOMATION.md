@@ -1,3 +1,15 @@
+## Cài VPS mới vào cụm · 1.189.0
+
+Trong **VPS & Cân bằng tải**, chọn **Cài VPS mới**. Cần quyền xem `loadbalancer.read` và cài đặt `vps.provision`. Dùng một VPS đã có SSH. Trình cài đặt không mua VPS, cài lại hệ điều hành hay thay đổi tường lửa của nhà cung cấp.
+
+1. **Máy chủ**. Nhập IP hoặc hostname và cổng SSH. Giữ **Ứng dụng nhận tải** cho máy phục vụ web. Worker nền cần một VPS ứng dụng đang hoạt động và không nhận lưu lượng web. Khi đã có hồ sơ cụm, hệ thống khóa môi trường theo máy chính. Lần đầu, đối chiếu với cấu hình máy chính, mặc định production. Kiểm tra trùng địa chỉ và cổng, giới hạn 32 đăng ký và điều kiện thêm worker trước khi tiếp tục.
+2. **Truy cập SSH**. Nhập trước fingerprint SHA256 lấy từ nguồn tin cậy hoặc để trống. Nếu để trống, trình duyệt chỉ gửi địa chỉ và cổng để lấy fingerprint. Đối chiếu với console nhà cung cấp, dừng nếu khác. Chọn mật khẩu hoặc khóa riêng SSH, nhập passphrase nếu cần. Dùng root hoặc tài khoản sudo. Khi đổi địa chỉ hoặc cổng, nhập lại thông tin đăng nhập. Lấy fingerprint chưa kiểm tra quyền đăng nhập hay tài nguyên.
+3. **Xem lại**. Kiểm tra máy, vai trò, môi trường và fingerprint rồi xác nhận một lần. Khi tác vụ đã được tiếp nhận, có thể đóng trang và mở lại từ lịch sử. Nếu worker chưa có tín hiệu, kiểm tra tiến trình cài đặt trên máy điều phối. Khi bị chặn, đọc mã lỗi, bước chưa hoàn tất và thời điểm thử lại nếu có trước khi sửa kết nối hoặc thử lại trên cùng đăng ký.
+
+**Điều kiện trên máy đích.** Theo `scripts/vps-bootstrap.sh`, cần x86_64, Ubuntu 22.04/24.04, Debian 12/13 hoặc AlmaLinux, Rocky Linux, CentOS, RHEL 9, RAM khả dụng từ 512 MiB, ổ gốc trống từ 4 GiB và cổng 39080 chưa sử dụng. Worker kiểm tra khi cài đặt. Không cần mở công khai cổng dịch vụ dữ liệu.
+
+**Sẵn sàng nhận tải** chỉ đếm VPS ứng dụng đã đăng ký ở trạng thái active, không bảo trì, có kết quả định tuyến dưới 60 giây với healthy và ready, không bị loại khỏi định tuyến. Chỉ số này không đo số yêu cầu thực tế. Máy chính nằm ngoài bộ đếm VPS đăng ký. Xem chi tiết máy để đối chiếu SHA và thời điểm kiểm tra.
+
 ## Diagnostic retention correction — 1.69.3
 
 PR296/1.69.2 completed the real pending VPS removal in approximately39seconds using a57KB helper image; the registration was removed and managed credentials purged. Its nested diagnostic object was discarded by the primitive-only event journal. This patch stores bounded redacted diagnostic text and the last observed snapshot on the node. It cannot recreate those historical null values, so the original NFS cause remains unconfirmed without original host logs.

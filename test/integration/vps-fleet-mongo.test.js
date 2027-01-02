@@ -43,6 +43,40 @@ test.after(async () => {
   }
 });
 test(
+  "enrollment uses the primary profile and checks new requests without blocking replay",
+  { skip: !enabled },
+  async t => {
+    assert.deepEqual((await fleet.snapshot()).enrollment, { environment: "production", capacity: 32 });
+    const first = { ...input, environment: "test" };
+    const created = await fleet.create(req, first, "first_enrollment_12345");
+    assert.equal((await Node.findById(created.node)).environment, "test");
+    await Cluster.updateOne({ _id: "fleet" }, { $set: { profile: { environment: "staging" } } });
+    assert.deepEqual((await fleet.snapshot()).enrollment, { environment: "staging", capacity: 32 });
+    const next = { ...input, address: "192.0.2.22" };
+    for (const [change, i18nKey] of [
+      [{ environment: "production" }, "vps.errors.cluster_environment_mismatch"],
+      [{ environment: "unknown" }, "vps.errors.cluster_environment_mismatch"],
+      [{ role: "unknown" }, "vps.errors.invalid_role"],
+      [{ role: "worker" }, "vps.errors.worker_requires_app_peer"],
+      [{ address: first.address }, "vps.errors.host_already_enrolled"]
+    ]) {
+      await assert.rejects(fleet.create(req, { ...next, ...change }, "reject_enrollment_12345"), { i18nKey });
+    }
+    assert.equal(await Node.countDocuments(), 1);
+    assert.equal(await Op.countDocuments(), 1);
+    const accepted = await fleet.create(req, next, "second_enrollment_12345");
+    assert.equal((await Node.findById(accepted.node)).environment, "staging");
+    t.mock.method(Node, "countDocuments", async () => 32);
+    await assert.rejects(fleet.create(req, { ...input, address: "192.0.2.23" }, "capacity_enrollment_12345"), {
+      i18nKey: "vps.errors.fleet_capacity_limit"
+    });
+    assert.equal((await fleet.create(req, first, "first_enrollment_12345")).id, created.id);
+    assert.equal((await fleet.snapshot()).installing, 2);
+    await fleet.operation(req, created.id, "cancel");
+    assert.equal((await fleet.snapshot()).installing, 1);
+  }
+);
+test(
   "concurrent enrollment requests produce one durable node and one operation, never expose credentials",
   { skip: !enabled },
   async () => {
@@ -149,7 +183,7 @@ test("realtime journal and snapshots require a verified unexpired admin session"
 test(
   "HTTP API requires entry verification and independent VPS grants, without unrelated system grants",
   { skip: !enabled, timeout: 30000 },
-  async () => {
+  async t => {
     const createApp = require("../../app"),
       services = require("../../services"),
       { httpClient } = require("../helpers/core-client");
@@ -187,8 +221,22 @@ test(
       const reader = await httpClient(base, tokens[1]);
       assert.equal((await reader.request("/api/admin/vps")).status, 200);
       assert.equal((await reader.request("/api/admin/vps/nodes", "POST", input)).status, 403);
+      assert.equal((await reader.request("/api/admin/vps/fingerprint", "POST", {})).status, 403);
       const admin = await httpClient(base, tokens[0]);
       assert.equal((await admin.request("/api/admin/vps/nodes")).status, 200);
+      const badFingerprint = await admin.request("/api/admin/vps/nodes", "POST", { ...input, fingerprint: "" });
+      assert.equal(badFingerprint.status, 400);
+      assert.equal(badFingerprint.payload.messageKey, "vps.errors.invalid_fingerprint");
+      const invalid = await admin.request("/api/admin/vps/fingerprint", "POST", { address: "invalid address" });
+      assert.equal(invalid.status, 400);
+      assert.equal(invalid.payload.messageKey, "vps.errors.invalid_connection");
+      t.mock.method(require("../../services/vpsSsh"), "observe", async () => {
+        throw Object.assign(new Error("test-only diagnostic"), { code: "ssh_unreachable" });
+      });
+      const unreachable = await admin.request("/api/admin/vps/fingerprint", "POST", { address: input.address });
+      assert.equal(unreachable.status, 422);
+      assert.equal(unreachable.payload.messageKey, "vps.errors.ssh_unreachable");
+      assert.doesNotMatch(JSON.stringify(unreachable.payload), /test-only diagnostic/);
       assert.equal((await admin.request("/api/admin/vps/nodes/../../invalid")).status, 404);
       const untrusted = await httpClient(base, tokens[0], { deviceProof: false });
       assert.equal((await untrusted.request("/api/admin/vps")).status, 403);
@@ -764,3 +812,114 @@ test("expiring replacement credentials preserves its intended pinned destination
   assert.equal(intended.password, undefined);
   assert.equal(current.bootstrapExpiresAt, null);
 });
+
+test(
+  "System map reads verified members only and isolates a lost signal, scoped permissions and flag removal",
+  { skip: !enabled },
+  async t => {
+    const { snapshot } = require("../../services/systemMap");
+    const sources = require("../../services/systemMapSources");
+    const Zone = require("../../models/CloudflareManagerZone");
+    const Flag = require("../../models/FeatureFlag");
+    const Worker = require("../../models/WorkerPresence");
+    const config = require("../../services/config");
+    const release = require("../../services/releaseIdentity").current();
+    let site = "https://dashboard.example.invalid";
+    const get = config.get;
+    t.mock.method(config, "get", (key, fallback) => (key === "site_url" ? site : get(key, fallback)));
+    t.mock.method(sources, "docker", async () => ({
+      status: "online",
+      collectedAt: new Date(),
+      containers: [{ name: "main-app", state: "running", health: "healthy", labels: { token: "hidden-value" } }]
+    }));
+    const measured = new Date();
+    await Zone.create({
+      _id: "a".repeat(32),
+      name: "example.invalid",
+      readToken: "hidden-value",
+      revision: 1,
+      metadata: { name: "example.invalid", checkedAt: measured.toISOString() }
+    });
+    async function add(label, address, environment = release.environment) {
+      return Node.create({
+        enrollmentKey: "unique-" + label,
+        label,
+        environment,
+        role: "app",
+        address,
+        username: "private-account",
+        fingerprint: "hidden-value",
+        publicKey: "hidden-value",
+        connectionEncrypted: "hidden-value",
+        machineId: "private-" + label,
+        state: "active",
+        observed: { routing: { ready: true, healthy: true, checkedAt: measured } },
+        dockerView: {
+          machineId: "private-" + label,
+          revision: 1,
+          collectedAt: measured,
+          limited: false,
+          items: [{ id: "d".repeat(64), name: "app-" + label, state: "running" }]
+        }
+      });
+    }
+    const east = await add("east", "192.0.2.31");
+    const west = await add("west", "192.0.2.32");
+    await add("separate-env", "192.0.2.33", release.environment === "test" ? "production" : "test");
+    const removed = await add("retired", "192.0.2.34");
+    await Node.updateOne({ _id: removed._id }, { $set: { activeRegistration: false } });
+    await Worker.create({
+      _id: "11111111-dead-4000-8000-000000000000",
+      kind: "core",
+      nodeId: String(east._id),
+      host: "private-host",
+      environment: release.environment,
+      health: "up",
+      lastSeenAt: measured,
+      activity: [{ name: "hidden-value" }]
+    });
+    const current = await snapshot(req);
+    const find = (map, node) => map.hosts.find(item => item.id === String(node._id));
+    assert.equal(current.enabled, true);
+    assert.equal(current.hosts.length, 3);
+    assert.ok(current.services.some(s => s.kind === "cloudflare" && s.state === "configured"));
+    assert.equal(find(current, east).workers[0].state, "busy");
+    assert.equal(find(current, west).containers[0].state, "running");
+    assert.doesNotMatch(
+      JSON.stringify(current),
+      /private-|192\.0\.2|hidden-value|separate-env|retired|example\.invalid|dddddddd/
+    );
+    const stored = await Node.findById(east._id).select("+dockerView").lean();
+    await Node.updateOne({ _id: west._id }, { $set: { "observed.routing.checkedAt": new Date(+measured - 91000) } });
+    site = "https://notexample.invalid";
+    const lost = await snapshot(req);
+    assert.equal(find(lost, east).state, "ready");
+    assert.equal(find(lost, west).state, "unknown");
+    assert.equal(find(lost, west).containers[0].state, "unknown");
+    assert.ok(!lost.services.some(s => s.kind === "cloudflare"));
+    const viewer = {
+      user: {
+        _id: new mongoose.Types.ObjectId(),
+        role: "user",
+        permissions: { admin: ["system.read", "loadbalancer.read"] }
+      }
+    };
+    assert.deepEqual(await snapshot(viewer), { enabled: false });
+    const flag = await Flag.create({
+      key: "system_map",
+      name: "System map",
+      enabled: true,
+      users: [String(viewer.user._id)],
+      rollout: 0
+    });
+    const scoped = await snapshot(viewer);
+    assert.equal(scoped.hosts.length, 3);
+    assert.doesNotMatch(JSON.stringify(scoped), /docker|container|worker|redis|mongodb|cloudflare/i);
+    await Flag.updateOne({ _id: flag._id }, { $set: { enabled: false } });
+    assert.deepEqual(await snapshot(req), { enabled: false });
+    await Flag.deleteOne({ _id: flag._id });
+    assert.equal((await snapshot(req)).enabled, true);
+    assert.deepEqual(await Node.findById(east._id).select("+dockerView").lean(), stored);
+    assert.equal(await Cluster.countDocuments(), 0);
+  }
+);

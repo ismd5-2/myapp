@@ -80,7 +80,7 @@ async function catalog(req) {
 }
 async function snapshot(req) {
   allowed(req, "repair.read");
-  const [active, recent, automatic] = await Promise.all([
+  const [active, recent, automatic, policy] = await Promise.all([
     Run.find({ status: { $in: running } })
       .sort({ _id: -1 })
       .limit(20)
@@ -89,9 +89,10 @@ async function snapshot(req) {
       .sort({ _id: -1 })
       .limit(5)
       .lean(),
-    permissions.can(req.user, "modules.read") ? require("./moduleAutoRecovery").status() : null
+    permissions.can(req.user, "modules.read") ? require("./moduleAutoRecovery").status() : null,
+    permissions.can(req.user, "incidents.read") ? require("./incidentCenter").policies() : null
   ]);
-  return { active: active.map(summary), recent: recent.map(summary), automatic };
+  return { active: active.map(summary), recent: recent.map(summary), automatic, policy };
 }
 async function preview(req, id) {
   allowed(req, "repair.write");

@@ -754,3 +754,83 @@ body[data-app-authenticated="false"] #kt_app_header_menu .menu-link:is(:hover, [
     outline: 3px solid var(--bs-primary);
     outline-offset: 3px;
 }
+
+/* Table actions float outside the scrolling viewport. Bootstrap still controls visibility. */
+.dropdown-menu.app-floating-menu.show {
+  position: fixed !important;
+  inset: var(--menu-y) auto auto var(--menu-x) !important;
+  transform: none !important;
+  margin: 0 !important;
+  z-index: 1090;
+  width: max-content;
+  min-width: min(13rem, var(--menu-width));
+  max-width: var(--menu-width);
+  max-height: var(--menu-height);
+  padding: .4rem;
+  border: 1px solid var(--bs-gray-200);
+  border-radius: .85rem;
+  background: var(--bs-body-bg);
+  box-shadow: 0 .5rem 2rem rgba(12, 25, 48, .18) !important;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  text-align: start;
+}
+.app-floating-menu .dropdown-item {
+  padding: .65rem .85rem;
+  border-radius: .55rem;
+  color: var(--bs-gray-800);
+  line-height: 1.45;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+.app-floating-menu .dropdown-item:is(:hover, :focus-visible) {
+  color: var(--bs-primary);
+  background: var(--bs-primary-light);
+}
+.app-floating-menu .dropdown-item.text-danger:is(:hover, :focus-visible) { background: var(--bs-danger-light); }
+.app-floating-menu .dropdown-item:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+.app-floating-menu .dropdown-divider { margin: .35rem .4rem; }
+@media (pointer: coarse) {
+  .app-floating-menu .dropdown-item { min-height: 44px; }
+}
+[data-rt-apps], [data-rt-apps] .card, [data-rt-apps] .card-body, .rt-plots > section { min-width: 0; }
+[data-rt-apps] [hidden] { display: none !important; }
+[data-rt-selector] { width: min(100%, 21rem); text-overflow: ellipsis; }
+[data-rt-ranges] button { white-space: nowrap; }
+[data-rt-ranges] button[aria-pressed="true"] {
+  background-color: var(--bs-primary) !important;
+  color: var(--bs-primary-inverse, #fff) !important;
+}
+.rt-plots .apexcharts-xaxis-label, .rt-plots .apexcharts-yaxis-label { fill: var(--bs-gray-600); }
+.rt-plots .apexcharts-xaxis-label { font-size: .82rem; }
+[data-rt-values] { max-height: 21rem; }
+.rt-summary, .rt-plots {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.15rem;
+}
+[data-rt-analytics] { container-type: inline-size; }
+@container (max-width: 42rem) {
+  .rt-plots { grid-template-columns: minmax(0, 1fr); }
+  [data-rt-apps] .rt-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.rt-summary { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .75rem; }
+.rt-summary:not(:empty) { margin: 1.2rem 0 1.6rem; }
+.rt-table td:last-child { width: 1%; white-space: nowrap; }
+.rt-table td:first-child { min-width: 8.5rem; overflow-wrap: anywhere; }
+.rt-table td:nth-child(2) { min-width: 9rem; }
+@media (max-width: 767.98px) {
+  .rt-plots { grid-template-columns: minmax(0, 1fr); }
+  .rt-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  [data-rt-selector], [data-rt-ranges] { width: 100%; }
+  .rt-table thead { position: absolute; clip-path: inset(50%); height: 1px; overflow: hidden; }
+  .rt-table, .rt-table tbody { display: block; width: 100% !important; }
+  .rt-table tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding: .8rem 0; }
+  .rt-table tbody tr td { width: auto !important; min-width: 0; padding: .3rem 0 !important; border: none; }
+  .rt-table tbody tr td:nth-child(2) { grid-row: 2; grid-column: 1 / -1; }
+  .rt-table tbody tr td:nth-child(2) > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: .5rem; }
+  .rt-table tbody tr td:last-child { grid-column: 2; grid-row: 1; }
+  .rt-table tbody tr td:only-child { grid-column: 1 / -1; white-space: normal; }
+}

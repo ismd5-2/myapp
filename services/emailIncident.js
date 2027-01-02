@@ -1,5 +1,6 @@
 "use strict";
 const os = require("node:os");
+const siteTime = require("./siteTime");
 const config = require("./config");
 const layout = require("./emailLayout");
 const logger = require("./logger");
@@ -13,7 +14,7 @@ const labels = {
     stack: "Stack trace",
     cause: "Nguyên nhân liên quan",
     level: "Mức độ",
-    time: "Thời điểm (UTC)",
+    time: "Thời điểm",
     message: "Thông báo",
     environment: "Môi trường",
     host: "Máy chủ",
@@ -44,7 +45,7 @@ const labels = {
     stack: "Stack trace",
     cause: "Related cause",
     level: "Severity",
-    time: "Time (UTC)",
+    time: "Time",
     message: "Message",
     environment: "Environment",
     host: "Host",
@@ -100,7 +101,7 @@ function render(entry = {}, language = config.get("site_language", "vi")) {
   }
   table(t.summary, [
     [t.message, safe.message],
-    [t.time, safe.time],
+    [t.time + " (" + siteTime.settings().timeZone + ")", siteTime.formatDateTime(safe.time)],
     [t.environment, current.environment || process.env.NODE_ENV],
     [t.host, os.hostname()],
     [t.node, process.env.VPS_NODE_ID || "primary"],

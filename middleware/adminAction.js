@@ -1,30 +1,30 @@
-// This proof comes only from the active session and its verified Admin device.
-// Device trust, login time and password-only reauthentication cannot substitute for it.
 const AppError = require("../services/appError");
 
+const ACTION_WINDOW_MS = 5 * 60 * 1000;
+
+// The preference and the proof both belong to the verified session and device.
+function verified(req) {
+  return Boolean(req.authSessionId && req.adminAccessVerified && req.adminActionContext?.device);
+}
+
+// Keep the actual verification time separate from the decision to skip a prompt.
 function fresh(req, now = Date.now()) {
   const at = req.adminActionContext?.at;
+  if (!verified(req) || !at) return false;
   const age = now - new Date(at).getTime();
-  return Boolean(req.adminAccessVerified && req.adminActionContext?.device && at && age >= 0 && age < 5 * 60000);
+  return age >= 0 && age < ACTION_WINDOW_MS;
+}
+
+function optional(req) {
+  return verified(req) && req.adminActionContext.reauthRequired === false;
+}
+
+function satisfiesAdminReauth(req, now = Date.now()) {
+  return optional(req) || fresh(req, now);
 }
 
 function requireAction(req, _res, next) {
-  next(fresh(req) ? undefined : new AppError(403, "auth.reauthentication_required"));
+  next(satisfiesAdminReauth(req) ? undefined : new AppError(403, "auth.reauthentication_required"));
 }
 
-// Optional step-up only applies to the verified current session and browser.
-function optional(req) {
-  return Boolean(
-    req.authSessionId &&
-    req.adminAccessVerified &&
-    req.adminActionContext?.device &&
-    req.adminActionContext.reauthRequired === false
-  );
-}
-
-function requireConfiguredAction(req, res, next) {
-  if (optional(req)) return next();
-  return requireAction(req, res, next);
-}
-
-module.exports = { fresh, requireAction, optional, requireConfiguredAction };
+module.exports = { ACTION_WINDOW_MS, fresh, optional, satisfiesAdminReauth, requireAction };

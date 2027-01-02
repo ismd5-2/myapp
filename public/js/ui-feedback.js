@@ -1,8 +1,6 @@
 "use strict";
 /** Shared feedback for application pages and standalone addon pages. */
 (() => {
-  const vi = () => document.documentElement.lang !== "en";
-
   let toastHost = null;
   let toastObserver = null;
   let dialogQueue = Promise.resolve();
@@ -221,38 +219,252 @@
     dialog.showModal();
   }
 
+  // The server sends a snapshot on every connection. Only a failed connection
+  // or a disconnect enables HTTP, never a slow initial handshake.
+  let updateSocket,
+    fallback = false,
+    adminLogin = false,
+    retryDelay = 15000,
+    pending,
+    timer;
+  function canCheck() {
+    return (
+      fallback && !updateSocket?.connected && !adminLogin && !document.hidden && typeof window.fetch === "function"
+    );
+  }
+  function cancelCheck() {
+    clearTimeout(timer);
+    pending?.abort();
+    pending = null;
+  }
+  function scheduleCheck(delay) {
+    clearTimeout(timer);
+    if (canCheck() && !pending) timer = setTimeout(checkUpdate, delay);
+  }
+  function startFallback() {
+    if (fallback) return;
+    fallback = true;
+    retryDelay = 15000;
+    scheduleCheck(500);
+  }
+  async function checkUpdate() {
+    if (pending || !canCheck()) return;
+    const controller = new AbortController();
+    pending = controller;
+    const timeout = setTimeout(() => controller.abort(), 8000);
+    try {
+      const response = await fetch("/api/system/native-status", {
+        cache: "no-store",
+        signal: controller.signal
+      });
+      if (!response.ok || response.redirected) return;
+      const { data } = await response.json();
+      if (controller.signal.aborted || !canCheck()) return;
+      if (typeof data?.productionUpdate === "boolean") setProductionUpdate(data.productionUpdate);
+      // A rollback can restore an older server without the production flag.
+      else if (data?.maintenance === false && data.productionUpdate === undefined) setProductionUpdate(false);
+    } catch {
+      // A gateway error or disconnection never dismisses the dialog.
+    } finally {
+      clearTimeout(timeout);
+      if (pending === controller) {
+        pending = null;
+        scheduleCheck(updateDialog ? 4000 : retryDelay);
+        retryDelay = updateDialog ? 15000 : Math.min(retryDelay * 2, 60000);
+      }
+    }
+  }
+  function stopFallback() {
+    fallback = false;
+    cancelCheck();
+  }
   function bindProductionUpdate(socket) {
-    let revision = 0;
-    socket.on("release:update", active => {
-      revision++;
+    if (updateSocket) return;
+    updateSocket = socket;
+    if (!socket) return startFallback();
+    stopFallback();
+    socket.on("release:update", (active, options) => {
+      adminLogin = options?.adminLogin === true;
       setProductionUpdate(active);
     });
-    // A rollback to an older server may have no update event. Reconcile once
-    // on reconnect, never dismiss on disconnect or on an ambiguous response.
-    socket.on("connect", async () => {
-      if (!updateDialog) return;
-      const current = ++revision;
-      try {
-        const response = await fetch("/api/system/native-status", {
-          cache: "no-store",
-          signal: AbortSignal.timeout(8000)
-        });
-        if (!response.ok) return;
-        const { data } = await response.json();
-        if (
-          socket.connected &&
-          current === revision &&
-          (data?.productionUpdate === false || (data?.productionUpdate === undefined && data?.maintenance === false))
-        )
-          setProductionUpdate(false);
-      } catch {
-        // The next snapshot will settle the state.
-      }
+    socket.on("connect", stopFallback);
+    socket.on("disconnect", startFallback);
+    socket.on("connect_error", startFallback);
+  }
+  function observeResponse(response) {
+    if (![502, 503, 504].includes(response.status)) return false;
+    if (response.headers.get("X-Production-Update") !== "1") return false;
+    if (!adminLogin && !updateDialog) {
+      cancelCheck();
+      setProductionUpdate(true);
+      // A delayed gateway response can arrive after the final release:update.
+      if (updateSocket?.connected) updateSocket.emit("release:status");
+      else scheduleCheck(4000);
+    }
+    return true;
+  }
+  if (typeof window.fetch === "function" && typeof window.addEventListener === "function") {
+    const resumeCheck = () => scheduleCheck(100);
+    window.addEventListener("online", resumeCheck);
+    window.addEventListener("pageshow", event => {
+      if (event.persisted) resumeCheck();
     });
+    document.addEventListener("visibilitychange", resumeCheck);
+  }
+
+  // The top layer escapes table overflow, even inside transformed modal windows.
+  function positionActionMenu(event) {
+    const trigger = event.target;
+    if (!trigger.closest("table, .table-responsive, .app-action-menu")) return;
+    const menu = trigger.parentElement?.querySelector(":scope > .dropdown-menu.show");
+    if (!menu || menu.hasAttribute("popover") || menu.classList.contains("app-floating-menu")) return;
+    const listeners = new AbortController();
+    const parent = menu.parentElement,
+      sibling = menu.nextSibling;
+    const topLayer = typeof menu.showPopover === "function";
+    menu.classList.add("app-floating-menu");
+    if (topLayer) {
+      menu.setAttribute("popover", "manual");
+      menu.showPopover();
+    } else {
+      (trigger.closest(".modal, .offcanvas") || document.body).append(menu);
+      menu.addEventListener(
+        "keydown",
+        e => {
+          if (e.key === "Escape") {
+            e.stopPropagation();
+            close();
+            trigger.focus();
+          }
+        },
+        { signal: listeners.signal }
+      );
+    }
+    let frame;
+    function position() {
+      const box = trigger.getBoundingClientRect();
+      const view = window.visualViewport;
+      const margin = 10;
+      const left = (view?.offsetLeft || 0) + margin;
+      const top = (view?.offsetTop || 0) + margin;
+      const right = left + (view?.width || document.documentElement.clientWidth) - margin * 2;
+      const bottom = top + (view?.height || window.innerHeight) - margin * 2;
+      if (
+        !trigger.isConnected ||
+        !box.width ||
+        box.bottom < top ||
+        box.top > bottom ||
+        box.left > right ||
+        box.right < left
+      )
+        return close();
+      const below = bottom - box.bottom - 6,
+        above = box.top - top - 6;
+      menu.style.setProperty("--menu-width", right - left + "px");
+      const up = above > below && menu.scrollHeight + 2 > below;
+      menu.style.setProperty("--menu-height", Math.max(0, up ? above : below) + "px");
+      const x = menu.classList.contains("dropdown-menu-end") ? box.right - menu.offsetWidth : box.left;
+      menu.style.setProperty("--menu-x", Math.max(left, Math.min(right - menu.offsetWidth, x)) + "px");
+      menu.style.setProperty("--menu-y", (up ? box.top - menu.offsetHeight - 6 : box.bottom + 6) + "px");
+    }
+    function schedule(e) {
+      if (e.target === menu || frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = null;
+        position();
+      });
+    }
+    function close() {
+      window.bootstrap?.Dropdown.getInstance(trigger)?.hide();
+      cleanup();
+    }
+    function cleanup() {
+      if (listeners.signal.aborted) return;
+      listeners.abort();
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+      unregister();
+      if (topLayer) {
+        if (menu.matches(":popover-open")) menu.hidePopover();
+        menu.removeAttribute("popover");
+      } else parent.insertBefore(menu, sibling?.parentElement === parent ? sibling : null);
+      menu.classList.remove("app-floating-menu");
+      for (const name of ["x", "y", "width", "height"]) menu.style.removeProperty("--menu-" + name);
+    }
+    const unregister = App.onPageCleanup(close);
+    const observer = new MutationObserver(() => {
+      if (!trigger.isConnected || !menu.isConnected) close();
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    trigger.addEventListener("hidden.bs.dropdown", cleanup, { signal: listeners.signal });
+    for (const target of [window, window.visualViewport]) {
+      for (const type of ["scroll", "resize"])
+        target?.addEventListener(type, schedule, { capture: true, passive: true, signal: listeners.signal });
+    }
+    position();
+  }
+
+  function actionMenu(items = [], options = {}) {
+    const wrap = document.createElement("div");
+    wrap.className = "dropdown d-inline-block app-action-menu";
+
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = options.toggleClass || "btn btn-sm btn-light-primary dropdown-toggle";
+    toggle.textContent = options.label || App.t("frontend.scripts.thao_t_c");
+    toggle.setAttribute("data-bs-toggle", "dropdown");
+    toggle.setAttribute("aria-expanded", "false");
+
+    const menu = document.createElement("div");
+    menu.className = "dropdown-menu dropdown-menu-end shadow-sm";
+
+    for (const item of items) {
+      if (!item) continue;
+      if (item.divider) {
+        menu.append(document.createElement("div"));
+        menu.lastElementChild.className = "dropdown-divider";
+        continue;
+      }
+      const entry = document.createElement(item.href ? "a" : "button");
+      entry.className = "dropdown-item" + (item.danger ? " text-danger" : "");
+      entry.textContent = item.label || "";
+      if (item.href) {
+        entry.href = item.href;
+        if (item.download) entry.setAttribute("download", item.download === true ? "" : item.download);
+        if (item.target) {
+          entry.target = item.target;
+          if (item.target === "_blank") entry.rel = "noopener";
+        }
+      } else {
+        entry.type = "button";
+        entry.addEventListener("click", event => item.action?.(event, entry));
+      }
+      if (item.disabled) entry.classList.add("disabled");
+      menu.append(entry);
+    }
+
+    if (options.fixed) {
+      const initialize = () =>
+        window.bootstrap?.Dropdown.getOrCreateInstance(toggle, {
+          popperConfig: defaults => ({ ...defaults, strategy: "fixed" })
+        });
+      toggle.addEventListener("pointerdown", initialize);
+      toggle.addEventListener("focus", initialize);
+      toggle.addEventListener("hidden.bs.dropdown", () => window.bootstrap?.Dropdown.getInstance(toggle)?.dispose());
+    }
+    wrap.append(toggle, menu);
+    return wrap;
   }
 
   window.App = Object.assign(window.App || {}, {
-    productionUpdate: { attach: bindProductionUpdate, active: () => Boolean(updateDialog), finished: () => finished },
+    actionMenu,
+    positionActionMenu,
+    productionUpdate: {
+      attach: bindProductionUpdate,
+      active: () => Boolean(updateDialog),
+      finished: () => finished,
+      observeResponse
+    },
     toast,
     alert: message => dialog({ text: String(message ?? ""), icon: "info" }),
     confirm: async (message, { signal, waitForClose } = {}) =>
@@ -267,6 +479,35 @@
         })
       ).isConfirmed === true,
     prompt: async (message, initialValue = "", options = {}) => {
+      if (options.otp && App.otp) {
+        // SweetAlert looks for its own input directly under the popup. Give the
+        // segmented field its own container and keep the same prompt contract.
+        const code = document.createElement("input");
+        code.type = "text";
+        code.className = "form-control";
+        code.autocomplete = "one-time-code";
+        code.maxLength = 128;
+        code.setAttribute("aria-label", String(message));
+        code.value = String(initialValue ?? "");
+        code.addEventListener("keydown", event => {
+          if (event.key !== "Enter" || event.isComposing) return;
+          event.preventDefault();
+          event.stopPropagation();
+          window.Swal.clickConfirm();
+        });
+        const result = await dialog({
+          text: String(message),
+          showCancelButton: true,
+          focusConfirm: false,
+          willOpen() {
+            window.Swal.getHtmlContainer().after(code);
+            App.otp.mount(code, "recovery");
+          },
+          didOpen: () => code.focus(),
+          preConfirm: () => code.value
+        });
+        return result.isConfirmed ? result.value : null;
+      }
       const result = await dialog({
         text: String(message ?? ""),
         input: options.password ? "password" : "text",

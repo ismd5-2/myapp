@@ -1,5 +1,7 @@
+const siteTime = require("./siteTime");
 const crypto = require("crypto");
 const bcrypt = require("bcrypt");
+const deviceInfo = require("./deviceInfo");
 const User = require("../models/User");
 const AuthSession = require("../models/AuthSession");
 const LoginApproval = require("../models/LoginApproval");
@@ -11,11 +13,18 @@ const logger = require("./logger");
 const userService = require("./user");
 const sessionPolicy = require("./sessionPolicy");
 const accountControl = require("./accountControl");
+const approvalInfo = require("./loginApprovalInfo");
 
 const hash = value => crypto.createHash("sha256").update(String(value)).digest("hex");
 const metadata = req => ({
   ip: String(req.ip || "").slice(0, 160),
   userAgent: String(req.get("user-agent") || "").slice(0, 1000)
+});
+// Preserve the exact user-agent for approval checks. Display metadata may change independently.
+const deviceDetails = item => ({
+  ip: item.ip,
+  userAgent: item.userAgent,
+  deviceLabel: deviceInfo.describe(item.userAgent, item.deviceHints).label
 });
 const credentialHash = user =>
   hash([user.passwordHash, user.settings?.f2a?.active, user.settings?.f2a?.secret || ""].join(":"));
@@ -92,6 +101,7 @@ async function begin(user, req, { passkeyId = null, browserHash = undefined, cre
     credentialVerified,
     browserHash,
     ...info,
+    deviceHints: req.deviceHints,
     expiresAt
   });
   try {
@@ -99,8 +109,9 @@ async function begin(user, req, { passkeyId = null, browserHash = undefined, cre
       name: fresh.name || fresh.username || "",
       code,
       expiryMinutes: 10,
-      ...info,
-      time: new Date().toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }),
+      ip: info.ip,
+      userAgent: deviceInfo.describe(info.userAgent, req.deviceHints).label,
+      time: siteTime.formatDateTime(Date.now()),
       link: siteLink("/login-approvals/" + item._id)
     });
   } catch (error) {
@@ -182,16 +193,20 @@ async function decide(userId, id, approve) {
   await realtime
     .emit(realtime.userChannel(userId), "notifications:refresh", {})
     .catch(error => logger.warn("auth.approval_refresh_failed", { error }));
-  return { state: item.state, ip: item.ip, userAgent: item.userAgent };
+  return { state: item.state, ...deviceDetails(item) };
 }
 async function approvalDetails(userId, id) {
   require("./validation").objectId(id);
   const item = await LoginApproval.findOne({ _id: id, user: userId })
-    .select("_id ip userAgent state createdAt expiresAt")
+    .select("_id ip userAgent deviceHints state createdAt expiresAt")
     .lean();
   if (!item) throw new AppError(404, "notifications.not_found");
   if (item.expiresAt <= new Date() && item.state === "pending") item.state = "expired";
-  return item;
+  return { ...item, device: deviceInfo.describe(item.userAgent, item.deviceHints).label };
+}
+async function approvalLocation(userId, id, lang) {
+  const item = await approvalDetails(userId, id);
+  return { location: await approvalInfo.location(item.ip, lang) };
 }
 async function settings(userId, input) {
   if (
@@ -230,8 +245,7 @@ async function overview(userId, sessionId) {
     const session = sessions.find(s => String(s._id) === String(item.sessionId));
     return {
       id: String(item.sessionId),
-      ip: item.ip,
-      userAgent: item.userAgent,
+      ...deviceDetails(item),
       createdAt: item.createdAt,
       current: Boolean(
         session && !session.revokedAt && session.expiresAt > new Date() && String(item.sessionId) === String(sessionId)
@@ -256,8 +270,7 @@ async function overview(userId, sessionId) {
         (!user.activeSessionId && String(session._id) === String(sessionId)));
     items.push({
       id: String(session._id),
-      ip: session.ip,
-      userAgent: session.userAgent,
+      ...deviceDetails(session),
       createdAt: session.createdAt,
       current: active && String(session._id) === String(sessionId),
       active
@@ -266,20 +279,19 @@ async function overview(userId, sessionId) {
   items = items.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)).slice(0, 5);
   const pending = await LoginApproval.find({ user: userId, state: "pending", expiresAt: { $gt: new Date() } })
     .sort({ createdAt: -1 })
-    .select("_id ip userAgent createdAt expiresAt")
+    .select("_id ip userAgent deviceHints createdAt expiresAt")
     .lean();
   const activeQuery = { user: userId, revokedAt: null, expiresAt: { $gt: new Date() } };
   if (sessionPolicy.singleSession() && user.activeSessionId) activeQuery._id = user.activeSessionId;
   const sessionsActive = await AuthSession.find(activeQuery)
     .sort({ createdAt: -1 })
-    .select("_id ip userAgent createdAt lastUsedAt expiresAt")
+    .select("_id ip userAgent deviceHints createdAt lastUsedAt expiresAt")
     .lean();
   return {
     singleLoginSession: sessionPolicy.singleSession(),
     sessions: sessionsActive.map(s => ({
       id: String(s._id),
-      ip: s.ip,
-      userAgent: s.userAgent,
+      ...deviceDetails(s),
       createdAt: s.createdAt,
       lastUsedAt: s.lastUsedAt,
       expiresAt: s.expiresAt,
@@ -289,7 +301,7 @@ async function overview(userId, sessionId) {
     loginApproval: user.settings?.loginApproval === true,
     smtpReady: smtpReady(),
     items,
-    pending
+    pending: pending.map(item => ({ ...item, ...deviceDetails(item) }))
   };
 }
 async function revokeDeviceSession(userId, id) {
@@ -317,7 +329,7 @@ async function revokeDeviceSession(userId, id) {
     realtime.invalidateSession(String(userId), String(session._id));
     realtime.emitLocalUser(String(userId), "auth:sessions-changed", {});
   }
-  return { id: String(session._id), ip: session.ip, userAgent: session.userAgent };
+  return { id: String(session._id), ...deviceDetails(session) };
 }
 function siteLink(path) {
   const base = String(process.env.APP_URL || globalThis.configs?.site_url || "").replace(/\/$/, "");
@@ -325,20 +337,17 @@ function siteLink(path) {
 }
 async function loginAlert(user, req) {
   if (user.settings?.loginAlerts === false) return;
-  const info = metadata(req);
-  const message =
-    info.userAgent +
-    "\nIP: " +
-    info.ip +
-    "\n" +
-    new Date().toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }) +
-    "\nNếu không phải bạn, hãy đổi mật khẩu tại Bảo mật.";
+  const { ip, userAgent } = metadata(req);
+  const deviceLabel = deviceInfo.describe(userAgent, req.deviceHints).label;
+  const time = siteTime.formatDateTime(Date.now());
+  const message = deviceLabel + "\nIP: " + ip + "\n" + time + "\nNếu không phải bạn, hãy đổi mật khẩu tại Bảo mật.";
   await notify(user._id, "Đăng nhập mới vào tài khoản", message);
   if (smtpReady())
     await emailTemplates.send("login_alert", user.email, {
       name: user.name || user.username || "",
-      ...info,
-      time: new Date().toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }),
+      ip,
+      userAgent: deviceLabel,
+      time,
       link: siteLink("/profile?tab=security#login-security")
     });
 }
@@ -352,5 +361,6 @@ module.exports = {
   metadata,
   revokeDeviceSession,
   approvalDetails,
+  approvalLocation,
   watchApproval
 };

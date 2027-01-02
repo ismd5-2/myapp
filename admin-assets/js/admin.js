@@ -25,17 +25,10 @@
       analytics: App.t("admin.analytics"),
       users: App.t("admin.users"),
       admins: App.t("admin.admins"),
-      site: App.t("admin.site"),
-      configs: App.t("admin.configs"),
       cron: App.t("frontend.admin.jobs"),
       backups: App.t("admin.backups"),
       logs: App.t("admin.logs"),
       emails: App.t("admin.emails"),
-      key: App.t("frontend.admin.key"),
-      value: App.t("admin.value"),
-      type: App.t("admin.type"),
-      description: App.t("admin.description_label"),
-      public: App.t("admin.public"),
       name: App.t("admin.name"),
       role: App.t("profile.role"),
       status: App.t("login_security.state"),
@@ -202,24 +195,6 @@
     };
     const formatted = value => (value == null ? "" : App.formatDateTime(value, vi ? "vi-VN" : "en-US"));
     const valueText = value => (typeof value === "string" ? value : JSON.stringify(value));
-    const parseValue = (raw, type) => {
-      if (type === "string") return raw;
-      if (type === "null") return null;
-      if (type === "number") {
-        const number = Number(raw);
-        if (!raw.trim() || !Number.isFinite(number)) throw new Error(App.t("frontend.admin.invalid_number"));
-        return number;
-      }
-      if (type === "boolean") {
-        if (raw !== "true" && raw !== "false") throw new Error(App.t("frontend.admin.use_true_or_false"));
-        return raw === "true";
-      }
-      const parsed = JSON.parse(raw);
-      if (type === "array" && !Array.isArray(parsed)) throw new Error(App.t("frontend.admin.expected_array"));
-      if (type === "object" && (parsed === null || Array.isArray(parsed) || typeof parsed !== "object"))
-        throw new Error(App.t("frontend.admin.expected_object"));
-      return parsed;
-    };
     async function summary() {
       const result = await request("/api/admin");
       if (disposed || !root.isConnected) return;
@@ -251,15 +226,15 @@
     };
 
     const lazyScripts = (window.__adminLazyScripts ||= new Map());
-    const versioned =
-      /\/(?:system-tasks|task-center-(?:header|live|v2)|admin-(?:release-progress|updates|email)|core-storage-view|code-editor-preview)\.js$/;
-    function loadScript(src) {
+    async function loadScript(src) {
+      await window.App?.i18n?.loadModule?.(src);
+      if (root.isConnected === false) throw new DOMException("View disposed", "AbortError");
       const release = root.dataset.release || "dev";
-      const key = versioned.test(src) ? src + "?v=" + release : src;
+      const key = src + (src.includes("?") ? "&" : "?") + "v=" + encodeURIComponent(release);
       if (lazyScripts.has(key)) return lazyScripts.get(key);
       const promise = new Promise((resolve, reject) => {
         const script = document.createElement("script");
-        script.src = src + (src.includes("?") ? "&" : "?") + "v=" + encodeURIComponent(release);
+        script.src = key;
         script.async = true;
         script.dataset.adminLazy = src;
         const onError = () => {
@@ -295,6 +270,9 @@
       website: "/api/admin/assets/js/admin/website.js",
       seo: "/api/admin/assets/js/admin/seo.js",
       system: "/api/admin/assets/js/admin/system.js",
+      cron: "/api/admin/assets/js/admin/system-cron.js",
+      backups: "/api/admin/assets/js/admin/system-backups.js",
+      journals: "/api/admin/assets/js/admin/system-journals.js",
       codeEditor: "/api/admin/assets/js/admin/code-editor.js",
       mobileApp: "/api/admin/assets/js/admin/mobile-app.js",
       addons: "/api/admin/assets/js/admin/addons.js",
@@ -314,6 +292,9 @@
       support: "support",
       site: "website",
       seo: "seo",
+      siteTime: "website",
+      tables: "website",
+      smtp: "website",
       languages: "website",
       configs: "website",
       notifications: "website",
@@ -330,15 +311,15 @@
       health: "system",
       capacity: "system",
       operations: "system",
-      logs: "system",
-      audit: "system",
+      logs: "journals",
+      audit: "journals",
       emails: "system",
       outbox: "system",
       ssh: "system",
-      backups: "system",
+      backups: "backups",
       "release-smoke": "system",
       systemGuide: "system",
-      cron: "system",
+      cron: "cron",
       addons: "addons",
       osint: "addons"
     };
@@ -361,11 +342,10 @@
         tabs: [
           ["site", App.t("frontend.admin.website_settings")],
           ["seo", App.t("seo_manager.title")],
-          ["languages", App.t("admin.languages")],
-          ["configs", App.t("admin.configs")],
-          ["notifications", App.t("frontend.website.user_notifications_tab")],
           ["layout", App.t("admin.layout")],
-          ["errorPages", App.t("frontend.admin.http_error_pages")]
+          ["errorPages", App.t("frontend.admin.http_error_pages")],
+          ["notifications", App.t("frontend.website.user_notifications_tab")],
+          ["mobileApp", App.t("admin_navigation.pwa")]
         ]
       },
       addons: {
@@ -376,6 +356,11 @@
       },
       system: {
         tabs: [
+          ["siteTime", App.t("admin_navigation.site_time")],
+          ["languages", App.t("admin.languages")],
+          ["tables", App.t("table_presentation.title")],
+          ["smtp", App.t("admin_navigation.smtp")],
+          ["configs", App.t("admin.configs")],
           ["defense", App.t("frontend.admin.security_defense_center")],
           ["tasks", App.t("admin.tasks")],
           ["retention", App.t("cleanup_manager.title")],
@@ -413,6 +398,9 @@
       commerce: "commerce.read",
       site: "settings.read",
       seo: "seo.read",
+      siteTime: "settings.read",
+      tables: "settings.read",
+      smtp: "email.read",
       languages: "languages.read",
       configs: "settings.read",
       layout: "layout.read",
@@ -467,7 +455,7 @@
       groups[value] && (value === "system" || !canView(value))
         ? value === "system" && canView("health")
           ? "health"
-          : groups[value].tabs.find(([id]) => canView(id))?.[0]
+          : groups[value].tabs.find(([id]) => canView(id) && parentTab(id) === value)?.[0]
         : value;
 
     function decorateGroup(current) {
@@ -514,7 +502,6 @@
       empty,
       formatted,
       valueText,
-      parseValue,
       durationText,
       hasGrant,
       canView,
@@ -530,6 +517,7 @@
       const src = moduleSources[name];
       if (!src) throw new Error(App.t("frontend.admin.unknown_admin_module") + name);
       if (!moduleRegistry.factories[name]) await loadScript(src);
+      else await window.App?.i18n?.loadModule?.(src);
       const factory = moduleRegistry.factories[name];
       if (typeof factory !== "function") throw new Error(App.t("frontend.admin.admin_module_did_not_register") + name);
       const controller = new AbortController(),
@@ -656,6 +644,7 @@
         const url = new URL(location.href);
         url.searchParams.set("tab", viewId);
         url.searchParams.delete("coreTab");
+        if (viewId !== "site") url.searchParams.delete("siteTab");
         if (viewId !== "systemGuide" && viewId !== "core") url.searchParams.delete("guide");
         return App.navigate(url.href);
       }
@@ -727,7 +716,7 @@
       return App.navigate("/admin?tab=retention");
     const requestedTab = new URLSearchParams(location.search).get("tab");
     const redirect = window.AdminNavigation.initialRedirect(requestedTab, hasGrant, root.dataset.adminRole);
-    if (redirect) return App.navigate(redirect);
+    if (redirect) return App.navigate(redirect, { replace: true });
     const initial =
       requestedTab && (groups[requestedTab] || (Object.hasOwn(viewModules, requestedTab) && canView(requestedTab)))
         ? requestedTab

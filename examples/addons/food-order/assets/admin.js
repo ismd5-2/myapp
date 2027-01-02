@@ -566,11 +566,7 @@ window.FoodOrderAdmin = async root => {
       const date = new Date(order.createdAt);
       card.append(
         heading,
-        node(
-          "p",
-          order.code + " · " + date.toLocaleString(tr("vi-VN", "en-GB"), { dateStyle: "short", timeStyle: "short" }),
-          "text-gray-600 fs-7 mb-2"
-        ),
+        node("p", order.code + " · " + App.formatDateTime(date), "text-gray-600 fs-7 mb-2"),
         node("p", [order.customer.name, order.customer.phone].filter(Boolean).join(" · "), "mb-2")
       );
       if (order.customer.address) card.append(node("p", order.customer.address));
@@ -773,13 +769,7 @@ window.FoodOrderAdmin = async root => {
         node("p", "★".repeat(item.rating) + " · " + item.rating + "/5", "text-warning my-2"),
         node("p", item.comment, "text-break mb-2")
       );
-      card.append(
-        node(
-          "small",
-          `${item.customerName} · ${item.code} · ${new Date(item.at).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}`,
-          "text-muted"
-        )
-      );
+      card.append(node("small", `${item.customerName} · ${item.code} · ${App.formatDateTime(item.at)}`, "text-muted"));
       if (canEdit) {
         const controls = node("div", "", "mt-3");
         const toggle = switchControl(

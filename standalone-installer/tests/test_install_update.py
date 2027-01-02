@@ -33,6 +33,28 @@ class InstallUpdateTest(unittest.TestCase):
             "ingressOwner": {"commit": self.current}, "ingressReceipt": {"commit": self.current},
         }
 
+    def test_retired_install_does_not_replace_timer(self):
+        with (patch.object(updater.apply_engine, "lab_paths", return_value=(Path("/fixture"), None, None, False)),
+              patch.object(updater.os, "geteuid", return_value=0),
+              patch.object(updater.install_recovery, "identity", return_value=({"commit": updater.RETIRED_COMMIT}, {}, {})),
+              patch.object(updater, "local_state") as state,
+              self.assertRaisesRegex(updater.UpdateError, "manual migration")):
+            updater.enroll(self.domain, "github", Path("/unused"))
+        state.assert_not_called()
+
+    def test_managed_pusher_keeps_its_own_socket_across_updates(self):
+        self.assertNotIn("realtime_control", self.before["compose"]["volumes"])
+        plan = {**self.plan, "project": deploy_engine.PROJECT, "pusherHost": "rt.example.com"}
+        initial = {**self.before, "plan": plan, "compose": deploy_engine.build_compose(plan)}
+        after = updater.candidate_documents(initial, self.manifest)
+        self.assertIn("realtime_control", after["compose"]["volumes"])
+        app = after["compose"]["services"]["app"]
+        self.assertEqual(app["environment"]["REALTIME_APPS_HOST"], plan["pusherHost"])
+        self.assertIn("realtime_control:/run/realtime", app["volumes"])
+        self.assertIn("/var/lib/quangit-pusher/ismd5-standalone/operator:/run/realtime-ops:ro,z", app["volumes"])
+        self.assertEqual(after["compose"]["volumes"], initial["compose"]["volumes"])
+        self.assertRaises(deploy_engine.DeployPlanError, deploy_engine.build_compose, {**plan, "pusherHost": self.domain})
+
     def test_candidate_replaces_only_app_image_and_release_identity(self):
         after = updater.candidate_documents(self.before, self.manifest)
         self.assertEqual(after["compose"]["services"]["mongodb"], self.before["compose"]["services"]["mongodb"])

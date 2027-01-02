@@ -6,15 +6,10 @@ const i18n = require("./i18n");
 const contentFile = path.join(__dirname, "../views/themes/default/emails/notice.ejs");
 const renderContent = ejs.compile(fs.readFileSync(contentFile, "utf8"));
 
-function date(value, language) {
-  if (!Number.isFinite(value?.getTime())) return "";
-  return (
-    new Intl.DateTimeFormat(language === "en" ? "en-GB" : "vi-VN", {
-      dateStyle: "medium",
-      timeStyle: "short",
-      timeZone: "Asia/Ho_Chi_Minh"
-    }).format(value) + " (UTC+7)"
-  );
+const siteTime = require("./siteTime");
+function date(value) {
+  const stamp = siteTime.formatDateTime(value);
+  return stamp ? stamp + " (" + siteTime.settings().timeZone + ")" : "";
 }
 
 function verification(language, ticket) {
@@ -79,7 +74,7 @@ function support(language, { code, category, status, kind, at, guest, staff }) {
       [en ? "Ticket number" : "Mã yêu cầu", code],
       [en ? "Category" : "Danh mục", category],
       [en ? "Current status" : "Trạng thái hiện tại", i18n.translate(language, "support.status_" + status)],
-      [en ? "Activity time" : "Thời điểm", date(at, language)]
+      [en ? "Activity time" : "Thời điểm", date(at)]
     ],
     note: guest
       ? note + (en ? " The link can be used once within 7 days." : " Liên kết dùng một lần trong 7 ngày.")
@@ -113,7 +108,7 @@ function update(language, { deployed, version, sha, baselineSha, at, range, item
       [en ? "Version" : "Phiên bản", version],
       ["Git SHA", sha],
       [en ? "Previous Git SHA" : "Git SHA bản trước", baselineSha],
-      [deployed ? (en ? "Completed at" : "Hoàn tất lúc") : en ? "Detected at" : "Phát hiện lúc", date(at, language)],
+      [deployed ? (en ? "Completed at" : "Hoàn tất lúc") : en ? "Detected at" : "Phát hiện lúc", date(at)],
       [en ? "GitHub Actions run" : "Lượt GitHub Actions", run]
     ],
     heading: range ? heading + " (" + range + ")" : heading,

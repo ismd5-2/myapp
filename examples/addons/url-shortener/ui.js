@@ -30,8 +30,9 @@
       messages[error?.message] || error?.message || tr("Có lỗi xảy ra.", "Something went wrong.");
     const publicUrl = slug => location.origin + "/share/url/" + encodeURIComponent(slug);
 
+    host.classList.add("tool-space", "library-space");
     const heading = document.createElement("div");
-    heading.className = "d-flex align-items-center justify-content-between flex-wrap gap-3 mb-5";
+    heading.className = "tool-bar";
     const title = document.createElement("h2");
     title.className = "mb-0";
     title.textContent = tr("Rút gọn link", "URL shortener");
@@ -43,7 +44,61 @@
     editor.className = "card mb-6";
     const list = document.createElement("div");
     list.className = "row g-4";
-    host.replaceChildren(heading, notice, editor, list);
+    const filters = document.createElement("div");
+    filters.className = "tool-filter";
+    const query = document.createElement("input");
+    query.type = "search";
+    query.placeholder = tr("Tìm tên, link ngắn hoặc URL đích…", "Find a label, short link or destination…");
+    query.setAttribute("aria-label", query.placeholder);
+    query.className = "form-control form-control-sm";
+    const scope = document.createElement("select");
+    scope.className = "form-select form-select-sm";
+    scope.setAttribute("aria-label", tr("Lọc danh sách", "Filter items"));
+    scope.add(new Option(tr("Tất cả", "All"), "all"));
+    scope.add(new Option(tr("Có mật khẩu", "Password protected"), "protected"));
+
+    const total = document.createElement("output");
+    total.className = "tool-count";
+    total.setAttribute("aria-label", tr("Kết quả", "Results"));
+    const reset = document.createElement("button");
+    reset.type = "button";
+    reset.className = "btn btn-sm btn-light-primary";
+    reset.textContent = tr("Xóa bộ lọc", "Clear filters");
+    const empty = document.createElement("p");
+    empty.className = "tool-status";
+    empty.textContent = tr("Không có kết quả phù hợp.", "No matching items.");
+    empty.hidden = true;
+    filters.append(query, scope, total, reset);
+    filters.hidden = true;
+    const normalize = value =>
+      String(value)
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/đ/g, "d");
+    let entries = [];
+    function applyFilter() {
+      const term = normalize(query.value.trim());
+      let count = 0;
+      for (const entry of entries) {
+        const show = entry.text.includes(term) && (scope.value === "all" || entry[scope.value]);
+        entry.col.hidden = !show;
+        if (show) count++;
+      }
+      filters.hidden = !entries.length;
+      total.textContent = count + " / " + entries.length;
+      reset.disabled = !query.value && scope.value === "all";
+      empty.hidden = !entries.length || count > 0;
+    }
+    query.addEventListener("input", applyFilter);
+    scope.addEventListener("change", applyFilter);
+    reset.addEventListener("click", () => {
+      query.value = "";
+      scope.value = "all";
+      applyFilter();
+      query.focus();
+    });
+    host.replaceChildren(heading, notice, editor, filters, empty, list);
 
     const show = (message, danger = false) => {
       return App.toast(message, danger);
@@ -148,6 +203,10 @@
           save.disabled = false;
         }
       });
+      for (const [index, input] of [...form.querySelectorAll("input")].entries()) {
+        const label = input.closest(".col-12,.col-md-6,.col-md-8,.col-md-4")?.querySelector("label.form-label");
+        if (label) label.htmlFor = input.id = "short-field-" + index;
+      }
       body.append(form);
       editor.append(body);
       if (link) App.editors.open(editor, { title: App.t("admin.edit"), onClose: () => renderEditor() });
@@ -168,7 +227,9 @@
       try {
         const data = await call({ action: "list" });
         title.textContent = data.heading || tr("Rút gọn link", "URL shortener");
+        entries = [];
         list.replaceChildren();
+        applyFilter();
         if (!data.links.length) {
           const empty = document.createElement("div");
           empty.className = "col-12";
@@ -203,31 +264,41 @@
           }
           const actions = document.createElement("div");
           actions.className = "d-flex flex-wrap gap-2 mt-auto";
-          for (const [labelText, style, handler] of [
-            [
-              tr("Sao chép", "Copy"),
-              "light-primary",
-              async () => {
-                await copy(publicUrl(link.slug));
-                show(tr("Đã sao chép link.", "Link copied."));
-              }
-            ],
-            [tr("Mở", "Open"), "light", () => window.open(publicUrl(link.slug), "_blank", "noopener")],
-            [tr("Sửa", "Edit"), "light-primary", () => renderEditor(link)],
-            [tr("Xóa", "Delete"), "light-danger", () => remove(link)]
-          ]) {
-            const button = document.createElement("button");
-            button.type = "button";
-            button.className = "btn btn-sm btn-" + style;
-            button.textContent = labelText;
-            button.addEventListener("click", handler);
-            actions.append(button);
-          }
+          const copyLink = document.createElement("button");
+          copyLink.type = "button";
+          copyLink.className = "btn btn-sm btn-light-primary";
+          copyLink.textContent = tr("Sao chép", "Copy");
+          copyLink.addEventListener("click", async () => {
+            try {
+              await copy(publicUrl(link.slug));
+              show(tr("Đã sao chép link.", "Link copied."));
+            } catch (error) {
+              show(friendly(error), true);
+            }
+          });
+          actions.append(
+            copyLink,
+            App.actionMenu(
+              [
+                { label: tr("Mở", "Open"), href: publicUrl(link.slug), target: "_blank" },
+                { label: tr("Sửa", "Edit"), action: () => renderEditor(link) },
+                { divider: true },
+                { label: tr("Xóa", "Delete"), danger: true, action: () => remove(link) }
+              ],
+              { label: tr("Thao tác", "Actions") }
+            )
+          );
           body.append(h, short, destination, badges, actions);
           card.append(body);
           col.append(card);
+          entries.push({
+            col,
+            text: normalize([link.title, publicUrl(link.slug), link.targetUrl].join(" ")),
+            protected: link.passwordProtected
+          });
           list.append(col);
         }
+        applyFilter();
       } catch (error) {
         show(friendly(error), true);
       }

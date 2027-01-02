@@ -41,19 +41,33 @@ function captureFixture(t, { assertFence = () => {}, available = async () => 512
     t.mock.method(require("../../services/" + service), "drain", async () => {});
   t.mock.method(require("../../services/backupOffsite"), "settings", () => ({ enabled: false }));
   t.mock.method(policy, "available", available);
+  const opened = new Set();
+  t.mock.method(mongoose.connection, "getClient", () => ({
+    startSession(options) {
+      assert.equal(options.snapshot, true);
+      const session = {
+        async endSession() {
+          assert.ok(opened.delete(session));
+        }
+      };
+      opened.add(session);
+      return session;
+    }
+  }));
   const old = mongoose.connection.db;
   mongoose.connection.db = {
     listCollections: () => ({ toArray: async () => [{ name: "testrecords", options: {} }] }),
     collection: () => ({
       indexes: async () => [{ v: 2, key: { _id: 1 }, name: "_id_" }],
-      find: () =>
-        (async function* () {
-          yield { _id: "one", value: "test" };
-        })()
+      async *find(_filter, { session }) {
+        assert.ok(opened.has(session));
+        yield { _id: "one", value: "test" };
+      }
     })
   };
   t.after(() => {
     mongoose.connection.db = old;
+    assert.equal(opened.size, 0, "snapshot sessions are closed on success and failure");
   });
 }
 

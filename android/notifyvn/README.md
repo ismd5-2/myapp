@@ -1,11 +1,35 @@
 # NotifyVN — Android Notification Reader
 
-Ứng dụng Android Native độc lập. Gói: `com.ismd5.notifyvn`. Phiên bản 0.1.21.
+Ứng dụng Android Native độc lập cho gói `com.ismd5.notifyvn`. Phiên bản 0.1.24 (code 25).
+
+## Chống đọc lặp 0.1.24
+
+- Bộ lọc chạy trước khi lưu lịch sử và xếp hàng đọc. Ứng dụng đối chiếu hồ sơ Android, ứng dụng gửi, kênh, cuộc trò chuyện, tiêu đề và nội dung gốc đã chuẩn hóa khoảng trắng. Hai tin có cùng câu đọc vẫn được phân biệt nếu nội dung gốc hoặc thời điểm gửi trong dữ liệu tin nhắn khác nhau.
+- Mặc định, nội dung từ 80 ký tự hoặc tin có thời điểm gửi riêng được kiểm tra trong 60 giây, kể cả khi Android đổi mã thông báo. Tin ngắn thiếu thời điểm gửi dùng 30 giây nếu giữ nguyên mã và 2 giây nếu đổi mã. Cấu hình `dedupeSeconds` đã ký có thể điều chỉnh mốc 30 và 60 giây. Tin trùng không kéo dài khoảng chặn.
+- Bộ lọc giữ tối đa 200 mục gồm mã băm và mốc thời gian trong bộ nhớ tiến trình, dùng chung khi Android tạo lại dịch vụ. Bộ lọc vẫn hoạt động khi tắt Lịch sử. Khởi động lại toàn bộ tiến trình sẽ xóa bộ nhớ này. Hai tin giống hệt nhau, thiếu dữ liệu phân biệt và đến quá gần nhau vẫn có thể bị gộp.
+- Khi thử trên điện thoại, kiểm tra cả lịch sử lẫn số lần phát âm thanh. Thử đăng lại tin sau 1 giây và tin dài sau 42 giây với một thông báo khác xen giữa. Sau đó gửi hai tin ngắn giống nhau có thời điểm gửi riêng và kiểm tra cả hai đều được đọc.
+
+## Dịch vụ đọc 0.1.23
+
+- Trang chủ hiển thị riêng quyền và kết nối nhận tin, trạng thái giọng đọc và số tin chờ (không tính câu đang phát). **Chờ tai nghe**, **Đang gọi điện** và **Giờ yên lặng** giải thích vì sao không đọc. **Nghe thử** thay thế hàng chờ. **Khởi động lại** tạo lại bộ đọc, bỏ qua câu đang phát, giữ tin đang chờ và yêu cầu kết nối lại nếu đã cấp quyền mà dịch vụ đang ngắt.
+- Chạm **Nhật ký** để xem hoặc xóa 24 sự kiện gần nhất. Mỗi sự kiện chỉ lưu mốc thời gian và mã sự kiện trong bộ nhớ riêng của ứng dụng. **Lịch sử** là tùy chọn riêng, có thể lưu nội dung tin đã xếp hàng.
+- Tự khởi tạo lại khi bộ đọc không sẵn sàng sau 12 giây hoặc quá thời hạn từng câu (15–190 giây tùy độ dài và tốc độ). Thử lại sau 1, 4 và 12 giây. Khi hết lượt, bỏ tin còn chờ để tránh phát muộn. Tin mới hoặc thao tác khởi động lại sẽ thử mở bộ đọc lần nữa. Chỉ phát lại một lần nếu yêu cầu bị từ chối ngay. Không phát lại câu đã bắt đầu hoặc không xác định được đã phát hay chưa.
+- Khi mất quyền ưu tiên âm thanh, rớt thiết bị trong chế độ chỉ tai nghe hoặc khi nhận tín hiệu cuộc gọi, ứng dụng dừng đọc và xóa hàng chờ. Android 12 trở lên hỗ trợ sự kiện đổi chế độ âm thanh. Máy cũ dựa vào quyền ưu tiên âm thanh và kiểm tra trước mỗi câu. Không có quyền mới.
+- Khi dịch vụ ngắt, thử kết nối lại tối đa 4 lần nếu còn quyền. Mở lại ứng dụng để kiểm tra sau khi đổi quyền. Android có thể chặn chạy nền hoặc buộc dừng toàn bộ tiến trình. Ứng dụng không thể tự phục hồi bên trong tiến trình đã bị dừng.
+- Cài đè 0.1.22 cần bản ký cùng chứng chỉ. Giữ nguyên package, cấu hình, khóa ghép nối và địa chỉ cập nhật. Không dùng APK ký tạm để nâng cấp máy đang dùng.
+
+### Kiểm tra trên điện thoại
+
+1. Kiểm tra tên NotifyVN, giao diện sáng, tối, màu tùy chọn, cấp quyền đọc, nghe thử và gửi tin từ ứng dụng được phép.
+2. Khóa màn hình, gửi nhiều tin. Thử cuộc gọi và ngắt tai nghe giữa câu. Xác nhận không phát lại nội dung cũ khi kết nối lại. Gửi tin mới sau khi kết thúc cuộc gọi.
+3. Tắt quyền nhận thông báo rồi cấp lại. So sánh trạng thái tại Trang chủ với Nhật ký. Kiểm tra bộ đọc bị dừng, luồng tin máy chủ, tín hiệu nền và giờ yên lặng. Theo dõi qua đêm trên máy đích.
+4. Chạy `gradle :app:testDebugUnitTest :app:assembleDebug` từ thư mục này để kiểm tra lại logic và giao diện.
+
 
 ## QuangIT
 
-1. Cài NotifyVN 0.1.21 (code 22) cùng chữ ký với bản cũ. Cấp quyền đọc thông báo, bật đọc tự động và kết nối tai nghe nếu đang dùng chế độ chỉ đọc qua tai nghe.
-2. Trên QuangIT từ 1.115.0, vào **API key và tích hợp** và tạo một khóa riêng cho điện thoại. Chỉ chọn `notifyvn.read`. Trong NotifyVN mở **Cài đặt → QuangIT → Kết nối QuangIT**, nhập địa chỉ gốc HTTPS của chính máy chủ và khóa. Khóa được mã hóa bằng Android Keystore và gắn với địa chỉ đã nhập. Chờ trạng thái **Đã kết nối**.
+1. NotifyVN 0.1.22 (code 23) dùng chứng chỉ mới. Nếu đang dùng bản ký cũ, hãy xuất cài đặt và bảo đảm có thể cấp lại khóa QuangIT trước khi gỡ bản cũ. Gỡ ứng dụng sẽ xóa dữ liệu trên máy. Cài mới, nhập lại cài đặt và ghép lại QuangIT. Cấp quyền đọc thông báo, bật đọc tự động và kết nối tai nghe nếu đang dùng chế độ chỉ đọc qua tai nghe.
+2. Trên QuangIT từ 1.115.0, vào **API key và tích hợp** và tạo một khóa riêng cho điện thoại. Chỉ chọn `notifyvn.read`. Trong NotifyVN mở **Cài đặt → Thông báo từ máy chủ → Kết nối máy chủ**, nhập địa chỉ gốc HTTPS của chính máy chủ và khóa. Khóa được mã hóa bằng Android Keystore và gắn với địa chỉ đã nhập. Chờ trạng thái **Đã kết nối**.
 3. Để một hệ thống gửi tin cho bạn, tạo khóa thứ hai chỉ có `notifyvn.send`. Giữ khóa trong biến môi trường trên máy gửi. Đổi mã sự kiện cho mỗi tin mới. Ví dụ khi `QUANGIT_ORIGIN` chứa URL gốc không có dấu gạch chéo cuối, chạy lệnh sau trên máy gửi.
 
 ```sh
@@ -19,7 +43,15 @@ curl --fail-with-body "$QUANGIT_ORIGIN/api/core/v1/notifyvn" \
 
 Chỉ gửi văn bản một dòng. Trường `eventId` gồm 1–80 chữ cái ASCII, số, dấu chấm, gạch ngang hoặc gạch dưới. Giới hạn `title` 80 và `message` 350 ký tự. Không gửi bí mật. API và MCP không cho chọn người nhận. Mã sự kiện chống trùng theo tài khoản và từng khóa hoặc ứng dụng. Cùng mã khác nội dung trả 409 qua REST. Phản hồi có ID xác nhận tin được lưu, không xác nhận điện thoại đã phát âm thanh. Tin được lưu trực tiếp cho chủ tài khoản và không chuyển tới email hoặc Web Push.
 
-Kênh `GET /api/core/v1/notifyvn/events` dùng SSE qua HTTPS, tối đa 5 kết nối trên mỗi tài khoản ở mỗi tiến trình. Giữ X-API-Key, tắt bộ đệm phản hồi và cache nếu dùng proxy. Ứng dụng nhận tin hệ thống và tiện ích hiển thị được cho chủ khóa cùng tin API/MCP. Bỏ qua tin tài khoản, bảo mật, phê duyệt đăng nhập và các mẫu xác thực đã biết. Kết nối lần đầu bỏ qua tin cũ. Sau khi gián đoạn, mỗi lần đồng bộ có tối đa 20 tin trong 5 phút. Android có thể trì hoãn kết nối nền. Tin bị lọc bởi giờ yên lặng, tai nghe hoặc từ khóa sẽ không được phát lại. Thiết bị không tự đánh dấu đã đọc trên web.
+Kênh `GET /api/core/v1/notifyvn/events` dùng SSE qua HTTPS, tối đa 5 kết nối trên mỗi tài khoản ở mỗi tiến trình. Giữ X-API-Key, tắt bộ đệm phản hồi và cache nếu dùng proxy. Ứng dụng nhận tin hệ thống và tiện ích hiển thị được cho chủ khóa cùng tin API/MCP. Bỏ qua tin tài khoản, bảo mật, phê duyệt đăng nhập và các mẫu xác thực đã biết. Kết nối lần đầu bỏ qua tin cũ. Sau khi đã lưu mốc, ứng dụng lấy tiếp các tin còn trong hộp thư mà tài khoản vẫn được phép xem. Android có thể trì hoãn kết nối nền. Tin bị lọc bởi giờ yên lặng, tai nghe hoặc từ khóa sẽ không được phát lại. Thiết bị không tự đánh dấu đã đọc trên web.
+
+### Đồng bộ sau khi mất mạng
+
+Cập nhật máy chủ lên 1.147.0 trước, kiểm tra chỉ mục Notification theo user, createdAt, _id và giữ nguyên header `Last-Event-ID` qua proxy cho cả `events` và `snapshot`, rồi cài mới NotifyVN 0.1.22. Khi ghép mới, ứng dụng gửi `init` để bắt đầu từ thời gian máy chủ. Khi nâng cấp thiết bị đã ghép mà chưa có mốc, lần đầu gửi `recent` để áp dụng cửa sổ cũ (20 tin trong 5 phút). Nếu máy chủ cũ chưa hỗ trợ, ứng dụng tiếp tục dùng cửa sổ này. Không thể khôi phục đầy đủ giai đoạn trước khi có mốc. Ngắt và xóa khóa hoặc đổi kết nối sẽ xóa mốc.
+
+Từ lần sau, SSE và FCM dùng chung mốc `createdAtMs:objectId` theo thứ tự tăng dần. Máy chủ gửi tối đa 20 bản ghi mỗi trang, kể cả khi một số tin bị ẩn vì có nội dung nhạy cảm. SSE tự gửi trang kế tiếp. Với FCM, ứng dụng gọi tiếp khi `more=true`. Tin thử Firebase không thay đổi mốc hộp thư. Ứng dụng chờ khi hàng đợi đọc QuangIT đầy. Mốc được lưu khi tin được xếp vào hàng đợi hoặc bị loại theo cài đặt. Nếu Android dừng ứng dụng giữa lúc đọc, âm thanh chưa phát xong có thể bị mất.
+
+Để nghiệm thu, chờ kết nối thành công, tắt mạng 10 phút, gửi 45 tin đánh số có eventId khác nhau, rồi bật mạng. Kiểm tra lịch sử theo thứ tự và âm thanh, ngắt mạng lần nữa trong khi nhận bù. Lặp lại khi bật Firebase, thử đổi kết nối và thu hồi quyền đọc. Kiểm tra riêng giờ yên lặng, bộ lọc và tin thử.
 
 ### Nhận tin nền tùy chọn bằng Firebase
 
@@ -37,7 +69,7 @@ Trong quản trị, chọn **Gửi thử** ở thiết bị đã đăng ký. Ki�
 - Giao diện thay đổi các lựa chọn và lưu trong SharedPreferences.
 
 ## Cách hoạt động
-`NotificationListenerService` → lọc package → lấy title và text → bỏ nhóm / OTP / nội dung ẩn → chống trùng trong 30 giây → tạo câu tiếng Việt → đọc bằng Android TextToSpeech.
+`NotificationListenerService` → lọc ứng dụng, nhóm, OTP và nội dung ẩn → tạo câu tiếng Việt → kiểm tra trùng theo tin gốc → lưu lịch sử nếu đã bật → xếp hàng đọc bằng Android TextToSpeech.
 
 Ứng dụng dùng INTERNET để kiểm tra cập nhật và nhận thông báo QuangIT khi bạn chủ động kết nối. Nội dung thông báo của các app trên máy không được gửi về QuangIT.
 

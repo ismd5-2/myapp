@@ -1,3 +1,328 @@
+## [Theo dõi Proxy & VPN · 1.216.2](OUTBOUND_PROXY_VPN.md)
+
+Sau cập nhật, đối chiếu số hồ sơ đang bật với các tiến trình `vpn-worker`, IP đầu ra và lần bắt tay WireGuard. So sánh RAM bằng cùng công cụ trong các khoảng tải tương đương. Dùng môi trường thử riêng khi mô phỏng lỗi đường hầm.
+
+## Nghiệm thu Fleet · 1.216.1
+
+Kiểm tra mất đầu dò một và hai vòng với Nginx tách biệt, phục hồi, sai SHA, hết hạn mẫu, lỗi backend và trạng thái rút node. Sau triển khai đối chiếu SHA của Fleet và ứng dụng, nhật ký watcher và trạng thái truy cập công khai.
+
+## [Nghiệm thu gateway VPN dùng chung · 1.216.0](OUTBOUND_PROXY_VPN.md)
+
+Trên VPS thử có hỗ trợ WireGuard, chạy đồng thời WireGuard và OpenVPN với hồ sơ được phép sử dụng. Đối chiếu IP từng tuyến, thử mất bắt tay, tắt một hồ sơ và khởi động lại toàn bộ gateway. Kiểm tra số container sau chuyển đổi và đo RAM, CPU dưới cùng tải.
+
+## Kiểm tra hồi quy Liên hệ · 1.215.0
+
+Mở `/contact` bằng phiên khách và thành viên, có và không có email công khai. Kiểm tra tạo và tra cứu yêu cầu, chuyển ngôn ngữ, chỉnh bốn trường mã, xem trước an toàn và có JavaScript, quyền xuất bản, khôi phục và chuyển sang trang khác.
+
+## [Khôi phục triển khai AWS · 1.214.0](AWS_SOURCE_RELEASE.md#automatic-source-recovery-12140)
+
+Đối chiếu ít nhất ba lượt triển khai bình thường sau khi cài bộ giám sát. Chỉ mở lần lượt xác nhận, quay lui dịch vụ và hàng đợi sau khi kiểm tra dữ liệu, định tuyến, hạn mức và cảnh báo.
+
+## [Nghiệm thu quản lý ngôn ngữ · 1.213.0](FRONTEND_I18N.md#quản-lý-khóa-và-dịch-tự-động-từ-12130)
+
+Kiểm tra tên và cờ theo thị trường thực tế. Khi mở thêm ngôn ngữ, kiểm tra chi phí dịch trước khi bật, duyệt thử một nhóm qua nhiều trang và đối chiếu nội dung đã xuất bản. Trước khi xóa khóa tự tạo, kiểm tra nơi đang dùng khóa và giữ bản sao bản dịch.
+## [Android Agent P0 đến P1.4 · 1.213.0](ANDROID_AGENT_POSTMAN_RECORDER.md)
+
+Đã triển khai giao diện Morphe, ảnh thích ứng, ghi độc quyền từ hai nguồn, chỉnh sửa bước và video tùy chọn. Nghiệm thu thiết bị còn cần Samsung Android 16 dùng ADB Wireless. Đo trung vị và p95 trong 100 thao tác cho mỗi điều kiện mạng, kiểm tra 10 lần ngắt kết nối, tạm dừng, thu hồi MediaProjection, bộ nhớ đầy và xuất MP4. Đối chiếu APK do VPS2 ký trước khi xác nhận OTA.
+
+## [Nghiệm thu cửa hàng · 1.212.0](COMMERCE_M3.md)
+
+Trên bản phát hành, kiểm tra quyền xem ảnh bản nháp, sửa mã bị trùng, lọc và mở lại liên kết chi tiết, tăng giảm số lượng và thanh toán. Thử hủy thao tác xóa, khôi phục sản phẩm rồi bật bán lại. Xác nhận danh mục có sản phẩm vẫn được bảo vệ. Kiểm tra thêm bàn phím và thanh điều hướng dưới trên điện thoại thật.
+
+## Kiểm tra hồi quy đăng nhập · 1.211.1
+
+Từ phiên khách, mở `/support/tickets` và đăng nhập bằng tài khoản thường hoặc quản trị viên đã xác minh. Kiểm tra cả liên kết có tham số và phần sau dấu `#`, phiên đã đăng nhập, 2FA, duyệt thiết bị và đích ngoài website. Giữ thứ tự xác minh email, đổi mật khẩu bắt buộc rồi mới về trang đích.
+
+## [Muse và Messenger Fanpage · 1.210.0](FACEBOOK_MESSENGER.md#hộp-thư-fanpage-cho-muse)
+
+- **P0 · Q01–Q04.** Nghiệm thu T01–T05 bằng một Trang thử và một ứng dụng Muse được phép. Xác minh webhook, OAuth, chạy nền, số mã và nội dung thực đọc được khi yêu cầu 5, 15, 25 tin, dấu đã xem và nháp có duyệt. Đã có luồng thử phía máy chủ và phần lấy N tin của Q06A, Q09A.
+- **P1 · Q05–Q12.** Đã có xử lý sự kiện, đồng bộ bù, bộ lọc Admin và MCP, bảo vệ lệnh gửi và duyệt ảnh. Nghiệm thu T06–T17, T20–T29 trên Trang thử. Đối chiếu số tin, dấu đọc, echo nhân viên và biên nhận với Business Suite. Thử mất kết nối, chuyển người, dừng riêng Trang và gửi chữ, ảnh có duyệt.
+- **P2 · Q13–Q14.** Đã có quyền riêng cho FAQ khớp chính xác và báo đang nhập. Giữ tắt đến khi P1 đạt và Muse cho phép. Nghiệm thu T18–T19 với nguồn hết hạn, thiếu quyền, tắt tự gửi và lỗi đang soạn. Các tùy chọn trích dẫn, đánh dấu đã xem trên Meta, album và chuỗi chữ kèm ảnh cần xét riêng.
+
+## [Nghiệm thu Sức khỏe hệ thống · 1.208.0](ADMIN_SYSTEM_USER_GUIDE.md#22-sức-khỏe-hệ-thống)
+
+Đối chiếu số đo và thời gian trên hai mẫu liên tiếp. Mở chi tiết khôi phục, tìm lỗi theo ID yêu cầu, thử mất kết nối rồi kết nối lại và rời trang trong khi đang tải. Kiểm tra tài khoản chỉ đọc không thể thực hiện thao tác SMTP. Lịch sử tài nguyên dài hạn và dự báo dung lượng nằm ngoài phiên xem này.
+
+## [Nghiệm thu tải mã theo tab](LARGE_FILES.md)
+
+Đo dung lượng và thời gian tải lần đầu trên mạng di động. Khi đổi tab nhanh, kiểm tra tab vừa rời không ghi đè nội dung, người chỉ đọc nhận đúng quyền và lần mở lại dùng được mã của cùng phiên bản. Đo riêng lần tải đầu và khi trình duyệt đã có bộ nhớ đệm.
+
+## [Nghiệm thu tự động thêm tuyến · 1.207.0](OUTBOUND_PROXY_VPN.md)
+
+Trên máy thử, mở Định tuyến rồi cài tiện ích có quyền mạng. Kiểm tra mỗi mã có một dòng, đặt quy tắc, gỡ và cài lại. Thử dịch vụ mới ở worker khi chưa có quy tắc, xác nhận tìm được sau khi khởi động lại. Chọn VPN thử, kiểm tra IP đích nhận và chặn gửi khi ngắt tuyến nghiêm ngặt. Kiểm tra riêng Graph API và Webhook với Fanpage thử được phép.
+
+## [Nghiệm thu Admin → GitHub · 1.206.0](GITHUB_APP_MANAGEMENT.md#duyệt-repository)
+
+Sau cập nhật, đối chiếu repository, nhánh, SHA, số lần thử và trạng thái PR với GitHub. Kiểm tra tài khoản chỉ đọc không có thao tác ghi. Xác minh việc từ chối lần thử cũ bằng fixture, tránh hủy lượt kiểm tra đang chạy trên production.
+
+## [Tự phục hồi hộp thư MCP · 1.205.0](MCP_SERVER.md#tự-phục-hồi-hộp-thư)
+
+Trên tài khoản thử từng kênh, kiểm tra gia hạn OAuth, ngắt mạng giữa xử lý và ACK, đối chiếu một phản hồi và một cặp email khi khôi phục. Xác nhận tiến trình Agent bên ngoài đã cập nhật cùng bộ lắng nghe.
+
+## [Nghiệm thu chat riêng · 1.204.0](TELEGRAM_BOT.md#thông-báo-một-lần)
+
+Với bot thử đã được phép, đối chiếu tin đầu, gửi trùng, thông báo tùy chỉnh và phản hồi. Thử dừng, kết nối lại rồi bật lại. Kiểm tra nhóm và tài khoản ngoài phạm vi vẫn bị cách ly.
+
+## [Quét tệp Zalo · 1.203.1](ZALO_CLAMD.md)
+
+Sau khi bật máy quét, kiểm tra PING và quét 10 MiB ngay trong app. Dùng từng tin riêng khác nhau để thử thoại AAC, tệp MP3 và PDF. Đối chiếu trạng thái với người nhận. Kiểm tra quá cỡ, sai định dạng và từ chối khi mất máy quét trong môi trường cô lập.
+
+## [Tải tệp gốc qua MCP · 1.203.0](MCP_ATTACHMENTS.md)
+
+Trên tài khoản thử có đồng thuận, đối chiếu byte tải được với mẫu thoại, video và ảnh của từng kênh. Kiểm tra quyền sau ACK, hạn dùng và số byte dọn được. Phép thử dùng CDN mô phỏng không xác nhận kết nối thực tế với nhà cung cấp.
+
+## [Nghiệm thu tệp MCP · 1.202.0](MCP_ATTACHMENTS.md)
+
+Kiểm thử tự động bao gồm HTTP, OAuth, hạn mức, lưu trữ, duyệt và chuyển tệp tới bộ gửi giả lập. Với tài khoản thử được phép trên từng kênh, đối chiếu mã yêu cầu và kết quả nhận ảnh 1, 5 và 10 MiB, tệp quá cỡ, sai định dạng, tệp hết hạn và thu hồi quyền. Kiểm tra máy quét tệp và sức chứa bộ nhớ, ổ đĩa của từng máy chủ.
+
+## [Messenger Go/E2EE · 1.201.1](FACEBOOK_MESSENGER.md#chi-tiết-lỗi-go-và-e2ee)
+
+Dùng tài khoản thử được phép, đối chiếu bước và mã lỗi mới trên thẻ với nhật ký worker cùng thời điểm. Kiểm tra lại sau khi xử lý nguyên nhân và xác nhận thẻ không còn hiển thị kết quả cũ.
+
+## [Nghiệm thu đăng nhập Facebook · 1.201.0](FACEBOOK_MESSENGER.md#đăng-nhập-và-theo-dõi-phiên)
+
+Với tài khoản thử được phép, kiểm tra đăng nhập, hủy và hết hạn 2FA, xác minh thiết bị qua ứng dụng chính thức, theo dõi khi dừng và cảnh báo một lần. Đối chiếu hai UID, quyền MCP, chế độ E2EE và trạng thái hộp thư trước và sau khi đổi phiên. Không ghi dữ liệu đăng nhập vào biên bản.
+
+## [Nghiệm thu Go/E2EE · 1.200.1](FACEBOOK_MESSENGER.md#khi-messenger-thường-chạy-nhưng-goe2ee-chưa-kết-nối)
+
+Xác nhận bằng tài khoản thử được phép dùng E2EE. Chọn Kiểm tra kết nối một lần, đối chiếu thời gian và kết quả hai kênh. Kiểm tra đạt vẫn dừng. Nếu có lỗi, chỉ ghi nhận thời gian và bước gặp lỗi trên thẻ.
+
+## [Nghiệm thu Proxy & VPN · 1.197.0](OUTBOUND_PROXY_VPN.md)
+
+Đối chiếu dữ liệu sau nâng cấp, xuất VPN theo giới hạn Admin, trạng thái timer và tài nguyên thực. Trên máy thử có cấu hình được phép sử dụng, kiểm tra WireGuard, OpenVPN, TMProxy và nhóm dự phòng. Ngắt một tuyến, đối chiếu ba lượt kiểm tra, thông báo, thu hồi container và tuyến nghiêm ngặt. Bật lại và xác nhận IP trước khi khôi phục tác vụ.
+
+## [Nghiệm thu Sao lưu · 1.196.1](BACKUP_LIBRARY.md)
+
+Trên kho thử có nhiều trang, đối chiếu số bản ghim, bản trùng và số byte chưa đo khi lọc. Kiểm tra xem trước khôi phục, thử lại sau lỗi, giữ lựa chọn khi đổi thẻ và nhận cập nhật ở phiên khác. Thử quyền chỉ đọc và trường hợp không có quyền xem thùng rác. Kiểm tra tiếng Việt và tiếng Anh ở giao diện sáng, tối trên điện thoại và máy tính.
+
+## [Nghiệm thu AI Agent · 1.196.0](FACEBOOK_MESSENGER.md#ai-agent-qua-mcp)
+
+Kiểm tra với tài khoản thử đã thông báo trước. Nhắn không cần lệnh mở AI, sửa hoặc thu hồi trong lúc soạn, thử ngắt bằng /ai off. Kiểm tra hạn nguồn, gửi một lần, dừng khi nhân viên tiếp nhận và đối chiếu biên nhận trên Messenger.
+
+## [Xác nhận lỗi kết nối Messenger · 1.195.1](FACEBOOK_MESSENGER.md#khi-tài-khoản-báo-không-thể-kết-nối)
+
+Chủ tài khoản kiểm tra một lần với hồ sơ được phép sử dụng. Đối chiếu thời điểm kiểm tra và hướng xử lý ở cả kết nối thường và Go/E2EE. Chỉ ghi nhận mã nguyên nhân khi cần hỗ trợ. Xác nhận kiểm tra đạt vẫn dừng và chỉ khởi động khi chủ tài khoản yêu cầu.
+
+## [Nghiệm thu hội thoại Messenger · 1.195.0](FACEBOOK_MESSENGER.md)
+
+Trên tài khoản thử được cấp phép, xác minh kết nối thường và E2EE, tên hội thoại riêng và nhóm, chọn đích trước khi gửi. Đối chiếu dữ liệu MCP khi chỉ cấp quyền hộp thư, khi thêm quyền xem tên hội thoại gần đây và sau khi thu hồi. Kiểm tra lại danh sách UID khi chuyển về chế độ giới hạn.
+
+## [Nghiệm thu đa phương tiện và Trung tâm API · 1.194.0](CHANNEL_API.md)
+
+Dùng bot và hội thoại thử có sự đồng ý. Kiểm tra tệp trước và sau ACK, thu hồi OAuth khi đang chờ, quyền Fanpage khi chuyển sang tài khoản cá nhân, ảnh rồi chữ đúng chủ đề Telegram và hủy xem trước API. Đối chiếu nhật ký khi nhà cung cấp chưa xác nhận. Không thử gửi trên tài khoản thật nếu chưa được phép.
+
+## [Nghiệm thu Bí mật / Thông tin xác thực · 1.193.0](CREDENTIALS.md)
+
+Dùng tài khoản chỉ xem và tài khoản được phép ghi trên môi trường thử. Đối chiếu số đếm sau khi lọc, thay giá trị ở phiên thứ hai và kiểm tra kết quả cũ. Với khóa thử, xác minh việc ưu tiên cấu hình so với biến môi trường, thử kết nối nhà cung cấp và hủy bản xem trước chuyển đổi. Giữ bản sao độc lập của khóa cũ khi diễn tập khôi phục.
+
+## [Nghiệm thu công cụ Facebook · 1.192.0](FACEBOOK_MESSENGER.md)
+
+Trên tài khoản thử được phép, kiểm tra UID, xác minh phiên, theo dõi nhóm và đọc trạng thái. Đối chiếu từng thay đổi thật trong Messenger. Thử riêng Go 2.4.3 theo nền tảng và kiểm tra tình huống phiên hết hạn, từ chối quyền và ngắt khi đang xử lý. Kiểm tra lại danh mục khi thư viện phát hành bản mới.
+
+## [Nghiệm thu xác thực lại trong Admin · 1.191.1](ADMIN_REAUTH.md)
+
+Trên điện thoại, thử thiết bị chưa tin cậy rồi chọn Tắt và tạo mã liên kết ở mục Người nhận của Zalo Bot. Bật lại, xác thực một lần rồi đổi tác vụ, đổi tab và tải lại trang trong 5 phút. Kiểm tra lần hỏi tiếp theo khi hết hạn và xác nhận phiên khác vẫn dùng mặc định.
+
+## [Nghiệm thu Sự cố · 1.191.0](ADMIN_ROADMAP_COMPLETION.md#sự-cố)
+
+Trên bản triển khai, đối chiếu hồ sơ quá hạn theo múi giờ website, thử hai người cùng nhận một hồ sơ kiểm thử và so sánh nhật ký. Kiểm tra tài khoản chỉ đọc, kết nối lại khi đang chỉnh phân công và điều hướng từ nhóm đến từng hồ sơ trên điện thoại.
+
+## [Nghiệm thu trình soạn tin Zalo · 1.190.0](ZALO_BOT.md#soạn-và-gửi-từ-admin)
+
+Dùng nhóm thử có sự đồng ý của thành viên để đối chiếu ảnh xoay, màu và cỡ chữ trên thiết bị nhận. Kiểm tra lịch sử khi hết hạn mức sau tin đầu, đổi quyền hoặc mất phản hồi. Trước khi quay lui, xử lý hết các yêu cầu hai tin còn trong hàng đợi.
+
+## [Nghiệm thu cài VPS vào cụm · 1.189.0](VPS_LIFECYCLE_AUTOMATION.md)
+
+Dùng VPS thử riêng, xác nhận fingerprint độc lập và kiểm tra cài đặt bằng khóa SSH có passphrase. Đối chiếu SHA, dữ liệu dùng chung và định tuyến qua proxy. Kiểm tra bộ đếm khi rút máy và đưa lại vào cụm.
+
+## [Nghiệm thu triển khai Production · 1.188.0](PRODUCTION_UPDATE.md)
+
+Trên môi trường thử, kiểm tra quyền chỉ đọc, dữ liệu quá hạn, CI sai SHA, khóa khôi phục và tình huống đổi bản đích lúc xác thực. Đối chiếu lượt đang chạy khi lọc lịch sử theo ngày của website. Kiểm tra kết nối lại, nhật ký và biên nhận trên điện thoại và máy tính. Khi phát hành, đối chiếu SHA trên main với SHA ứng dụng, health, readiness và kết quả kiểm tra dịch vụ.
+
+## [Nghiệm thu Sửa chữa tự động · 1.187.0](REPAIR_TOOLS.md)
+
+Kiểm tra tài khoản chỉ đọc và tài khoản được cấp quyền chỉnh chính sách. Trên cụm thử nghiệm, mở Sự cố và Sửa chữa ở hai phiên, kiểm tra xung đột, đổi máy khi xem trước và xác nhận bộ lọc vẫn giữ sau khi quét. Đối chiếu lịch Redis khi tắt tự sửa tại máy. Giữ nguyên cấu hình sản xuất khi nghiệm thu.
+
+## [Nghiệm thu Agent nhận tệp Zalo · 1.186.0](ZALO_MCP_DIALOGUE.md#nhận-trực-tiếp-qua-mcp)
+
+Với bot thử và người tham gia đồng ý, kiểm tra ảnh có chữ, tài liệu có dữ liệu mẫu và tin thoại AAC khi VPS không có clamd hoặc dịch vụ phiên âm. Xác nhận Agent đọc đúng nội dung, không chỉ tên tệp. Thử thu hồi quyền, từ chối tệp sai định dạng, thử lại khi Agent lỗi và kiểm tra không đọc lại được sau ACK.
+
+## [Nghiệm thu Quản lý Database · 1.184.0](DATABASE_EXPLORER_DB6.md)
+
+Kiểm tra bằng tài khoản được ủy quyền và tài khoản Admin. Đối chiếu các công cụ hiển thị, chuyển từ trang hai vào một collection rồi quay lại, kiểm tra tên dài trên điện thoại và thử lọc khi có cả view và collection. Dùng dữ liệu thử khi kiểm tra thao tác ghi.
+
+## [Nghiệm thu Quản lý Redis · 1.183.0](REDIS_MANAGER.md#triển-khai-và-quay-lui)
+
+Đối chiếu Compose và tệp khởi tạo MongoDB với bản đang chạy trước khi phát hành. Xác minh phân quyền của tài khoản chỉ đọc và kiểm tra biểu đồ sau hai mẫu. Trên môi trường thử, đối chiếu xung đột TTL, khôi phục, chặn ghi vào cache được quản lý và chạy lịch đồng thời từ hai node. Xác minh các chỉ báo triển khai trên đúng SHA trước khi cấp quyền ghi.
+
+## [Nghiệm thu chờ tin nhóm MCP · 1.182.0](ZALO_MCP_DIALOGUE.md#chờ-tin-nhóm-bằng-long-polling)
+
+Kiểm tra qua proxy với ứng dụng thử. Đặt 300 giây, kiểm tra qua cả hai lớp proxy, xóa để trở về 25 giây. Đặt 2 giây và yêu cầu 300 giây, đo lượt trống, sau đó kiểm tra tin đến trên node khác, khi mất tín hiệu và sau khi nối lại. Đối chiếu một lần xử lý và ACK theo mã tin, xác nhận quyền cũ vẫn dùng được rồi khôi phục cấu hình ban đầu.
+
+## [Nghiệm thu Zalo Bot và MCP · 1.179.0](ZALO_MCP_DIALOGUE.md)
+
+Dùng bot thử, người tham gia đồng ý và quyền tối thiểu. Thử ảnh có chữ ngẫu nhiên ở nhóm và chat riêng, đọc trước ACK, đối chiếu ảnh và chú thích ở màn hình duyệt rồi kiểm tra tại Zalo. Kiểm tra thu hồi, mất clamd, giới hạn tệp, trạng thái chưa rõ và quyền riêng của ứng dụng thứ hai trước khi mở rộng.
+
+## [Webhook hai chiều · 1.176.0](WEBHOOKS.md)
+
+Nghiệm thu bằng endpoint thử riêng. Xác minh chữ ký, lọc dữ liệu, từ chối mã trùng ở bên nhận, thăm dò sau lỗi và thông báo trên kênh cá nhân đã liên kết. Xác nhận mẫu JSON phù hợp với workflow trước khi dùng cho nghiệp vụ thật.
+
+## [Nghiệm thu Telegram và MCP · 1.175.0](TELEGRAM_BOT.md)
+
+Ưu tiên một bot thử tách OTP và addon, xác minh tin trả lời theo chủ đề, tệp với clamd, thu hồi khi đang chờ và ứng dụng nhận sự kiện. Theo dõi 24 giờ. Sau nghiệm thu mới cân nhắc thêm nút thao tác, bản tin theo lịch, sửa trạng thái CI và các quyền MCP sửa tin hoặc phản ứng.
+
+## [Tiện ích · 1.173.1](ADDONS.md)
+
+Khi nghiệm thu trên nhiều node, cho hai tài khoản chạy đồng thời rồi yêu cầu tắt tiện ích khi còn một lượt chưa xong. Kiểm tra trạng thái sẵn sàng trước thao tác tắt, thời điểm giải phóng khóa, số lượt từ chối vì hết chỗ và lịch sử cách ly. Đối chiếu danh mục, menu nhanh và trang đang mở sau khi đổi quyền và kết nối lại.
+
+## [Nghiệm thu chờ tin nhóm Zalo · 1.173.0](ZALO_MCP_DIALOGUE.md)
+
+Xác minh trên bot và Agent thử đã được cấp quyền. Kiểm tra không gọi mô hình khi rảnh, chỉ xử lý một lần sau khi nối lại, gia hạn OAuth, dừng kết nối cũ và quyền nhóm trên các máy chủ khác nhau. Đối chiếu ACK trước khi bỏ lịch kiểm tra cũ.
+
+## [Nghiệm thu Facebook Messenger · 1.172.0](FACEBOOK_MESSENGER.md)
+
+Thử riêng Fanpage và tài khoản cá nhân đã được phép. Xác nhận sự kiện HTTPS, quyền OAuth, mã tin, trạng thái gửi và rút đồng ý trên thiết bị. Chỉ cấp quyền gửi sau khi nghiệm thu đọc và xem trước.
+
+## [Nghiệm thu Zalo Bot và MCP · 1.169.0](ZALO_MCP_DIALOGUE.md)
+
+Dùng bot thử và đầu nhận do ứng dụng cung cấp để đối soát từng mốc giao, đọc, xác nhận và trả lời. Xác minh yêu cầu duyệt của Muse, giới hạn nhóm và thời hạn OAuth trước khi mở tự động. Thử riêng từng định dạng tệp với clamd.
+
+## [Kiểm tra trang lỗi HTTP · 1.168.1](EP3_ERROR_PAGE_MANAGER.md)
+
+Đối chiếu nội dung các tệp sẵn có sau khi nâng cấp. Thử tạo lại trang đã xuất bản trên thư mục thử, kiểm tra phản hồi Nginx khi ứng dụng dừng trong môi trường cô lập và xác nhận Dashboard hiển thị đúng khi thư mục chỉ đọc.
+
+## [Nghiệm thu Quản lý Package · 1.168.0](PACKAGE_MANAGER.md)
+
+Thử chu trình PR trên kho thử nghiệm có worker mới, giả lập rớt SSH, hủy quyền chủ lịch, xem log và quay lui. Kiểm tra nguồn dùng proxy bắt buộc, chế độ chỉ đọc trên Standalone và cảnh báo ở điện thoại. Chỉ bật lịch theo lựa chọn quản trị viên.
+
+## Kiểm tra sau cập nhật Admin · 1.167.0
+
+Đối chiếu [nhóm Cấu hình](ADMIN_GROUPED_NAVIGATION.md) trên máy tính và điện thoại với tài khoản quản trị và tài khoản chỉ có quyền đọc. Kiểm tra đường dẫn cũ, tải lại sau khi đổi múi giờ, khôi phục giá trị cũ vào biểu mẫu và kiểm tra phạm vi riêng của bảng đã tùy chỉnh.
+
+## [Zalo Bot · 1.166.2](ZALO_BOT.md)
+
+Kiểm tra cả sáu thẻ trên điện thoại ở 320, 384 và 390 px. So sánh chiều rộng toàn trang với màn hình sau khi ô chọn tải xong. Thử đăng ký mới, kiểm tra khi thiếu webhook, địa chỉ khác, khóa sai, lỗi mạng và HTTP 404 bằng dữ liệu thử.
+
+## [Studio Giao diện · 1.166.0](LAYOUT_STUDIO_PRO.md#website-workspace)
+
+Khi nghiệm thu, tìm trang bằng tiếng Việt không dấu, đổi kích thước màn hình, đóng mở hai cột bằng bàn phím và kiểm tra trạng thái bản nháp. Thử chuyển giữa sửa mã, CKEditor và chế độ trực quan, xem trước rồi quay lại. Kiểm tra riêng bố cục chung, mẫu email và trang lỗi HTTP với dữ liệu thử.
+
+## [Zalo Bot và MCP · 1.165.0](ZALO_BOT.md)
+
+Nghiệm thu một bot và nhóm thử có phép. Kiểm tra webhook hai chiều, biên nhận, đọc trạng thái, chặn gửi trùng, thu hồi quyền, cảnh báo hạn mức và theo dõi 24 giờ trước khi mở rộng.
+
+## Ngôn ngữ website · 1.164.0
+
+Khi nâng cấp, đối chiếu lựa chọn trên website với các công tắc trong [Ngôn ngữ](FRONTEND_I18N.md). Dùng khóa thử và dữ liệu riêng để kiểm tra nhập lại tệp Lara, thứ tự khóa, gỡ khóa và hạn mức. Kiểm tra một ngôn ngữ đang tắt vẫn xuất được tệp và không nhận kết quả của tác vụ cũ sau khi bật lại.
+
+## Proxy & VPN · 1.163.0
+
+Theo [kế hoạch P0–P3 và tiêu chí nghiệm thu](OUTBOUND_PROXY_VPN.md), đối chiếu IP thực của từng nhà cung cấp và từng loại công việc, kiểm tra dự phòng, thông báo, cài mới, nâng cấp, ngắt và khôi phục VPN. Không bật quy tắc mặc định trong khi thử một hồ sơ.
+
+## Nghiệm thu giờ website và Thống kê · 1.162.0
+
+Thử [lưu và tải lại thiết lập](../test/browser/site-time.browser.test.js) trên máy có múi giờ khác website. Đối chiếu mốc qua nửa đêm, ngày đổi giờ mùa hè và các cột mới trong CSV. Khi kiểm tra [Thống kê](../test/browser/analytics-attribution.test.js), so sánh máy có và thiếu mã mẫu. Xác minh tải trang và cập nhật trực tuyến không gọi IPinfo, bấm tra IP công khai mới tạo truy vấn.
+
+## Giám sát sau phát hành · 1.161.2
+
+Theo dõi tuổi bản sao đã xác minh, thời gian xuất MongoDB và cảnh báo mốc gia tăng hỏng. Khi diễn tập, đối soát ví với sổ giao dịch và kiểm tra lần ghi tiếp theo ở môi trường cô lập. Kiểm tra lại số lô thư trước khi cho phép gửi sau khôi phục.
+
+## Trung tâm tác vụ · 1.161.1
+
+Khi kiểm tra Trung tâm tác vụ, đối chiếu bộ đếm trên thanh trên cùng và trong trang với tài khoản giới hạn quyền. Thử mất kết nối, nối lại và đổi tab theo [hướng dẫn](DISTRIBUTED_REALTIME.md#trung-tâm-tác-vụ-11611).
+
+## SSH Terminal · 1.161.0
+
+Khi nghiệm thu trên điện thoại, mở bàn phím ở chế độ mở rộng, xoay màn hình, tìm trong đầu ra và thử ngắt kết nối. Đối chiếu khóa máy chủ qua kênh tin cậy trước khi mở phiên. [Kiểm thử giao diện](../test/browser/ssh-terminal-visual.test.js) dùng Chromium và mô phỏng phản hồi Socket.IO.
+
+## Máy chủ và tự động hóa · 1.160.1
+
+Khi kiểm tra sau nâng cấp, theo dõi `management:changed` và hai API `nodes`, `runs` trong Network. Trang ổn định qua nhiều nhịp heartbeat phải giữ im lặng. Kiểm tra thêm khi đổi tab, kết nối lại và khi một máy mất liên lạc trên 20 giây.
+
+## MCP P29–P40 · 1.159.0
+
+Đối chiếu [mẫu báo cáo](MCP_DESK.md) với nguồn thực khi có quyền. Xác minh APK trên máy có Android Build Tools, pin và RAM trên điện thoại thật, chi phí theo hóa đơn và số liệu ngân hàng tại nguồn riêng. Đánh giá kết nối trực tiếp từng nhà cung cấp sau khi có nhu cầu và quyền phù hợp.
+
+## MCP P21–P28 · 1.158.0
+
+Sau khi cấp quyền riêng, đối chiếu một PR và một lượt CI với GitHub, kiểm tra thu hồi trên host MCP Apps đang sử dụng và so sánh số liệu Mika cùng đặt món với nguồn. Xem [phạm vi nghiệm thu](MCP_WORKSPACE.md). Không cấp thêm quyền cho đăng ký cũ khi phát hành.
+
+## Nhập OTP · 1.157.4
+
+Khi thay đổi màn hình xác thực, chạy lại [kiểm thử OTP](../test/browser/ui-otp.browser.test.js). Trên điện thoại, kiểm tra thêm gợi ý tự điền của hệ điều hành và bàn phím khi đổi sang mã khôi phục. Nâng cấp riêng Banking lên 1.5.1 ở những nơi đang dùng tiện ích này.
+
+## Hộp thoại nhập liệu · 1.157.3
+
+Khi nâng cấp Metronic hoặc SweetAlert2, chạy lại [kiểm thử căn lề](../test/browser/ui-feedback.browser.test.js) và kiểm tra ô mật khẩu trong Hồ sơ → Bảo mật khi bàn phím điện thoại mở.
+
+## Thông báo cập nhật qua Socket.IO · 1.157.2
+
+Khi nghiệm thu bản mới, lọc `native-status` trong Network trên trang chính và trang standalone. Kiểm tra cả lúc đổi tab, mất kết nối và kết nối lại theo [hướng dẫn kiểm tra](PRODUCTION_UPDATE.md).
+
+## Socket.IO · 1.157.1
+
+Sau khi triển khai, đối chiếu băng thông, độ trễ cập nhật, truy vấn MongoDB và số bản tin Redis ở cùng mức kết nối. Kiểm tra riêng khi mở và đóng API Monitor ở máy khác trong cụm. Xem [kịch bản đo](DISTRIBUTED_REALTIME.md#socketio-11571).
+
+## Tự cài Pusher · 1.157.0
+
+Khi nghiệm thu một VPS mới, đối chiếu bản nguồn và gói Standalone đã ký, thử cả trường hợp DNS trễ, khởi động lại VPS, cập nhật và quay lui. Giữ nguyên cụm AWS đang dùng cấu hình riêng. Xem [Pusher](REALTIME_APPS.md).
+
+## Hạn mức Lara · 1.156.0
+
+Đã bổ sung số dư ước tính theo chu kỳ, trạng thái từng khóa và giờ có thể thử lại. Đối chiếu số dư với API Overview khi dùng chung tài khoản. Nếu SDK Lara hỗ trợ truy vấn hạn mức, ưu tiên số liệu và thời gian cấp lại từ nhà cung cấp.
+
+## Lara Translate · 1.155.0
+
+Đã bổ sung nhập nhiều cặp khóa và thử lại câu đang dịch với khóa tiếp theo khi hết hạn mức. Khi mở rộng số ngôn ngữ, kiểm tra hạn mức dùng chung và chi phí ở từng tài khoản Lara.
+
+## Dịch tự động · 1.154.0
+
+Đã hỗ trợ chọn chế độ từng ngôn ngữ và dịch các khóa mới. Khi triển khai thêm thị trường, theo dõi hạn mức, kiểm tra chất lượng dịch bằng người bản ngữ và rà soát chi phí trước khi bật tự xuất bản. [Hướng dẫn quản trị](FRONTEND_I18N.md).
+
+## Đa ngôn ngữ · 1.153.0
+
+Đã bổ sung danh mục phân trang, luồng duyệt, lịch sử, thuật ngữ và gói dịch theo module Admin. Theo dõi dung lượng kho bản dịch, tỷ lệ câu chờ duyệt và dung lượng gói khi mở thêm tab. Ưu tiên rà soát bằng người bản ngữ, màn hình RTL, mẫu thư và nội dung riêng của từng tiện ích trước khi mở thêm thị trường.
+
+## Pusher · 1.152.0
+
+Đối chiếu ba khoảng thời gian theo từng ứng dụng trên Admin và tài khoản. Kiểm tra menu hàng cuối trong bảng cuộn, cửa sổ hẹp và giao diện tối trước khi mở rộng nhóm dùng thử.
+
+## Quản trị MCP · 1.150.0
+
+Sau phát hành chung P8–P20, đối chiếu SHA, Fleet và OAuth công khai. Theo [quy trình nghiệm thu](MCP_SERVER.md), chỉ thử quyền một tài nguyên với đăng ký chỉ đọc được duyệt. Theo dõi lỗi, độ trễ và tác vụ trùng trước khi mở rộng.
+
+## Realtime · 1.149.0
+
+Xác minh SHA và TLS sau phát hành, thử hai ứng dụng của Admin rồi tăng dần nhóm người dùng. Theo dõi thời gian thu hồi, tài nguyên, độ trễ và khoảng trống số liệu. Cụm nhiều VPS và tính phí cần nghiệm thu riêng. [Các bước triển khai](REALTIME_APPS.md).
+
+## Chuyển VPS · 1.148.1
+
+Khi chuyển máy, kiểm tra mô-đun njs với Nginx thực tế, chạy lại bộ cài để xác nhận không cài trùng, sau đó xác minh HTML và JSON khi tín hiệu hết hạn. Xem [quy trình](PRODUCTION_UPDATE.md).
+
+## Theo dõi bảo trì từ bước 1 · 1.147.1
+
+Khi phát hành, đối chiếu bước xác minh với thời điểm tab khách và quản trị nhận thông báo. Kiểm tra trường hợp mất Socket.IO, tải lại và dừng ở bước xác minh.
+
+## Kiểm tra cài mới NotifyVN · 1.146.2
+
+Khi cấp VPS, kiểm tra qua tên miền thật, chạy lại bộ cài để xác nhận không nạp lại Nginx khi cấu hình đã đúng. Với proxy do bên ngoài quản lý, kiểm tra riêng thời điểm nhận khung đầu tiên và nhịp giữ kết nối.
+
+## Theo dõi NotifyVN · 1.146.1
+
+Sau khi cập nhật Fleet, đối chiếu thời điểm nhận dữ liệu đầu tiên trên điện thoại với log ứng dụng, kiểm tra nhịp 20 giây và kết nối lại sau 5 phút. Theo dõi riêng các lượt 499, 503 khi chuyển bản và cảnh báo chậm lúc mở luồng.
+
+## Nghiệm thu Profile cá nhân 1.5.0
+
+Trên điện thoại, chọn Mini hoặc Ẩn, lưu nháp rồi kiểm tra bản xem trước. Thử trong phiên trình duyệt mới, kiểm tra nút phát khi tự phát bị chặn, ẩn và mở lại khi đang nghe, đổi bài và bật tiếng video. Xác nhận bài riêng tư không xuất hiện trong bản công khai.
+
+## Nghiệm thu Profile cá nhân 1.4.0
+
+Sau khi cập nhật gói, kiểm tra thẻ nhạc trên điện thoại với một bài và nhiều bài. Thử chặn tự phát, phát lại, tua, chỉnh âm lượng và bật tiếng YouTube. Kiểm tra sóng nhạc và thời gian dừng khi nhạc tạm dừng.
+
+## Kiểm tra DNS Cloudflare · 1.145.1
+
+Trên một zone thử được phép ghi, so sánh giá trị MX, CAA và TTL trước và sau khi sửa từ điện thoại. Thử một thay đổi đồng thời trên Cloudflare Dashboard, kiểm tra cảnh báo xung đột và đối chiếu Lịch sử trước khi khôi phục bản ghi.
+
 ## Theo dõi cập nhật production · 1.145.0
 
 Ở lần phát hành tiếp theo, giữ một bản nháp thử trên thiết bị di động và mở trang ở tab khác trong khi chuyển bản. Kiểm tra hộp thoại tự đóng, bản nháp còn nguyên và trang tải mới trở lại bình thường. Đối chiếu với thời điểm kết thúc triển khai và trạng thái bảo trì thủ công.

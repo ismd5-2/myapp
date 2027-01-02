@@ -13,7 +13,7 @@ function vpOptions(): array
       "repository" => "/www/wwwroot/quangit.pro",
       "environment" => "production",
       "proxyPort" => 31080,
-      "nginx" => "/usr/bin/nginx",
+      "nginx" => is_executable("/usr/sbin/nginx") ? "/usr/sbin/nginx" : "/usr/bin/nginx",
       "agent" => __DIR__ . "/vps-primary-agent.php",
       "sshPort" => 22,
     ],
@@ -125,8 +125,14 @@ function vpVerified(string $sha): void
 {
   if (vpOptions()["environment"] === "production") {
     require_once __DIR__ . "/verify-release-ci.php";
-    if (empty(releaseCiStatus($sha)["verified"])) {
-      vfError("exact_release_ci_required");
+    $ci = releaseCiStatus($sha);
+    if (empty($ci["verified"])) {
+      $reason = $ci["reason"] ?? "";
+      vfError(in_array($reason, [
+        "main_sha_changed", "github_ci_unavailable", "ci_not_passed", "github_app_permissions_missing",
+        "public_recovery_source_ci_unverified", "public_recovery_deploy_unverified",
+        "public_source_run_unverified", "public_source_context_rejected", "source_approval_required",
+      ], true) ? $reason : "exact_release_ci_required");
     }
   }
 }

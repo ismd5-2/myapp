@@ -113,7 +113,7 @@ function protectedRoute(route) {
     /^\/api\/system\/(?:health|ready|csrf-token)(?:\/|$)/i.test(route) ||
     /^\/api\/auth(?:\/|$)/i.test(route) ||
     /^\/api\/setup(?:\/|$)/i.test(route) ||
-    /^\/api\/admin\/core\/(?:load-balancer|api-management|mcp|fcm|permissions)(?:\/|$)/i.test(route)
+    /^\/api\/admin\/core\/(?:load-balancer|api-management|zalo|telegram|mcp|fcm|permissions)(?:\/|$)/i.test(route)
   );
 }
 function routeFor(method, path) {
@@ -146,7 +146,10 @@ const CATEGORIES = [
   ["affiliate", /^\/api\/(?:admin\/)?affiliate(?:\/|$)/i],
   ["notifications", /^\/api\/(?:core\/v1\/)?notifications(?:\/|$)/i],
   ["bff", /^\/api\/bff(?:\/|$)/i],
-  ["integrations", /^\/api\/(?:integrations|admin\/core\/(?:webhooks|api-management|mcp|fcm|credentials))(?:\/|$)/i],
+  [
+    "integrations",
+    /^\/api\/(?:integrations|admin\/core\/(?:webhooks|api-management|zalo|telegram|mcp|fcm|credentials))(?:\/|$)/i
+  ],
   ["admin", /^\/api\/admin(?:\/|$)/i],
   ["system", /^\/api\/(?:system|setup)(?:\/|$)/i],
   ["core", /^\/api\/core(?:\/|$)/i]
@@ -261,6 +264,7 @@ function middleware(req, res, next) {
     // without serializing a potentially large object a second time.
     if (
       !res.locals?.mcpPrivate &&
+      !res.locals?.realtimePrivate &&
       (policy.record || apiMonitorWatching()) &&
       /(?:application\/json|\+json)\b/i.test(String(res.get("content-type") || "")) &&
       (typeof body === "string" || Buffer.isBuffer(body))
@@ -271,22 +275,31 @@ function middleware(req, res, next) {
   const begin = process.hrtime.bigint();
   active++;
   total++;
-  const route = routeFor(req.method, req.path);
-  const base = {
+  const watching = apiMonitorWatching();
+  const path = req.path;
+  const start = new Date();
+  const describe = () => ({
     requestId: req.id,
     ...(/^(?!0{32}$)[a-f0-9]{32}$/.test(req.traceId || "") ? { traceId: req.traceId } : {}),
     method: req.method,
-    route: (route?.route || require("./traceObservability").safePath(req)).slice(0, 220),
-    at: new Date().toISOString(),
+    route: (routeFor(req.method, path)?.route || require("./traceObservability").safePath(req)).slice(0, 220),
+    at: start.toISOString(),
     node: String(process.env.CLUSTER_NODE_LABEL || process.env.HOSTNAME || "app").slice(0, 80)
-  };
-  broadcast("start", { ...base, active });
+  });
+  let base = watching || policy.record ? describe() : null;
+  if (watching) broadcast("start", { ...base, active });
   let finished = false;
   const complete = () => {
     if (finished) return;
     finished = true;
     active = Math.max(0, active - 1);
     const code = res.writableFinished ? res.statusCode : 499;
+    if (code >= 400) failed++;
+    // Recording and live delivery are independent. A remote observer can
+    // subscribe or leave while this request is running.
+    const live = apiMonitorWatching();
+    if (!live && !policy.record) return;
+    base ??= describe();
     const entry = {
       ...base,
       url: (origin + requestPath).slice(0, 2048),
@@ -306,8 +319,7 @@ function middleware(req, res, next) {
       category: categoryFor(base.route),
       response: preview !== undefined ? preview : { type: res.get("content-type") || "non-json" }
     };
-    if (!entry.success) failed++;
-    broadcast("finish", { ...entry, active });
+    if (live) broadcast("finish", { ...entry, active });
     // History OFF: no per-request records are allocated in DB or local replay memory.
     if (policy.record) Event.create(entry).catch(() => {});
   };
@@ -383,6 +395,8 @@ async function history(query = {}) {
   if (conditions.length) filter.$and = conditions;
   const result = await tablePresentation.mongoPage(Event, filter, query, {
     limit,
+    // The mobile history list never needs a response body or actor metadata.
+    select: query.view === "summary" ? "at method route statusCode success durationMs traceId category" : undefined,
     maxTimeMS: 2500,
     serialize: row => ({ ...row, category: row.category || categoryFor(row.route || "") })
   });

@@ -7,7 +7,7 @@ const validation = require("../../services/validation");
 const AppError = require("../../services/appError");
 const tablePresentation = require("../../services/tablePresentation");
 const read = file => fs.readFileSync(path.join(__dirname, "../..", file), "utf8");
-const source = read("routers/admin.js");
+const source = read("routers/adminCron.js");
 const start = source.indexOf('router.get("/cron",');
 const end = source.indexOf('router.get("/cron/:id/runs",', start);
 assert.ok(start >= 0 && end > start);
@@ -133,8 +133,8 @@ test("Invalid Cron task/cursor is rejected, legacy route preserves array", async
 });
 
 test("Cron admin and website use managed pages and destroy history controllers", () => {
-  const system = read("admin-assets/js/admin/system.js");
-  const website = read("admin-assets/js/admin/website.js");
+  const system = read("admin-assets/js/admin/system-cron.js");
+  const website = read("admin-assets/js/admin/website.js") + read("admin-assets/js/admin/website-settings.js");
   assert.match(system, /cronInfinite = App\.ui\.dataTable\(\{/);
   assert.match(system, /tableId: "admin.cron",\s*target: body,\s*mode: "cursor"/);
   assert.match(system, /fetchPage: \(\{ page, cursor, limit, signal, numbered \}\) =>/);

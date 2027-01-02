@@ -48,7 +48,7 @@ test("forgot and reset password pages use the login-style Metronic auth shell", 
 
 test("password recovery keeps the existing backend form contract", () => {
   const source = read("views/themes/default/auth/password-reset.ejs");
-  const scripts = read("public/js/scripts.js");
+  const scripts = read("public/js/auth-forms.js");
   assert.match(source, /id="kt_sign_in_form"/);
   assert.match(source, /name="username"/);
   assert.match(source, /name="password"/);

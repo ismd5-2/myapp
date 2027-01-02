@@ -17,16 +17,22 @@ on:
     - .github/workflows/repair-center.yml
     - admin-assets/js/admin*.js
     - admin-assets/js/admin/code-editor.js
+    - admin-assets/js/admin/code-editor-publication.js
     - admin-assets/js/admin/config-center.js
     - admin-assets/js/admin/error-pages.js
     - admin-assets/js/admin/system.js
+    - admin-assets/js/admin/system-cron.js
     - admin-assets/js/admin/website.js
+    - admin-assets/js/admin/website-*.js
     - admin-assets/js/backup-recovery.js
     - admin-assets/js/core-platform.js
+    - admin-assets/js/core-platform-*.js
     - admin-assets/js/incident-center.js
     - admin-assets/js/management.js
     - admin-assets/js/operation-inspector.js
+    - admin-assets/css/repair-center.css
     - admin-assets/js/repair-center.js
+    - admin-assets/js/repair-recovery.js
     - admin-assets/js/retention-manager.js
     - examples/addons/file-manager/**
     - locales/*.json
@@ -52,8 +58,11 @@ on:
     - public/js/document*.js
     - public/js/global-search.js
     - public/js/scripts.js
+    - public/js/auth-forms.js
     - public/js/ui-media.js
     - routers/admin.js
+    - routers/adminCron.js
+    - routers/adminTasks.js
     - routers/configCenter.js
     - routers/coreAdmin.js
     - routers/documentTemplates.js

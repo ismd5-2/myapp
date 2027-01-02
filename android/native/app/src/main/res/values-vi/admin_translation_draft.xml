@@ -1,0 +1,16 @@
+<resources>
+    <string name="tr_my_draft">Bản dịch nháp của tôi</string>
+    <string name="tr_review_count">Xem gợi ý đã chọn (%1$d)</string>
+    <string name="tr_select">Chọn gợi ý cho %1$s</string>
+    <string name="tr_save">Lưu bản nháp riêng</string>
+    <string name="tr_private">Giữ nguyên nếu đã có bản nháp. Kiểm tra lại thay đổi trước khi xuất bản riêng.</string>
+    <string name="tr_edit">Chỉnh bản dịch</string>
+    <string name="tr_empty">Chưa có bản nháp cho ngôn ngữ này.</string>
+    <string name="tr_conflict">Nguồn hoặc bản nháp đã thay đổi. Vui lòng kiểm tra trên website.</string>
+    <string name="tr_before">Bản dịch hiện tại</string>
+    <string name="tr_after">Bản dịch đề xuất</string>
+    <string name="tr_publish">Xuất bản bản dịch</string>
+    <string name="tr_discard">Hủy bản nháp</string>
+    <string name="tr_live">Xuất bản ngay %1$d thay đổi lên website?</string>
+    <string name="tr_remove">Hủy vĩnh viễn %1$d thay đổi trong bản nháp riêng?</string>
+</resources>

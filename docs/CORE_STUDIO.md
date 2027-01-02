@@ -24,6 +24,24 @@ Studio cho lưu tối đa 16 MiB UTF-8 cho mỗi trường mã HTML, CSS hoặc 
 
 Các bản nháp hoặc bản xuất bản lớn lưu mã theo phần trong MongoDB và dùng giao dịch của replica set để tham chiếu bản hoàn chỉnh. Kho sao lưu giữ các phần của phiên bản đã lưu. Dữ liệu tải lên tạm tự hết hạn sau 15 phút và được bỏ khỏi bản sao lưu. Khi hạ cấp xuống bản trước tính năng này, khôi phục bản sao lưu trước đợt nâng cấp vì phiên bản cũ chỉ đọc được cấu hình lưu trực tiếp trong tài liệu.
 
+## Trang Liên hệ
+
+Vào **Admin → Studio giao diện → Website → Liên hệ** hoặc mở `/admin?tab=layout&editor=contact`. Trang công khai nằm tại `/contact`. Trang vẫn hoạt động khi chưa có tùy chỉnh, kể cả trên website đã có bản nháp trước 1.215.0.
+
+1. Bật **Nội dung tùy chỉnh**. Sửa **HTML · VI** và **HTML · EN** cho từng ngôn ngữ. Mỗi ô chứa phần thân của trang bên trong `[data-contact-page]`. Ô HTML trống dùng mẫu mặc định của ngôn ngữ đó. CSS và JavaScript dùng chung cho hai bản dịch. Nhập mã thuần trong từng ô CSS và JavaScript.
+2. Dùng công cụ chỉnh sửa để định dạng, tìm và thay thế. Lưu nháp với Ctrl/Cmd+S. Xem trước bằng Ctrl/Cmd+Enter. Chọn khách hoặc thành viên để xem đích của nút gửi và tra cứu. Xem trước mặc định bỏ script. Chế độ chạy JavaScript dùng iframe cô lập, dữ liệu mô phỏng và chặn gửi biểu mẫu, kết nối API.
+3. Kiểm tra bản so sánh từng trường rồi xuất bản. Người sửa cần `layout.write` và `layout.code`. Người duyệt thay đổi mã cần `layout.read`, `layout.publish` và `layout.code`. Chỉ dùng mã đáng tin cậy vì mã xuất bản chạy trong phiên thật của người xem. Chuyển giữa trang Liên hệ và trang khác sẽ tải tài liệu mới.
+4. Tắt tùy chỉnh, lưu và xuất bản để trở lại mẫu mặc định mà vẫn giữ mã đã sửa. Để khôi phục mã cũ, đưa phiên bản trong lịch sử về nháp và duyệt lại trước khi xuất bản.
+
+| Biến HTML | Nội dung |
+| --- | --- |
+| `{{contactEmail}}` | Email công khai trong cấu hình website. Mẫu mặc định ẩn mục email nếu bỏ trống. |
+| `{{contactMailto}}` | Địa chỉ `mailto:` đã mã hóa để gán vào `href`. |
+| `{{newTicketUrl}}` | Thành viên vào `/support/tickets/new`. Khách xác minh email tại `/support/access?mode=new`. |
+| `{{ticketsUrl}}` | Thành viên vào `/support/tickets`. Khách tra cứu tại `/support/access?mode=existing`. |
+
+Trang cũng hỗ trợ các biến HTML dùng chung của Studio. Nút hỗ trợ tài khoản dẫn đến `/support/contact`. Mẫu mặc định dùng quy trình phiếu hỗ trợ đã có và không tạo hộp thư riêng.
+
 ## Giao quyền quản trị
 
 Admin → Người dùng → Sửa tài khoản → Quyền quản trị được giao. Admin có toàn quyền; User/Moderator có thể vào các mục quản trị được cấp mà không cần đổi role.

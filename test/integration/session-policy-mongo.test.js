@@ -162,12 +162,26 @@ test(
       await site.update({ singleLoginSession: false });
       await assert.rejects(auth.verifySession(tokens.at(-1)));
       await site.update({ singleLoginSession: true });
+      // A different worker can produce a numerically larger ObjectId first.
+      const sessions = require("../../models/AuthSession");
+      const high = new mongoose.Types.ObjectId("ffffffffffffffffffffffff");
+      await sessions.create({
+        _id: high,
+        user: user._id,
+        tokenHash: "previous-worker",
+        expiresAt: new Date(Date.now() + 60000)
+      });
+      await User.updateOne({ _id: user._id }, { $set: { activeSessionId: high } });
+      const fresh = await auth.createSession(user, { ip: "127.0.0.1", get: () => "New worker" });
+      assert.equal(String((await auth.verifySession(fresh.token)).sessionId), fresh.sessionId);
+      assert.ok((await sessions.findById(high)).revokedAt);
       const raced = await Promise.all([
         auth.createSession(user, { ip: "127.0.0.1", get: () => "Concurrent A" }),
         auth.createSession(user, { ip: "127.0.0.1", get: () => "Concurrent B" })
       ]);
       const checked = await Promise.allSettled(raced.map(session => auth.verifySession(session.token)));
       assert.equal(checked.filter(result => result.status === "fulfilled").length, 1);
+      assert.equal(await sessions.countDocuments({ user: user._id, revokedAt: null }), 1);
     } finally {
       realtime.close();
       await new Promise(resolve => server.close(resolve));

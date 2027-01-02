@@ -11,6 +11,14 @@
       core: true
     },
     {
+      id: "egress",
+      area: "core",
+      group: "infrastructure",
+      label: "egress.title",
+      grant: "secrets.read",
+      core: true
+    },
+    {
       id: "nginx",
       area: "core",
       group: "infrastructure",
@@ -68,6 +76,17 @@
       core: true
     },
     { id: "fcm", area: "core", group: "integrations", label: "fcm.title", grant: "secrets.read", core: true },
+    { id: "pusher", area: "core", group: "integrations", label: "rt.title", grant: "api.read", core: true },
+    { id: "zalo", area: "core", group: "integrations", label: "zalo.title", grant: "zalo.read", core: true },
+    {
+      id: "telegram",
+      area: "core",
+      group: "integrations",
+      label: "telegram.title",
+      grant: "telegram.read",
+      core: true
+    },
+    { id: "facebook", area: "core", group: "integrations", label: "mcp.fbTitle", grant: "mcp.write", core: true },
     { id: "mcp", area: "core", group: "integrations", label: "mcp.title", grant: "mcp.read", core: true },
     {
       id: "apiMonitor",
@@ -84,6 +103,46 @@
       label: "frontend.core_platform.incidents",
       grant: "incidents.read",
       core: true
+    },
+    {
+      id: "siteTime",
+      area: "system",
+      group: "configuration",
+      label: "admin_navigation.site_time",
+      grant: "settings.read",
+      core: false
+    },
+    {
+      id: "languages",
+      area: "system",
+      group: "configuration",
+      label: "admin.languages",
+      grant: "languages.read",
+      core: false
+    },
+    {
+      id: "tables",
+      area: "system",
+      group: "configuration",
+      label: "table_presentation.title",
+      grant: "settings.read",
+      core: false
+    },
+    {
+      id: "smtp",
+      area: "system",
+      group: "configuration",
+      label: "admin_navigation.smtp",
+      grant: "email.read",
+      core: false
+    },
+    {
+      id: "configs",
+      area: "system",
+      group: "configuration",
+      label: "admin.configs",
+      grant: "settings.read",
+      core: false
     },
     { id: "logs", area: "system", group: "logs", label: "admin.logs", grant: "system.read", core: false },
     {
@@ -105,6 +164,7 @@
       grant: "email.read",
       core: false
     },
+    { id: "packages", area: "core", group: "development", label: "packages.title", grant: "updates.read", core: true },
     {
       id: "githubCenter",
       area: "core",
@@ -275,6 +335,14 @@
       core: true
     },
     {
+      id: "redisManager",
+      area: "core",
+      group: "maintenance",
+      label: "redis_manager.title",
+      grant: "redis.read",
+      core: true
+    },
+    {
       id: "repair",
       area: "core",
       group: "maintenance",
@@ -317,8 +385,9 @@
     entries.filter(
       item =>
         !item.aliasOf &&
+        (item.id !== "pusher" || !!globalThis.document?.querySelector("[data-pusher-admin]")) &&
         (item.id !== "ssh" || has("*")) &&
-        (item.id !== "assistant" || role === "admin") &&
+        (!["assistant", "egress", "facebook"].includes(item.id) || role === "admin") &&
         (has(item.grant) || (item.id === "tasks" && (has("tasks.read") || has("jobs.read"))))
     );
   if (typeof module === "object" && module.exports) {
@@ -332,6 +401,10 @@
 
   const icons = {
     monitoring: "pulse",
+    configuration: "setting-2",
+    siteTime: "time",
+    tables: "element-11",
+    smtp: "sms",
     logs: "document",
     tasks: "calendar-tick",
     email: "sms",
@@ -366,6 +439,16 @@
     element.className = "ki-outline ki-" + name;
     element.setAttribute("aria-hidden", "true");
     return element;
+  }
+
+  function groupEntries(items, section) {
+    const groups = new Map();
+    for (const item of items) {
+      if (item.area !== section) continue;
+      if (!groups.has(item.group)) groups.set(item.group, []);
+      groups.get(item.group).push(item);
+    }
+    return groups;
   }
 
   function mountPrimary({ root, groups, canView, hasGrant, node, show }) {
@@ -404,21 +487,13 @@
     for (const primaryLink of primary.querySelectorAll("[data-admin-tab]:not([hidden])")) {
       const parent = primaryLink.dataset.adminTab;
       const section = node("details", "", "mb-2");
-      const destinations = new Map(
-        entriesForRole.filter(item => item.area === parent).map(item => [url(item), [App.t(item.label), item.id]])
-      );
-      for (const [id, label] of groups[parent]?.tabs || []) {
-        const href = "/admin?tab=" + id;
-        if (id !== parent && canView(id) && !destinations.has(href)) destinations.set(href, [label, id]);
-      }
+      const sections = groupEntries(entriesForRole, parent);
+      const tabs = (groups[parent]?.tabs || []).filter(([id]) => id !== parent && !area(id) && canView(id));
       const href = primaryLink.getAttribute("href");
       const label = primaryLink.textContent.trim();
-      for (const [url, [, id]] of destinations) {
-        if (id === parent) destinations.delete(url);
-      }
       const redirect = parent === "system" || (parent === "users" && !canView(parent));
       const landing = redirect && entriesForRole.find(item => item.area === parent);
-      if (!destinations.size) {
+      if (!tabs.length && !sections.size) {
         addLink(nav, landing ? url(landing) : href, label, landing ? landing.id : parent);
         continue;
       }
@@ -426,7 +501,12 @@
       summary.prepend(primaryLink.querySelector("i").cloneNode());
       section.append(summary);
       if (!landing) addLink(section, href, label, parent);
-      for (const [url, [text, id]] of destinations) addLink(section, url, text, id);
+      for (const [id, text] of tabs) addLink(section, "/admin?tab=" + id, text, id);
+      for (const [group, items] of sections) {
+        if (parent === "system" || parent === "core")
+          section.append(node("h3", App.t(["admin_navigation", group].join(".")), "fs-7 text-muted mt-4 mb-1 ps-5"));
+        for (const item of items) addLink(section, url(item), App.t(item.label), item.id);
+      }
       nav.append(section);
     }
     let drawer;
@@ -505,8 +585,10 @@
       for (const [id, label] of tabs)
         if (canView(id) && !area(id)) add("/admin?tab=" + id, label, areaLabel(group), icons[id]);
     }
-    for (const item of available(hasGrant, root.dataset.adminRole))
-      add(url(item), App.t(item.label), areaLabel(item.area), icons[item.id] || icons[item.group]);
+    for (const item of available(hasGrant, root.dataset.adminRole)) {
+      const context = [areaLabel(item.area), App.t(["admin_navigation", item.group].join("."))].join(" → ");
+      add(url(item), App.t(item.label), context, icons[item.id] || icons[item.group]);
+    }
     if (root.dataset.adminRole === "admin" && hasGrant("updates.read"))
       add(
         "/admin?tab=core&coreTab=githubCenter&ciStudio=1",
@@ -518,9 +600,7 @@
       for (const [key, label, grant] of [
         ["basic", App.t("frontend.website.general")],
         ["login", App.t("frontend.login_methods_admin.sign_in_and_captcha")],
-        ["tables", App.t("table_presentation.title")],
         ["announcement", App.t("frontend.website.visitor_announcement")],
-        ["smtp", "SMTP", "email.read"],
         ["email", App.t("frontend.website.email_templates"), "email.read"],
         ["css", "CSS", "layout.read"],
         ["js", "JS", "layout.read"]
@@ -620,17 +700,16 @@
       drawer.show();
     };
     close.onclick = () => drawer?.hide();
-    const sectionItems = items.filter(item => item.area === section);
-    for (const group of [...new Set(sectionItems.map(item => item.group))]) {
+    for (const [group, groupItems] of groupEntries(items, section)) {
       const detail = document.createElement("details");
       detail.className = "mb-3";
-      detail.open = sectionItems.some(item => item.group === group && item.id === current);
+      detail.open = groupItems.some(item => item.id === current);
       const summary = document.createElement("summary");
       summary.className = "fw-semibold py-2 cursor-pointer";
       summary.textContent = App.t(["admin_navigation", group].join("."));
       summary.prepend(icon(icons[group]));
       detail.append(summary);
-      for (const item of sectionItems.filter(item => item.group === group)) {
+      for (const item of groupItems) {
         const link = document.createElement("a");
         link.href = url(item);
         link.className =
@@ -669,7 +748,7 @@
     const grid = document.createElement("div");
     grid.className = "row g-4 admin-tool-grid";
     panel.append(grid);
-    for (const group of [...new Set(items.filter(item => item.area === "core").map(item => item.group))]) {
+    for (const [group, groupItems] of groupEntries(items, "core")) {
       const card = document.createElement("section");
       card.className = "col-12 col-xl-6";
       const body = document.createElement("div");
@@ -678,7 +757,7 @@
       heading.textContent = App.t(["admin_navigation", group].join("."));
       heading.prepend(icon(icons[group]));
       body.append(heading);
-      for (const item of items.filter(item => item.area === "core" && item.group === group)) {
+      for (const item of groupItems) {
         const link = document.createElement("a");
         link.href = url(item);
         link.className = "d-block py-2";
@@ -778,22 +857,6 @@
       }
       nav.append(link);
     }
-    if (parent === "site" && canView("mobileApp")) {
-      const item = node(
-        "button",
-        App.t("admin_navigation.pwa"),
-        "nav-link text-nowrap" + (current === "mobileApp" ? " active" : "")
-      );
-      item.type = "button";
-      item.dataset.adminSubtab = "mobileApp";
-      item.id = "admin-subtab-mobileApp";
-      item.setAttribute("role", "tab");
-      item.setAttribute("aria-controls", "admin-main-panel");
-      item.setAttribute("aria-selected", String(current === "mobileApp"));
-      item.tabIndex = current === "mobileApp" ? 0 : -1;
-      item.onclick = () => show("mobileApp");
-      nav.append(item);
-    }
     for (const item of nav.children) item.prepend(icon(icons[item.dataset.adminSubtab]));
     scroll.append(nav);
     subtabs.append(scroll);
@@ -816,6 +879,12 @@
   function initialRedirect(requested, has, role) {
     const items = available(has, role);
     const query = new URLSearchParams(location.search);
+    const siteTab = query.get("siteTab");
+    if (requested === "site" && ["tables", "smtp"].includes(siteTab) && items.some(item => item.id === siteTab)) {
+      query.set("tab", siteTab);
+      query.delete("siteTab");
+      return "/admin?" + query.toString();
+    }
     if (
       has("jobs.read") &&
       (requested === "jobs" ||

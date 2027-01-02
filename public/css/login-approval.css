@@ -1,0 +1,89 @@
+.login-approval {
+    --approval-space: clamp(1.1rem, 4vw, 2rem);
+    max-width: 620px;
+    border-radius: 1.2rem;
+    overflow: hidden;
+    box-shadow: 0 .3rem 1.5rem rgba(23, 52, 86, .05);
+}
+.login-approval [hidden] { display: none !important; }
+.approval-head {
+    display: flex;
+    gap: 1rem;
+    align-items: center;
+    padding: var(--approval-space);
+    background: linear-gradient(110deg, rgba(var(--bs-primary-rgb), .1), rgba(var(--bs-primary-rgb), .025));
+    border-bottom: 1px solid var(--bs-border-color);
+}
+.approval-head h1 { line-height: 1.35; overflow-wrap: anywhere; }
+.approval-shield {
+    display: grid;
+    place-items: center;
+    width: 3.4rem;
+    height: 3.4rem;
+    flex: none;
+    border-radius: 1rem;
+    background: var(--bs-body-bg);
+    box-shadow: 0 2px 6px rgba(23, 52, 86, .06);
+}
+.approval-shield i { color: var(--bs-primary); font-size: 1.7rem; }
+.approval-status {
+    display: inline-flex;
+    align-items: center;
+    gap: .45rem;
+    border-radius: 2rem;
+    padding: .3rem .7rem;
+    background: var(--bs-body-bg);
+    color: var(--bs-gray-800);
+    font-size: .88rem;
+    font-weight: 600;
+}
+.approval-status::before {
+    content: "";
+    width: .55rem;
+    height: .55rem;
+    border-radius: 50%;
+    background: var(--bs-gray-500);
+    flex: none;
+}
+.login-approval[data-state="pending"] .approval-status::before { background: var(--bs-warning); }
+.login-approval[data-state="rejected"] .approval-status::before { background: var(--bs-danger); }
+.login-approval:is([data-state="approved"], [data-state="consumed"]) .approval-status::before { background: var(--bs-success); }
+.approval-body { padding: 0 var(--approval-space) 1rem; }
+.approval-row { padding: 1.05rem 0 1.05rem 2.2rem; }
+.approval-row + .approval-row { border-top: 1px solid var(--bs-border-color); }
+.approval-row dt { position: relative; font-weight: 500; font-size: .95rem; color: var(--bs-gray-600); }
+.approval-row dt i { position: absolute; left: -2.2rem; top: .16rem; width: 1.4rem; text-align: center; color: var(--bs-gray-600); }
+.approval-row dd { margin: .2rem 0 0; overflow-wrap: anywhere; color: var(--bs-gray-900); font-size: 1.1rem; }
+.approval-agent { font-size: .92rem; margin-top: .25rem; }
+.approval-agent summary { color: var(--bs-primary-text-emphasis, var(--bs-primary)); cursor: pointer; width: fit-content; }
+.approval-location-note { margin-top: .25rem; max-width: 52ch; line-height: 1.5; }
+.approval-location-note a { text-decoration: underline; color: inherit; }
+.approval-times {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .35rem 1rem;
+    background: var(--bs-gray-100);
+    padding: .85rem 1rem;
+    border-radius: .9rem;
+}
+.approval-times > div + div { padding-left: 1rem; border-left: 1px solid var(--bs-gray-300); }
+.approval-times time, .approval-clock { font-variant-numeric: tabular-nums; }
+.approval-times time { color: var(--bs-gray-900); font-weight: 600; font-size: .98rem; white-space: pre-line; }
+.approval-zone { grid-column: 1 / -1; }
+.approval-advice { margin: 1.1rem 0; display: flex; align-items: baseline; gap: .55rem; }
+.approval-advice i { color: var(--bs-primary); }
+.approval-decisions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; }
+.approval-decisions .btn { min-height: 44px; border-radius: .8rem; padding-inline: .6rem !important; overflow-wrap: anywhere; }
+.approval-decisions .btn-success { background-color: #08795a; color: white; }
+.approval-decisions .btn-light-danger { color: #b32647; }
+[data-bs-theme="dark"] .approval-decisions .btn-light-danger { color: #ffa4b5; background: #492935; }
+.approval-decisions .btn i { color: inherit; }
+.approval-back { display: flex; align-items: center; justify-content: center; gap: .6rem; padding: 1.1rem 0 .35rem; }
+.approval-back i { color: inherit; }
+@media (max-width: 374.98px) {
+    .approval-head { align-items: flex-start; gap: .75rem; }
+    .approval-shield { width: 2.6rem; height: 2.6rem; }
+    .approval-shield i { font-size: 1.35rem; }
+    .approval-times { column-gap: .5rem; }
+    .approval-times > div + div { padding-left: .7rem; }
+}

@@ -7,8 +7,9 @@ const path = require("node:path");
 
 const root = path.join(__dirname, "../..");
 const read = target => fs.readFileSync(path.join(root, target), "utf8");
-const vi = JSON.parse(read("locales/vi.json")).core_help;
-const en = JSON.parse(read("locales/en.json")).core_help;
+const loadDictionary = require("../../locales");
+const vi = loadDictionary("vi").core_help;
+const en = loadDictionary("en").core_help;
 const core = read("admin-assets/js/core-platform.js");
 const help = read("admin-assets/js/core-platform-guide.js");
 const security = read("admin-assets/js/admin/security.js");
@@ -82,7 +83,10 @@ test("contextual guides navigate through the existing authenticated core view", 
   assert.match(help, /App\.navigate\(target\)/);
   assert.match(help, /url\.searchParams\.delete\("guide"\)/);
   assert.match(security, /guide: \["\/api\/admin\/assets\/js\/core-platform-guide\.js"\]/);
-  assert.match(security, /await ctx\.loadScripts\(scripts\[selected\] \|\| \[\]\)/);
+  assert.match(
+    security,
+    /await ctx\.loadScripts\(\["\/api\/admin\/assets\/js\/core-platform\.js", \.\.\.dependencies\]\)/
+  );
 });
 
 test("guide content uses translation service and DOM text instead of HTML injection", () => {

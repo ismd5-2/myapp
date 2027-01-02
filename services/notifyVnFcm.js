@@ -269,10 +269,12 @@ async function snapshot(req) {
     .select("+fcm")
     .lean();
   if (!row) throw conflict();
-  const result = await require("./notifyVn").snapshot(req.user, req.lang);
+  const feed = require("./notifyVn");
+  const result = await feed.snapshot(req.user, req.lang, feed.resumeHeader(req));
   const { testId, testAt } = row.fcm;
   if (testId && testAt && +testAt >= result.now - 300000)
     result.items.push({
+      ...(result.cursor ? { test: true } : {}),
       id: testId,
       at: +testAt,
       title: "Firebase",

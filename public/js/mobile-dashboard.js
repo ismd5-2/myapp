@@ -11,6 +11,9 @@
       maximumFractionDigits: 0
     }).format(value);
   let generation = 0;
+  let addonGeneration = 0;
+  let otherCardsFailed = false;
+  let addonsFailed = false;
   let busy = false;
   let dashboardController = null;
   let dashboardHost = null;
@@ -45,6 +48,7 @@
     if (!host || busy) return;
     dashboardHost = host;
     const token = ++generation;
+    const addonToken = ++addonGeneration;
     busy = true;
     const controller = new AbortController();
     dashboardController = controller;
@@ -92,10 +96,17 @@
       text(host, "[data-mobile-affiliate-status]", t("unavailable"));
     }
 
+    otherCardsFailed = failures > 0;
+    if (addonToken === addonGeneration) renderAddons(host, addons.value);
+    else retry.hidden = !otherCardsFailed && !addonsFailed;
+  }
+
+  function renderAddons(host, addons) {
     const list = host.querySelector("[data-mobile-addons-list]");
     list.replaceChildren();
-    if (addons.status === "fulfilled" && Array.isArray(addons.value?.items)) {
-      const enabled = addons.value.items
+    addonsFailed = !Array.isArray(addons?.items);
+    if (!addonsFailed) {
+      const enabled = addons.items
         .filter(
           item =>
             item.userEnabled === true &&
@@ -135,13 +146,29 @@
         list.append(link);
       }
       if (!enabled.length) list.append(node("p", t("addons_empty"), "text-muted fs-7 mb-0"));
-      text(host, "[data-mobile-addons-status]", t("addons_count", { count: addons.value.total }));
+      text(host, "[data-mobile-addons-status]", t("addons_count", { count: addons.total ?? enabled.length }));
     } else {
-      failures++;
       list.append(node("p", t("unavailable"), "text-muted fs-7 mb-0"));
       text(host, "[data-mobile-addons-status]", "");
     }
-    retry.hidden = failures === 0;
+    host.querySelector("[data-mobile-dashboard-retry]").hidden = !otherCardsFailed && !addonsFailed;
+  }
+
+  async function refreshAddons(event) {
+    // Reconnect also reconciles financial cards. Registry changes only need the menu's shared read.
+    const catalog = event?.detail?.catalog;
+    if (!catalog || (event.detail.onConnect && !busy)) return load();
+    const host = dashboardHost;
+    if (!host) return;
+    const token = generation;
+    const addonToken = ++addonGeneration;
+    let items;
+    try {
+      items = (await catalog).data;
+    } catch {
+      // Keep independent dashboard cards available and offer retry.
+    }
+    if (addonToken === addonGeneration && active(host, token)) renderAddons(host, { items });
   }
 
   // The AJAX router hydrates the fragment and fires app:page-loaded. No duplicate polling.
@@ -150,6 +177,7 @@
     dashboardController?.abort();
     dashboardController = null;
     dashboardHost = null;
+    otherCardsFailed = addonsFailed = false;
     busy = false;
   });
   window.addEventListener("app:page-loaded", event => {
@@ -162,7 +190,7 @@
   window.addEventListener("wallet:changed", load);
   window.addEventListener("shop:changed", load);
   window.addEventListener("affiliate:changed", load);
-  window.addEventListener("addons:changed", load);
+  window.addEventListener("addons:changed", refreshAddons);
   document.addEventListener("click", event => {
     if (event.target.closest("[data-mobile-dashboard-retry]")) load();
   });

@@ -1,4 +1,5 @@
 {
   "osint.js": "../_shared/osint.js",
-  "ui.js": "../_shared/osint-ui.js"
+  "ui.js": "../_shared/osint-ui.js",
+  "assets/tool-space.css": "../_shared/assets/tool-space.css"
 }

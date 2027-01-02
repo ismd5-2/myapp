@@ -2,7 +2,7 @@
  * Tạo ngữ cảnh cho mỗi request phục vụ việc debug:
  *   - req.id  : mã request (nhận từ header X-Request-ID nếu hợp lệ, không thì sinh UUID mới).
  *   - req.log : logger đã gắn sẵn requestId/method/path -> mọi log của request đều truy vết được.
- *   - Đo thời gian xử lý và ghi log khi response kết thúc.
+ *   - Đo thời gian tới dữ liệu SSE đầu tiên hoặc khi phản hồi thông thường kết thúc.
  */
 const crypto = require("crypto");
 const logger = require("../services/logger");
@@ -27,10 +27,20 @@ module.exports = (req, res, next) => {
     ...(req.traceId ? { traceId: req.traceId, spanId: req.spanId } : {})
   });
   const started = process.hrtime.bigint();
+  const elapsedMs = () => Number(process.hrtime.bigint() - started) / 1e6;
+  const record = durationMs => require("../services/traceObservability").recordRequest(req, res.statusCode, durationMs);
+  let firstEventMs;
+  // Only a data frame marks the stream ready. Headers and heartbeats may precede the first snapshot.
+  req.recordFirstEvent = () => {
+    if (firstEventMs !== undefined) return;
+    firstEventMs = elapsedMs();
+    record(firstEventMs);
+    req.log.info("request.stream_ready", { statusCode: res.statusCode, firstEventMs: Math.round(firstEventMs) });
+  };
   res.once("finish", () => {
-    const durationMs = Number(process.hrtime.bigint() - started) / 1e6;
+    const durationMs = elapsedMs();
     req.log.debug("request.completed", { statusCode: res.statusCode, durationMs: Math.round(durationMs * 10) / 10 });
-    require("../services/traceObservability").recordRequest(req, res.statusCode, durationMs);
+    if (firstEventMs === undefined) record(durationMs);
   });
   requestScope.run(req, next);
 };

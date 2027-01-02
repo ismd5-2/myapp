@@ -226,6 +226,9 @@ class OCIReleaseTests(unittest.TestCase):
         self.assertIn("(vars.ISMD5_STANDALONE_RELEASE_ENABLED || vars.QUANGIT_STANDALONE_RELEASE_ENABLED) == 'true'", data)
         self.assertIn("steps.build.outputs.digest", data)
         self.assertIn("publication_permit.py --action verify", data)
+        self.assertIn("--github-channel", data)
+        self.assertNotIn("--app-mirror", data)
+        self.assertNotIn(".quangit.pro", data)
         self.assertIn("cosign attest-blob", data)
         self.assertIn("SIGSTORE_HOSTED_MAIN_IDENTITY_PREFLIGHT_PASS", data)
         self.assertLess(data.index("publication_permit.py --action verify"), data.index("docker/login-action"))
@@ -268,7 +271,7 @@ python3() { printf '%s\n' "$1" >> "$RUNNER_TEMP/verification"; }
                     "GITHUB_SHA": self.head, "RELEASE_SHA": self.head,
                     "APPROVAL": self.args.approval, "PUBLISH_ENABLED": "true",
                     "BASE_IMAGE": BASE, "MONGODB_IMAGE": MONGO, "REDIS_IMAGE": REDIS,
-                    "DISTRIBUTION_HOST": "lab.quangit.pro", "EVIDENCE_TRANSPORT": transport,
+                    "DISTRIBUTION_HOST": "github", "EVIDENCE_TRANSPORT": transport,
                     "FIXTURE_VISIBILITY": visibility, "FIXTURE_REPOSITORY_ID": repo_id,
                     "FIXTURE_REPOSITORY_NAME": repo,
                 }

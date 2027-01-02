@@ -1,6 +1,9 @@
-<link rel="stylesheet" href="/css/shop.css?v=<%=String(process.env.RELEASE_SHA || 'shop-user').slice(0,12)%>" data-page-style="shop">
+<link rel="stylesheet" href="/css/shop.css?v=<%=String(process.env.RELEASE_SHA || 'shop-1.212').slice(0,12)%>" data-page-style="shop">
 <section data-shop-page data-user-id="<%=String(user._id)%>">
- <div class="d-flex flex-wrap justify-content-between gap-3 mb-5"><h1><i class="ki-outline ki-shop page-heading-icon" aria-hidden="true"></i><%=t("shop.title")%></h1><a href="/wallet?return=shop" class="btn btn-sm btn-light-primary"><%=t("wallet.my_wallet")%></a></div>
- <div data-shop-host></div>
+  <header class="shop-heading">
+    <h1><i class="ki-outline ki-shop page-heading-icon" aria-hidden="true"></i><%=t("shop.title")%></h1>
+    <a href="/wallet?return=shop" class="btn btn-sm btn-light-primary"><i class="ki-outline ki-wallet" aria-hidden="true"></i><%=t("wallet.my_wallet")%></a>
+  </header>
+  <div data-shop-host><span role="status"><%=t("mobile.loading")%></span></div>
 </section>
-<script src="/js/shop.js?v=<%=String(process.env.RELEASE_SHA || 'shop-user').slice(0,12)%>"></script>
+<script src="/js/shop.js?v=<%=String(process.env.RELEASE_SHA || 'shop-1.212').slice(0,12)%>"></script>

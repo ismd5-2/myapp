@@ -1,0 +1,11 @@
+# Attached by the installer only to new, managed projects.
+services:
+  app:
+    environment:
+      REALTIME_APPS_HOST: ${QRT_INSTALL_HOST:?Missing Pusher hostname}
+      QRT_MANAGED: "1"
+    volumes:
+      - realtime_control:/run/realtime
+      - /var/lib/quangit-pusher/${COMPOSE_PROJECT_NAME:?Missing project}/operator:/run/realtime-ops:ro,z
+volumes:
+  realtime_control: {}

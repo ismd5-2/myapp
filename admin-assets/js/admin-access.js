@@ -87,7 +87,7 @@ window.verifyAdminEntry = async root => {
       const label = el("label", App.t("password"), "form-label");
       label.htmlFor = password.id;
       form.append(label, password);
-      const code = el("input", "", "form-control mb-4");
+      const code = el("input", "", "form-control");
       code.name = "code";
       code.autocomplete = "one-time-code";
       code.maxLength = 128;
@@ -96,7 +96,10 @@ window.verifyAdminEntry = async root => {
         code.required = true;
         const label = el("label", App.t("auth.two_factor_or_recovery"), "form-label");
         label.htmlFor = code.id;
-        form.append(label, code);
+        const group = el("div", "", "mb-4");
+        group.append(label, code);
+        form.append(group);
+        App.otp?.mount(code, "recovery");
       }
       const actions = el("div", "", "d-flex flex-wrap gap-3");
       const submit = el("button", t("verify"), "btn btn-primary");

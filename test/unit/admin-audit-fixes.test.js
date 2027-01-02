@@ -59,6 +59,7 @@ test("admin bugfix UI includes stale-render guard, loader retry, hidden secrets 
     read("admin-assets/js/admin/users.js") +
     read("admin-assets/js/admin/website.js") +
     read("admin-assets/js/admin/system.js") +
+    read("admin-assets/js/admin/system-backups.js") +
     read("admin-assets/js/admin/addons.js") +
     read("admin-assets/js/admin/security.js");
   const scripts = read("public/js/scripts.js");
@@ -81,7 +82,10 @@ test("admin bugfix UI includes stale-render guard, loader retry, hidden secrets 
   assert.match(loginSettings, /type === "password"/);
   assert.match(loginSettings, /input\.type = visible \? "password" : "text"/);
   assert.match(login, /name="remember"/);
-  assert.match(login, /Ghi nhớ tôi/);
+  assert.ok(login.includes('i18n.t("auth.remember_me")'));
+  const i18n = require("../../services/i18n");
+  assert.equal(i18n.translate("vi", "auth.remember_me"), "Ghi nhớ tôi");
+  assert.equal(i18n.translate("en", "auth.remember_me"), "Remember me");
 
   assert.match(sidebar, /<svg/);
   assert.doesNotMatch(sidebar, /ki-black-left-line/);
@@ -97,6 +101,7 @@ test("admin human traffic excludes probes/bots and backup/error UI exposes usefu
     read("admin-assets/js/admin/users.js") +
     read("admin-assets/js/admin/website.js") +
     read("admin-assets/js/admin/system.js") +
+    read("admin-assets/js/admin/system-backups.js") +
     read("admin-assets/js/admin/addons.js") +
     read("admin-assets/js/admin/security.js");
 

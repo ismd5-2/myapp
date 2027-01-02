@@ -44,6 +44,10 @@ function stub() {
     return value;
   };
   Event.find = filter => ({
+    select(fields) {
+      this.fields = new Set(fields.split(" "));
+      return this;
+    },
     sort() {
       return this;
     },
@@ -54,7 +58,10 @@ function stub() {
       return this;
     },
     async lean() {
-      return events.filter(e => !filter.method || e.method === filter.method);
+      const rows = events.filter(e => !filter.method || e.method === filter.method);
+      return this.fields
+        ? rows.map(row => Object.fromEntries(Object.entries(row).filter(([key]) => this.fields.has(key))))
+        : rows;
     }
   });
 }
@@ -171,7 +178,12 @@ test("API monitor records zero history while OFF, preserves live HTTP status whi
     assert.equal(entry.actor.id, "507f1f77bcf86cd799439011");
     assert.equal(entry.response.data.records[0].password, "hide");
     assert.ok(!JSON.stringify(entry).includes("private-token"), "query strings must never be recorded");
-    assert.equal((await monitor.history({})).items.length, 1);
+    const [summary] = (await monitor.history({ view: "summary" })).items;
+    assert.equal(summary.traceId, entry.traceId);
+    assert.equal(summary.statusCode, 200);
+    assert.equal(summary.route, entry.route);
+    for (const key of ["response", "ip", "actor", "source", "url", "message"]) assert.ok(!(key in summary));
+    assert.deepEqual((await monitor.history({})).items[0].response, entry.response);
     await monitor.updateSettings({ record: false });
     assert.equal((await fetch(base + "/api/shop/products")).status, 200);
     await new Promise(resolve => setImmediate(resolve));

@@ -14,7 +14,10 @@ test("native login defaults to server-backed remembered session without exposed 
 
 test("native startup separates loading from failures and only offers maintenance admin entry", () => {
   const main = source("android/native/app/src/main/java/com/ismd5/app/MainActivity.kt");
-  assert.match(main, /if \(ui\.screen == Screen\.CONNECT\)[\s\S]*AppLoading\(padding, ui\.siteName\)/);
+  assert.match(
+    main,
+    /if \(ui\.screen == Screen\.CONNECT\)[\s\S]*AppLoading\(padding, stringResource\(R\.string\.app_name\)\)/
+  );
   assert.match(main, /Screen\.CONNECT, Screen\.CONNECT_ERROR -> \{/);
   assert.match(main, /if \(ui\.maintenance\) action\(R\.string\.admin_entry\)/);
   assert.match(main, /if \(status\.maintenance && !privateSession\)[\s\S]*Screen\.CONNECT_ERROR/);
@@ -22,12 +25,12 @@ test("native startup separates loading from failures and only offers maintenance
   assert.match(main, /setOf\(Screen\.CONNECT, Screen\.CONNECT_ERROR, Screen\.LOGIN/);
 });
 
-test("registration has a compact password meter and siteName footer has no URL", () => {
+test("registration has a compact password meter and no website footer", () => {
   const main = source("android/native/app/src/main/java/com/ismd5/app/MainActivity.kt");
   const design = source("android/native/app/src/main/java/com/ismd5/app/AuthDesign.kt");
   assert.match(main, /Screen\.REGISTER -> \{[\s\S]*PasswordValidation\(password\)/);
   assert.match(design, /LinearProgressIndicator\(progress = \{ strength \/ 4f \}/);
-  assert.match(design, /Text\(siteName, Modifier\.align\(Alignment\.CenterHorizontally\)/);
+  assert.doesNotMatch(design, /Text\(siteName, Modifier\.align\(Alignment\.CenterHorizontally\)/);
 });
 
 test("native maintenance status is public ahead of guards and uses real CSRF middleware", () => {
@@ -46,6 +49,8 @@ test("A3 tabs use native API and gate visibility using server grants", () => {
   const dashboard = source("android/native/app/src/main/java/com/ismd5/app/AdminDashboard.kt");
   const contract = source("android/native/core/src/main/kotlin/com/ismd5/core/AdminContract.kt");
   assert.match(dashboard, /AdminSection\.entries\.filter \{ it\.permitted\(access\) \}/);
-  assert.match(contract, /access\.available && \(grant == null \|\| access\.can\(grant\)\)/);
+  const gate = contract.split("fun permitted(access: AdminAccess): Boolean =")[1].split("\n}")[0];
+  assert.match(gate, /^\s*access\.available &&/);
+  assert.match(gate, /&&\s*\(grant == null \|\| access\.can\(grant\) \|\|/);
   assert.doesNotMatch(dashboard, /WebView|loadUrl/);
 });

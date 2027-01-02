@@ -1,3 +1,334 @@
+## [Giảm bộ nhớ Proxy & VPN · 1.216.2](OUTBOUND_PROXY_VPN.md)
+
+Gateway nạp Python một lần để tạo tiến trình VPN độc lập. Trong Docker cô lập, cùng 5 đường hầm OpenVPN và 200 yêu cầu HTTP qua CONNECT, tổng PSS sau tải giảm từ 104,5 xuống 57,4 MiB. PSS phân bổ trang bộ nhớ dùng chung theo số tiến trình sử dụng. Số đo này chỉ áp dụng cho bài thử. Đã thử mất tiến trình khởi tạo, bộ tiếp nhận, một worker và một đường hầm. Địa chỉ DNS chỉ được chia sẻ lúc truy vấn còn chờ.
+
+## Fleet · 1.216.1
+
+Watcher phân biệt mất kết nối đầu dò một lần với lỗi liên tiếp. Nginx chỉ giữ tuyến cũ khi backend xác nhận lại SHA và readiness. Các bước xác minh phát hành vẫn đọc kết quả gốc. Xem [vận hành Fleet](../DEPLOYMENT.md).
+
+## [Gateway VPN dùng chung · 1.216.0](OUTBOUND_PROXY_VPN.md)
+
+Bộ điều phối tạo một gateway khi có VPN đang bật. Mỗi đường hầm có tiến trình và vùng mạng riêng. Kiểm thử trên mạng Docker cô lập với hai máy chủ OpenVPN cấp trùng IP nội bộ đã xác minh định tuyến, chặn sai thông tin xác thực và phục hồi từng tiến trình. Đã thử thêm WireGuard bằng wireguard-go trong mạng cô lập với OpenVPN và mô phỏng thời hạn bắt tay. Image triển khai vẫn cần hỗ trợ WireGuard trong kernel. Cần đối chiếu kernel và IP nhà cung cấp trên máy đích.
+
+## [Trang Liên hệ · 1.215.0](CORE_STUDIO.md#trang-liên-hệ)
+
+Trang chủ, menu khách và chân trang dẫn đến `/contact`. Studio có mục Liên hệ riêng. HTML dùng hai bản Việt và Anh, CSS và JavaScript dùng chung cho trang. Bản cũ tự dùng mẫu mặc định. Giữ nguyên `/support/contact`, xác minh email và xử lý phiếu hỗ trợ.
+
+## [Khôi phục triển khai AWS · 1.214.0](AWS_SOURCE_RELEASE.md#automatic-source-recovery-12140)
+
+Bộ điều khiển lưu riêng lỗi triển khai và lỗi quay lui. Bộ giám sát dùng chung khóa, kiểm tra bằng chứng phiên bản và mặc định chỉ quan sát. Xem biên nhận thực tế trước khi kết luận về trạng thái AWS.
+
+## [Ngôn ngữ · 1.213.0](FRONTEND_I18N.md#quản-lý-khóa-và-dịch-tự-động-từ-12130)
+
+Admin có danh sách quốc gia, cờ và mã ngôn ngữ. Tạm dừng, tiếp tục và tắt dịch tự động tách riêng với hiển thị trên website. Các khóa mặc định thu gọn. Duyệt nhiều đề xuất dùng bản nháp riêng và xác nhận xuất bản. Chỉ xóa được khóa tự tạo đã kiểm tra phiên bản và không còn trong bản nháp.
+## [Tổng quan và điều khiển Android Agent · 1.213.0](ANDROID_AGENT_POSTMAN_RECORDER.md)
+
+Agent 0.7.0 (mã 29) tách trạng thái ADB và Dashboard, giữ bản nháp khi đổi mục, có thanh nổi Trợ năng và cho phép chỉnh, thử từng bước. Dashboard chỉ lưu lệnh xác nhận sau khi người dùng duyệt và tạo kịch bản đang tắt. Video MP4 do điện thoại quản lý. Bản web, APK do VPS2 ký và nghiệm thu Samsung Android 16 là ba kết quả cần kiểm tra riêng.
+
+## [Cửa hàng và quản lý danh mục · 1.212.0](COMMERCE_M3.md)
+
+Giao diện web có ảnh sản phẩm, trang chi tiết và giỏ hàng cho phép chỉnh số lượng trực tiếp. Admin tạo và sửa sản phẩm trên biểu mẫu riêng, quản lý danh mục và chuyển sản phẩm đủ điều kiện vào thùng rác. Ảnh tải lên dùng cùng quyền xem với sản phẩm. Ảnh minh họa mặc định áp dụng cả cho dữ liệu cũ. Không cần đổi cấu hình hoặc chạy migration.
+
+## Chuyển trang sau đăng nhập · 1.211.1
+
+Biểu mẫu mật khẩu và Telegram gửi đích nội bộ cho API xác thực. Trình duyệt giữ đích trong từng tab qua 2FA và duyệt thiết bị. Máy chủ kiểm tra lại đường dẫn sau khi chuẩn hóa, kể cả khi phiên đã đăng nhập. Nếu thiếu đích hợp lệ, đăng nhập bằng mật khẩu về `/` với người dùng và `/admin` với quản trị viên.
+
+## [Hộp thư và FAQ Fanpage · 1.210.0](FACEBOOK_MESSENGER.md#hộp-thư-fanpage-cho-muse)
+
+P1 có lọc cuộc trò chuyện, đồng bộ bù theo số tin yêu cầu, đối soát echo và biên nhận, tạm dừng khi nhân viên trả lời, kiểm tra lại Graph và xem ảnh trước khi duyệt. P2 bổ sung quyền báo đang nhập và trả lời nguyên văn FAQ khi quản trị viên bật riêng trên đúng Trang và phiên cấp quyền. Đã thử qua OAuth, MongoDB riêng và Graph mô phỏng. Còn nghiệm thu trên Trang thử với Muse. Chưa bật thí điểm trên tài khoản thật.
+
+## [Đọc lịch sử Fanpage cho Muse · 1.209.0](FACEBOOK_MESSENGER.md#lịch-sử-fanpage-cho-muse)
+
+QuangIT đối chiếu đúng ứng dụng đã đăng ký nhận tin, đọc số liệu hộp thư của Trang và cung cấp `facebook_page_conversation_messages` qua quyền riêng. Trung tâm API và ví dụ Agent dùng chung quy tắc lấy N tin, mặc định 10. Đăng ký mới có quyền lịch sử chỉ dùng chế độ đọc hoặc duyệt trước. Thử nghiệm dùng Graph mô phỏng, webhook có chữ ký, OAuth PKCE và MongoDB riêng. Chưa xác nhận độ sâu lịch sử, trạng thái chưa đọc từng cuộc hoặc khả năng chạy nền của Muse trên tài khoản thật.
+
+## [Tải mã Admin theo tab](LARGE_FILES.md)
+
+Admin tải riêng Cron, sao lưu, nhật ký, cài đặt website và chín tab hệ thống nâng cao. Studio tải trình quản lý trang, tài nguyên và duyệt xuất bản khi mở chức năng tương ứng. Các nhóm API Admin giữ chung bước đăng nhập và phân quyền.
+
+## [Sức khỏe hệ thống · 1.208.0](ADMIN_SYSTEM_USER_GUIDE.md#22-sức-khỏe-hệ-thống)
+
+Admin theo dõi tài nguyên trong tối đa 5 phút của phiên xem, lọc dịch vụ cần kiểm tra và tìm nhóm lỗi theo nội dung, mã hoặc ID yêu cầu. Trang giữ trạng thái đang xem khi nhận mẫu mới, báo khi cập nhật gián đoạn và cho biết khi nhật ký lấy từ bộ nhớ. Dùng các API và kết nối thời gian thực hiện có.
+
+## [Tự nhận diện dịch vụ và tiện ích trong Định tuyến · 1.207.0](OUTBOUND_PROXY_VPN.md)
+
+Proxy & VPN liệt kê tiện ích đã cài có quyền truy cập mạng và nhận diện dịch vụ ở lần gọi HTTP/HTTPS đầu qua bộ gửi chung. Các tuyến mới kế thừa cấu hình hiện có. Facebook & Messenger có tuyến cho Graph API, tải tệp từ CDN và phiên âm phía máy chủ. Cầu nối Python/Go dùng mạng riêng.
+
+## [Admin → GitHub · 1.206.0](GITHUB_APP_MANAGEMENT.md#duyệt-repository)
+
+Màn hình GitHub hiển thị repository, phạm vi truy cập, nhánh mặc định và trạng thái Full CI. Từng tab có tìm kiếm riêng trong dữ liệu đã tải. API hủy và chạy lại đối chiếu lần thử cùng SHA trên máy chủ. Kiểm thử Chromium dùng phiên Admin, quyền đọc giới hạn và phản hồi GitHub mô phỏng.
+
+## [Tự phục hồi hộp thư MCP · 1.205.0](MCP_SERVER.md#tự-phục-hồi-hộp-thư)
+
+Web nhận heartbeat qua status. Worker kiểm tra tuổi tin theo quyền ACK và lưu trạng thái sự cố trên đăng ký. Hàng đợi email chống trùng theo đợt. Mẫu Agent dùng chung bộ quản lý OAuth, thời gian chờ thử lại và giới hạn xử lý.
+
+## [Zalo và Telegram · 1.204.0](ZALO_MCP_DIALOGUE.md#thông-báo-một-lần)
+
+Chat riêng tự tiếp nhận tin đủ điều kiện theo phạm vi ứng dụng. Lời chào tắt mặc định. Trạng thái dừng và dấu xếp lời chào độc lập với phiên OAuth.
+
+## [Quét tệp Zalo · 1.203.1](ZALO_CLAMD.md)
+
+Upload nhị phân phân biệt lỗi cấu hình, kết nối, nội dung và quyền. Tin thoại Zalo dùng AAC/ADTS. MP3 đi dạng tệp. Dịch vụ quét và socket cần được quản trị viên bật trên máy chủ.
+
+## [Tải tệp gốc qua MCP · 1.203.0](MCP_ATTACHMENTS.md)
+
+GET dùng OAuth của ứng dụng đọc tệp đến, kiểm tra lại đồng thuận và quyền khi trả dữ liệu. Bộ nhớ đệm mã hóa có chỉ mục TTL và tác vụ dọn bù. Công cụ đọc nhúng và luồng gửi vẫn giữ giao diện cũ.
+
+## [Tệp đính kèm MCP · 1.202.0](MCP_ATTACHMENTS.md)
+
+Zalo, Telegram và Fanpage nhận mỗi tệp qua OAuth tới 10 MiB với cùng header `X-MCP-Meta`. Messenger cá nhân dùng thư viện được chủ tài khoản duyệt. Hạn mức ứng dụng được tính trên MongoDB. Các kênh dùng chung cơ chế lưu tệp lớn theo phần mã hóa.
+
+Từ 1.198.1 đến 1.200.0, Telegram và Messenger đã bổ sung giám sát long-poll, chờ đồng thời hai loại tin và kiểm tra hộp thư như [Zalo](ZALO_MCP_DIALOGUE.md). Xem [Telegram](TELEGRAM_BOT.md#chờ-chung-hai-hộp-thư) và [Messenger](FACEBOOK_MESSENGER.md#chờ-chung-trên-messenger) để chọn cursor và quyền theo kênh.
+
+## [Messenger Go/E2EE · 1.201.1](FACEBOOK_MESSENGER.md#chi-tiết-lỗi-go-và-e2ee)
+
+Thẻ tài khoản hiển thị bước lỗi và mã an toàn từ fbchat-v2. Kết quả cũ vẫn đọc được. Các kiểm thử dùng phản hồi mô phỏng, chưa xác nhận lỗi trên tài khoản Meta thật.
+
+## [Facebook & Messenger · 1.201.0](FACEBOOK_MESSENGER.md#đăng-nhập-và-theo-dõi-phiên)
+
+Admin có thể đăng nhập bằng email, số điện thoại hoặc UID, xác thực hai yếu tố và lưu phiên đã xác minh. Đăng nhập lại giữ nguyên quyền của đúng tài khoản. Tác vụ kiểm tra phiên tách khỏi kết nối hộp thư. Đã thử với SDK 2.4.3, phản hồi Facebook mô phỏng, MongoDB riêng và Chromium. Chưa nghiệm thu với tài khoản Facebook thật.
+
+## [Khởi động Go/E2EE · 1.200.1](FACEBOOK_MESSENGER.md#khi-messenger-thường-chạy-nhưng-goe2ee-chưa-kết-nối)
+
+Cầu nối tích hợp chờ theo thời gian khởi tạo của SDK sau khi xác minh phiên và ID. Kiểm tra tin thường, hai kênh Go, thời gian chờ và hủy bằng đồng hồ mô phỏng. Đã chạy khởi tạo tiến trình Go và tạo client trong container cách ly. Các bước kết nối đến Meta được mô phỏng.
+
+## [Proxy & VPN · 1.197.0](OUTBOUND_PROXY_VPN.md)
+
+Danh mục hồ sơ, nhóm và quy tắc được lưu tách riêng. Admin có thể điều chỉnh số VPN hoạt động đồng thời, tìm kiếm, lọc và yêu cầu đo IP theo lô. Hồ sơ tự tắt vẫn giữ thông tin xác thực và quy tắc. Kiểm thử dùng MongoDB replica set riêng, Chromium và bộ điều phối Docker mô phỏng.
+
+## [Sao lưu · 1.196.1](BACKUP_LIBRARY.md)
+
+Trang Sao lưu tách danh sách tại máy, quản lý kho, khôi phục, diễn tập, ngoài máy và thùng rác theo quyền. Tổng quan và phần diễn tập dùng chung dữ liệu xác minh. Bộ lọc bản trùng đọc thông tin tóm tắt trên toàn kho và bộ lọc xác minh loại các bản sai điều kiện trước khi kiểm tra tệp. Khi nhận cập nhật qua Socket.IO, trang giữ lựa chọn, bản nháp và kết quả thao tác theo nhóm. Định dạng gói, quyền và chính sách lưu hiện hành được giữ nguyên.
+
+## [Facebook & Messenger · 1.196.0](FACEBOOK_MESSENGER.md#ai-agent-qua-mcp)
+
+MCP có 36 công cụ theo phạm vi, nhận tin thường và E2EE, hỗ trợ nguồn trả lời, duyệt, bàn giao và thống kê. Mỗi kênh cần OAuth. Chạy Agent ở phía ứng dụng. Chưa xác nhận gửi thật trên tài khoản người dùng.
+
+## [Chẩn đoán kết nối Messenger · 1.195.1](FACEBOOK_MESSENGER.md#khi-tài-khoản-báo-không-thể-kết-nối)
+
+Cầu nối tích hợp trả mã lỗi theo từng tài khoản qua kênh nội bộ có chữ ký. Kiểm tra mới xóa kết quả lỗi trước. Đã thử với phản hồi mô phỏng của Facebook và trong container ngắt mạng. Lỗi cũ cần kiểm tra lại. Chưa xác nhận với tài khoản Facebook thật.
+
+## [Hội thoại Facebook và MCP · 1.195.0](FACEBOOK_MESSENGER.md)
+
+Tài khoản cá nhân mới mặc định trò chuyện với mọi người. Admin xem và chọn chat riêng hoặc nhóm gần đây. Docker tích hợp Go 2.4.3 cho web và worker. MCP có ba công cụ hộp thư và một quyền riêng để đọc tên hội thoại gần đây. Đã kiểm tra giao thức Go ngoại tuyến và luồng OAuth với dữ liệu mô phỏng.
+
+## [Telegram, Zalo và Facebook & Messenger · 1.194.0](CHANNEL_API.md)
+
+Telegram dùng trình soạn tin chung với định dạng và giới hạn riêng của Bot API. MCP thêm quyền tệp theo đích và chờ tin riêng. Fanpage có quyền đọc tệp và trả lời ảnh độc lập. Tài khoản cá nhân giữ quyền AI ở văn bản. Chủ kết nối Zalo và Messenger có danh mục API, xem trước, xác nhận, lịch sử và mẫu mã hóa.
+
+## [Bí mật / Thông tin xác thực · 1.193.0](CREDENTIALS.md)
+
+Bốn số đếm bao quát toàn danh sách. Bộ lọc kết hợp tìm kiếm không dấu, phân loại lưu trữ và kết quả kiểm tra trước khi phân trang. Trên điện thoại, mỗi mục hiển thị dạng thẻ. Bản xem trước chuyển khóa hiển thị số lượng theo trường và thời điểm hết hạn. Giữ nguyên quyền, cơ chế xác thực, mã hóa và kiểm tra phiên bản.
+
+## [Facebook & Messenger · 1.192.0](FACEBOOK_MESSENGER.md)
+
+Biểu mẫu nhận JSON phiên ngay trên trình duyệt, điền UID và lọc dữ liệu theo chế độ. Chủ tài khoản tích hợp có 45 thao tác thường và 19 thao tác bổ sung khi cấu hình Go. Gói fbchat-v2 khóa ở 2.4.3. Quyền MCP, Fanpage và cầu nối ngoài giữ nguyên.
+
+## [Xác thực lại trong Admin · 1.191.1](ADMIN_REAUTH.md)
+
+Quản trị và Thư viện tiện ích dùng chung tùy chọn theo phiên và thiết bị. Khi tắt, cả tác vụ nhạy cảm và lệnh qua Socket.IO đều bỏ qua bước xác thực lại. Khi bật, xác thực Admin có hiệu lực 5 phút tính từ lúc thành công. Giữ nguyên bước xác minh thiết bị khi vào Admin và quyền của từng tác vụ.
+
+## [Sự cố · 1.191.0](ADMIN_ROADMAP_COMPLETION.md#sự-cố)
+
+Danh sách đếm hồ sơ đang xử lý trên mọi trang và cho phép lọc theo mức độ, hạn và phân công. Nhận xử lý dùng cùng giao dịch, phiên bản phân công, nhật ký và xác thực như chỉnh phân công. Trên điện thoại, mỗi dòng hiển thị dạng thẻ. Phần chi tiết có thể tải lại và sao chép liên kết.
+
+## [Gửi ảnh và tin định dạng từ Admin · 1.190.0](ZALO_BOT.md#soạn-và-gửi-từ-admin)
+
+Zalo Bot kiểm tra ảnh trước khi chuyển đến nhà cung cấp. Bản xem trước và máy chủ dùng chung quy tắc HTML. Khi tách hai tin, hàng đợi lưu xác nhận ảnh và chỉ giữ tin chữ cho bước sau. Quyền gửi và hạn mức được kiểm tra lại cho mỗi tin.
+
+## [VPS & Cân bằng tải · 1.189.0](VPS_LIFECYCLE_AUTOMATION.md)
+
+Trình cài đặt ba bước kế thừa môi trường cụm và tách quan sát fingerprint khỏi gửi thông tin đăng nhập. Dashboard hiển thị mức sẵn sàng nhận tải từ kết quả định tuyến. Kiểm thử cục bộ dùng MongoDB riêng và Chromium với SSH mô phỏng.
+
+## [Cập nhật và triển khai Production · 1.188.0](PRODUCTION_UPDATE.md)
+
+Trang Cập nhật đối chiếu ứng dụng và Fleet, SHA đích, CI, khóa khôi phục và tác vụ đang chạy. Nút Kiểm tra cập nhật đọc lại cả lịch sử Production. Hộp xác nhận hết hiệu lực khi nguồn, phiên bản hoặc phạm vi thay đổi. Trang theo dõi yêu cầu từ lúc gửi đến lúc GitHub cấp mã lượt, giữ nhật ký đang đọc và phân biệt kết quả workflow với xác minh ứng dụng. Bộ lọc chỉ áp dụng cho lịch sử gần đây. Giữ nguyên quyền, quy trình phát hành và dữ liệu lưu trữ.
+
+## [Sửa chữa tự động · 1.187.0](REPAIR_TOOLS.md)
+
+Tổng quan hiển thị chính sách toàn hệ thống, trạng thái trên tiến trình hiện tại và kết quả quét theo máy. Thay đổi chính sách dùng chung quyền, xác thực và phiên bản với mục Sự cố. Phương án thủ công có đồng hồ đếm ngược. Không mở rộng danh sách công cụ được tự chạy.
+
+## [AI Agent nhận tệp Zalo · 1.186.0](ZALO_MCP_DIALOGUE.md#nhận-trực-tiếp-qua-mcp)
+
+Ứng dụng có quyền đọc nhận ảnh, tệp và thoại AAC qua MCP trước ACK. VPS kiểm tra quyền, định dạng và dung lượng, bỏ quét virus ở chiều nhận. Quét tệp gửi đi và phiên âm vẫn là các dịch vụ riêng. Mẫu Node.js chuyển khối nhị phân cho Agent. Việc đọc từng định dạng phụ thuộc ứng dụng và mô hình được kết nối.
+
+## [Quản lý Database · 1.184.0](DATABASE_EXPLORER_DB6.md)
+
+Danh sách lọc và sắp xếp ở máy chủ trước khi phân trang. Mở collection đưa các công cụ người dùng có quyền truy cập lên thanh điều hướng riêng. Bảng bản ghi có tìm kiếm cột, đặt lại bố cục và giữ trang sau khi sửa. Không cần thay đổi cấu trúc dữ liệu. Kiểm thử cục bộ dùng Chromium và MongoDB replica set riêng.
+
+## [Quản lý Redis · 1.183.0](REDIS_MANAGER.md)
+
+Admin có trình duyệt khóa, sửa theo kiểu, so sánh với nguồn, thao tác theo đợt, theo dõi tài nguyên, nhật ký và khôi phục. Phiên và hàng đợi vẫn dùng MongoDB. Dọn dẹp tự động cần bật riêng cho một nhóm tạm. Bản triển khai AWS dùng kết nối Redis chính và giữ nguyên Compose đã nghiệm thu. Kiểm thử cục bộ dùng Redis, MongoDB và Chromium độc lập.
+
+## [Chờ tin nhóm MCP · 1.182.0](ZALO_MCP_DIALOGUE.md#chờ-tin-nhóm-bằng-long-polling)
+
+Quản trị viên có thể đặt 2–300 giây cho từng ứng dụng Zalo hoặc Telegram tại thẻ Sự kiện. Mặc định 25 giây. Máy chủ giới hạn toàn bộ yêu cầu và kiểm tra hộp thư sau mỗi 5 giây nếu chưa nhận được tín hiệu. Mẫu Node.js đọc bù khi hết hạn phía máy khách. Cần kiểm tra riêng tiến trình Muse đang chạy.
+
+## [Zalo Bot và MCP · 1.179.0](ZALO_MCP_DIALOGUE.md)
+
+Quyền theo ứng dụng, nhóm và hội thoại riêng. Có 10 công cụ tùy chọn mới và chờ tin riêng bằng OAuth. Kiểm thử dùng MongoDB replica set, SDK MCP và Chromium, với dịch vụ Zalo mô phỏng. Cần kiểm tra khả năng đọc khối ảnh của từng ứng dụng thực tế.
+
+## [Webhook hai chiều · 1.176.0](WEBHOOKS.md)
+
+Dashboard có bộ lọc, lịch sử và biểu đồ theo ngày. Quản trị viên có thể đặt cảnh báo, thăm dò, mẫu, điều kiện, gửi lại theo đợt và khóa riêng cho chiều nhận. Các chức năng tự động cần được bật cho từng endpoint.
+
+## [Telegram Bot và MCP · 1.175.0](TELEGRAM_BOT.md)
+
+Core quản lý bot riêng, liên kết chủ đề, duyệt gửi, thông báo, cảnh báo và 10 công cụ MCP. Kiểm thử cục bộ dùng MongoDB, SDK MCP, Chromium và Bot API giả lập. Kích hoạt và nghiệm thu với bot riêng trên HTTPS là bước vận hành độc lập.
+
+## [Tiện ích · 1.173.1](ADDONS.md)
+
+Các lượt chạy độc lập có thể dùng cùng tiện ích mà vẫn giữ phiên native trên node. Bảng hiệu năng tách lượt bị từ chối do đạt giới hạn. Thư viện hiển thị gói không tương thích theo từng mục và cho phép thay thế khi đủ điều kiện. Giữ định dạng sao lưu v2, các gói đã cài và cấu hình hiện tại. Không cần chuyển đổi dữ liệu.
+
+## [Chờ tin nhóm Zalo qua MCP · 1.173.0](ZALO_MCP_DIALOGUE.md)
+
+Đã bổ sung long polling theo ứng dụng, dùng chung OAuth và cursor hộp thư, kèm mẫu tiến trình Node.js. Webhook hiện tại vẫn hoạt động. Tích hợp vào từng Agent và việc chạy nền thực tế cần được xác minh riêng.
+
+## [Facebook Messenger và MCP · 1.172.0](FACEBOOK_MESSENGER.md)
+
+Đã tích hợp Fanpage qua Meta và cầu nối cá nhân fbchat-v2. Mặc định tắt. Mỗi kênh có đăng ký riêng, yêu cầu đồng ý và cấp riêng quyền trả lời. Kiểm thử dùng nhà cung cấp mô phỏng. Chưa nghiệm thu với Facebook thật.
+
+## [Zalo Bot và MCP hai chiều · 1.169.0](ZALO_MCP_DIALOGUE.md)
+
+Đọc và xác nhận tin nhóm hoặc riêng theo ứng dụng, sự kiện HTTPS có chữ ký và kiểm tra lại quyền trước khi gửi. Các quyền đọc, gửi tự động, liên kết và tệp đều cần bật riêng. Chưa xác nhận tác vụ nền của Muse hoặc trích dẫn tin gốc trên Zalo.
+
+## [Trang lỗi HTTP · 1.168.1](EP3_ERROR_PAGE_MANAGER.md)
+
+Ứng dụng web tự phục hồi tệp 502, 503 và 504 còn thiếu từ bản công khai hoặc mẫu mặc định. Trang quản trị và Studio hiển thị lý do cụ thể khi không thể ghi tệp. Giữ nguyên quyền xuất bản và bước xác thực.
+
+## [Quản lý Package · 1.168.0](PACKAGE_MANAGER.md)
+
+Danh mục npm, quét cảnh báo, xem trước lockfile, PR và lịch opt-in của Core. Soketi dùng quy trình duyệt. Nguồn addon, workspace và Fleet chỉ đọc. Cần đối chiếu worker, CI và SHA khi nghiệm thu.
+
+## Cấu hình hệ thống · 1.167.0
+
+[Hệ thống → Cấu hình](ADMIN_GROUPED_NAVIGATION.md) tập trung múi giờ và định dạng, ngôn ngữ, bảng dữ liệu, SMTP và cấu hình theo khóa. Màn hình giờ và thiết lập cơ bản lưu riêng các trường, cùng kiểm tra phiên bản và lọc lịch sử theo biểu mẫu. Các liên kết SMTP và bảng dữ liệu cũ vẫn dùng được.
+
+## [Zalo Bot · 1.166.2](ZALO_BOT.md)
+
+Đăng ký lần đầu xử lý riêng mã 404 trong phản hồi HTTP 200 của Zalo. Giữ kiểm tra danh tính và xác nhận chuyển địa chỉ. Sửa tràn ngang do ô chọn ẩn trong trang quản trị. Bản cập nhật giữ nguyên cấu hình bot và đường ra.
+
+## [Studio Giao diện · 1.166.0](LAYOUT_STUDIO_PRO.md#website-workspace)
+
+Vùng sửa Website mở sẵn danh sách trang, thu gọn cột thuộc tính và lịch sử. Ô tìm kiếm lọc theo tên, nhóm và phần đường dẫn riêng của trang. Trên điện thoại, bảng công cụ mở theo yêu cầu. Các mẫu email và bố cục lỗi HTTP dùng cùng thứ tự nút thao tác. Giữ nguyên phân quyền, kiểm tra xung đột và bước duyệt xuất bản. Không cần chuyển đổi dữ liệu.
+
+## [Zalo Bot và MCP · 1.165.0](ZALO_BOT.md)
+
+Thêm kênh tùy chọn trong Hồ sơ và mục Zalo Bot trong API & kết nối. MCP chỉ gửi tới nhóm được chủ đăng ký cấp quyền. Xác minh SDK và thử nhà cung cấp thật là hai bước riêng. Bản nâng cấp không tự thêm bot hoặc cấp quyền cho client cũ.
+
+## Ngôn ngữ website · 1.164.0
+
+[Quản lý ngôn ngữ](FRONTEND_I18N.md) tách danh sách đang bật khỏi danh mục Admin. Trạng thái được giữ trong kho ngôn ngữ hiện có. Ngôn ngữ tắt vẫn cho phép chỉnh sửa, nhập và xuất. Dịch tự động gom lựa chọn chế độ và dịch hàng loạt. Lara hỗ trợ danh sách thu gọn và tệp JSON mã hóa bằng mật khẩu, bỏ giới hạn 50 cặp khóa.
+
+## Proxy & VPN · 1.163.0
+
+[Trung tâm Proxy & VPN](OUTBOUND_PROXY_VPN.md) quản lý đầu ra HTTP(S) theo dịch vụ và từng Cron. Mặc định trực tiếp. Cần hồ sơ có quyền sử dụng để nghiệm thu IP nhà cung cấp và thử ngắt đường hầm. Đối chiếu trạng thái triển khai với SHA đang chạy.
+
+## Giờ website, thiết bị và tra cứu IP · 1.162.0
+
+Thiết lập website có bản xem trước, lịch sử và khôi phục múi giờ, định dạng ngày giờ. Trình duyệt và máy chủ dùng chung [bộ định dạng](../public/js/site-time.js). [Báo cáo](ANALYTICS_REPORTS.md) tính ngày theo múi giờ website. [Thống kê](ANALYTICS_ATTRIBUTION.md) nhận diện thiết bị theo dữ liệu trình duyệt cung cấp và chỉ gọi IPinfo khi có yêu cầu tra cứu.
+
+## Độ tin cậy của hệ thống · 1.161.2
+
+Phiên đăng nhập và thứ tự nhận tin NotifyVN dùng giao dịch trên replica set. Kiểm thử hồi quy bao gồm thay đổi kiểu BSON, kết nối Socket.IO bị gián đoạn, hai lần cập nhật Redis chồng nhau, đối soát tài chính, lịch gửi và phân trang. Xem [hướng dẫn vận hành](../DEPLOYMENT.md) trước khi khôi phục dữ liệu.
+
+## Trung tâm tác vụ · 1.161.1
+
+Thanh trên cùng và trang tác vụ dùng chung [số liệu qua Socket.IO](DISTRIBUTED_REALTIME.md#trung-tâm-tác-vụ-11611). HTTP dự phòng dừng ngay khi kết nối lại.
+
+## SSH Terminal · 1.161.0
+
+[SSH Terminal](../admin-assets/js/admin-ssh.js) dành cho quản trị viên toàn quyền. Sau khi kết nối, Terminal dùng toàn bộ chiều rộng. Tìm kiếm, chọn và sao chép xử lý ngay trong trình duyệt. Chỉ lưu giao diện màu và cỡ chữ vào bộ nhớ cục bộ. Phím điều khiển gửi trực tiếp vào phiên hiện tại, lệnh mẫu phải bấm Gửi. Xem kiểm thử [trình duyệt](../test/browser/ssh-terminal-visual.test.js) và [cô lập phiên](../test/unit/ssh-revocation.test.js).
+
+## Máy chủ và tự động hóa · 1.160.1
+
+Mỗi tiến trình web chỉ đọc dữ liệu phục vụ `management:changed` khi có người xem đủ quyền. Web hiện tại đăng ký theo tab và dừng nhận khi tab bị ẩn. Các máy khách cũ vẫn được kiểm tra quyền `modules.read`. Mỗi tiến trình chỉ báo cho kết nối cục bộ để tránh lặp giữa các máy.
+
+Heartbeat 5 giây và ngưỡng mất kết nối 20 giây giữ nguyên. Thời điểm liên lạc trên bảng là giá trị lúc lấy dữ liệu gần nhất. Nút làm mới truy vấn lại cả hai bảng. Kiểm thử MongoDB, Socket.IO và Chromium bao gồm trạng thái ổn định, đổi trạng thái, chuyển tab và tải riêng từng bảng.
+
+## MCP P29–P40 · 1.159.0
+
+[Trợ lý vận hành](MCP_DESK.md) có 16 nhóm báo cáo, bộ nhớ mã hóa, lịch có điều kiện, 116 phạm vi OAuth và 94 công cụ cho gói đọc. Dữ liệu ngoài được nhập thủ công. Không tự tạo lịch, kích hoạt kết nối hoặc thay quyền cũ.
+
+## MCP P21–P28 · 1.158.0
+
+[Hướng dẫn nghiệp vụ và kiểm thử](MCP_WORKSPACE.md) mô tả kết nối GitHub riêng, 109 phạm vi OAuth, 6 giao diện và 2 đề nghị xem xét mới. Có kiểm thử SDK với GitHub mô phỏng, MongoDB riêng, Chromium và hai máy chủ MCP trình duyệt. Chưa xác nhận tài khoản GitHub bên ngoài, thiết bị thật hoặc host MCP Apps cụ thể bằng các kiểm thử này. Giữ nguyên cờ và quyền khi nâng cấp.
+
+## Nhập OTP · 1.157.4
+
+Đăng nhập Telegram, duyệt qua email, 2FA, Passkey và xác thực quản trị dùng [cùng thành phần OTP](../public/js/ui-otp.js). Sáu ô hiển thị dùng chung một trường nhập để giữ tên trường, hỗ trợ tự điền và bảo toàn số 0 đầu mã. Chỉ những luồng chấp nhận mã khôi phục mới có nút chuyển cách nhập. Banking 1.5.1 che các chữ số và giữ cách nhập mã dài của ngân hàng.
+
+## Hộp thoại nhập liệu · 1.157.3
+
+Ô nhập của `App.prompt` co giãn theo chiều rộng còn lại sau khi trừ lề của SweetAlert2. [Kiểm thử trên Chromium](../test/browser/ui-feedback.browser.test.js) đo hai mép ô mật khẩu và văn bản ở 320, 390 và 1280 px.
+
+## Thông báo cập nhật qua Socket.IO · 1.157.2
+
+Website và trang standalone nhận [trạng thái cập nhật](PRODUCTION_UPDATE.md) qua Socket.IO. Khi socket mất kết nối hoặc kết nối thất bại, tab đang hiển thị dùng HTTP dự phòng. Khi kết nối lại, tab hủy yêu cầu đang chờ.
+
+## Socket.IO · 1.157.1
+
+Trình duyệt và máy chủ thương lượng cách gửi gọn trạng thái theo từng kết nối. Đã kiểm tra đường truyền tương thích, thu hồi phiên, đồng bộ Redis và giới hạn cập nhật giao diện. Xem [cơ chế và cách đo](DISTRIBUTED_REALTIME.md#socketio-11571).
+
+## Tự cài Pusher · 1.157.0
+
+Bộ cài mới dùng image ứng dụng đã đóng gói Soketi. Bộ điều khiển trên VPS theo dõi riêng container, DNS và TLS. Xem [điều kiện kích hoạt, trạng thái chờ và cách kiểm tra](REALTIME_APPS.md).
+
+## Hạn mức Lara · 1.156.0
+
+Danh mục vi/en có 13.152 khóa. [Dịch tự động](FRONTEND_I18N.md#hạn-mức-từng-khóa-lara-từ-11560) cập nhật trạng thái từng khóa qua Socket.IO. Số dư là ước tính tại ứng dụng. Thời gian chờ lấy từ chính cơ chế chuyển khóa.
+
+## Lara Translate · 1.155.0
+
+Quản lý ngôn ngữ hỗ trợ tối đa 50 cặp khóa Lara, nhập tay và [nhập JSON](FRONTEND_I18N.md#nhiều-khóa-lara-translate-từ-11550). Từng ID có thời gian chờ riêng. Danh mục vi/en có 13.129 khóa.
+
+## Dịch tự động · 1.154.0
+
+Danh mục vi/en có 13.121 khóa. Ba chế độ dịch dùng chung hàng đợi, lịch sử và cơ chế kiểm tra phiên bản. Bổ sung Lara, bộ đệm 7 ngày và chuyển dịch vụ trong chế độ tự động. [Hướng dẫn quản trị](FRONTEND_I18N.md).
+
+## Đa ngôn ngữ · 1.153.0
+
+Danh mục vi/en có 13.101 khóa. Máy chủ kiểm tra khóa và biến ngay khi khởi động. Trang quản trị nạp tóm tắt và mỗi lần 25 câu. [Quy trình biên tập](FRONTEND_I18N.md) tách nháp theo người dùng, kiểm tra lại từng câu khi xuất bản và lưu 250 thay đổi gần nhất cho mỗi ngôn ngữ. Các bản dịch đã công bố vẫn ở định dạng managed.json phiên bản 1.
+
+## Pusher · 1.152.0
+
+Màn hình quản trị nằm trong nhóm API & kết nối. [Pusher](REALTIME_APPS.md) dùng chung bảng và biểu đồ cho hai phạm vi quyền riêng. Menu thao tác trong bảng tự chọn hướng mở theo vùng hiển thị.
+
+## Quản trị MCP · 1.150.0
+
+P8–P20 bổ sung 45 công cụ đọc, 14 loại đề nghị, quản lý quyền và theo dõi có điều kiện. Các nhóm mới tắt mặc định. Xem [hướng dẫn và giới hạn](MCP_SERVER.md), gồm phân biệt biên nhận xét duyệt với thực thi tại màn hình nghiệp vụ và điều kiện xác minh triển khai.
+
+## Realtime · 1.149.0
+
+Core có màn hình ứng dụng và quản trị, kết nối Unix với Soketi, thống kê theo phút cùng tác vụ vận hành. Mặc định tắt. Đã thử bằng dữ liệu giả trên một máy. [Điều kiện nghiệm thu trên tên miền thực](REALTIME_APPS.md).
+
+## Bảo trì tự động · 1.148.1
+
+Đồng bộ thời hạn 90 giây giữa ứng dụng và cấu hình Nginx. Bộ cài nguồn, Standalone HTTPS trực tuyến và triển khai Production kiểm tra njs. Xem [phạm vi và điều kiện](PRODUCTION_UPDATE.md).
+
+## Bảo trì từ bước xác minh · 1.147.1
+
+Tab đang mở nhận tín hiệu từ bước 1 của triển khai production và tự đối chiếu khi lỡ thông báo. Xem [cơ chế dự phòng và cách kiểm tra](PRODUCTION_UPDATE.md).
+
+## Cấu hình NotifyVN khi cài đặt · 1.146.2
+
+Bộ cài nguồn và deploy trực tiếp kiểm tra đích proxy trước khi nạp lại. Standalone và Nginx Manager sinh sẵn quy tắc riêng cho luồng. Fleet tự đối soát khi đổi bản. [Phạm vi tự động và trường hợp cần kiểm tra](NGINX_MANAGER.md#notifyvn-sse).
+
+## NotifyVN và Tracing · 1.146.1
+
+Fleet chuyển chỉ thị tắt bộ đệm SSE cho Nginx HTTPS. Tracing đo một lần khi ứng dụng gửi khung dữ liệu đầu tiên. Nhịp giữ kết nối và thời điểm đóng luồng không thay đổi mẫu đã ghi. Xem [kiểm tra khi triển khai](NGINX_MANAGER.md#notifyvn-sse).
+
+## Profile cá nhân 1.5.0
+
+[Nhạc nền](PERSONAL_PROFILE_ADDON.md) hỗ trợ Đầy đủ, Mini và Ẩn. Hồ sơ cũ giữ thẻ đầy đủ. Trình phát dùng chung một nguồn âm thanh khi đổi chế độ và chờ trang tải xong trước khi thử tự phát. Cập nhật gói riêng trong Thư viện tiện ích, giữ nguyên quyền và phiên bản lõi.
+
+## Profile cá nhân 1.4.0
+
+[Thẻ nhạc nền](PERSONAL_PROFILE_ADDON.md) đồng bộ thời gian và hiệu ứng với tệp đang phát trên bản xem trước đã lưu và trang công khai. Giữ nguyên dữ liệu, quyền và tài nguyên công khai của 1.3.0. Gói đã cài cần được cập nhật riêng.
+
+## Quản lý Cloudflare · 1.145.1
+
+[Chỉnh sửa DNS](CLOUDFLARE_MANAGER.md) và xem trước nằm trong từng dòng của bảng. Chế độ phân trang và cuộn dùng cùng quy trình xác nhận hiện có. Thêm bản ghi và tên miền phụ vẫn mở hộp thoại. Kiểm thử Chromium dùng phản hồi mô phỏng của Cloudflare.
+
 ## Bảo trì lúc cập nhật production · 1.145.0
 
 Bộ triển khai phát tín hiệu từ khi chuẩn bị dựng bản cập nhật đến khi kết thúc hoặc xử lý lỗi. Website dùng Socket.IO để khóa và mở lại tab tại chỗ. Kết nối lại nhận trạng thái hiện tại. Xem [cách kiểm tra và xử lý gián đoạn](PRODUCTION_UPDATE.md).

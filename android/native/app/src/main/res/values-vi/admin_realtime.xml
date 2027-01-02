@@ -1,0 +1,28 @@
+<resources>
+    <string name="rt_apps">Ứng dụng thời gian thực</string>
+    <string name="rt_online">Đã kết nối hệ thống thống kê</string>
+    <string name="rt_offline">Chưa kết nối hệ thống thống kê</string>
+    <string name="rt_unconfigured">Website chưa cấu hình Pusher</string>
+    <string name="rt_connections">Kết nối đồng thời (1–500)</string>
+    <string name="rt_rate">Lượt phát mỗi giây (1–100)</string>
+    <string name="rt_reads">Lượt đọc mỗi giây (1–100)</string>
+    <string name="rt_size">Dung lượng sự kiện, KiB (1–16)</string>
+    <string name="rt_channels">Kênh mỗi sự kiện (1–10)</string>
+    <string name="rt_blocked">Quản trị viên đã chặn</string>
+    <string name="rt_paused">Chủ ứng dụng đã tạm dừng</string>
+    <string name="rt_revoking">Đang ngắt kết nối cũ</string>
+    <string name="rt_none">Chưa có mẫu dữ liệu</string>
+    <string name="rt_live">Kết nối %1$d/%2$d · Sự kiện %3$d · Từ chối %4$d</string>
+    <string name="rt_history">Lịch sử sử dụng</string>
+    <string name="rt_unblock">Bỏ chặn ứng dụng</string>
+    <string name="rt_block">Chặn ứng dụng</string>
+    <string name="rt_limits">Xem và sửa hạn mức</string>
+    <string name="rt_save">Áp dụng hạn mức</string>
+    <string name="rt_reason">Lý do (1–80 ký tự)</string>
+    <string name="rt_impact">Thay đổi có thể ngắt kết nối đang hoạt động. Cần xác thực gần đây.</string>
+    <string name="rt_hours">%1$d giờ</string>
+    <string name="rt_min">Mẫu theo phút, mới nhất trước</string>
+    <string name="rt_hour">Mẫu theo giờ, mới nhất trước</string>
+    <string name="rt_peak">Đỉnh kết nối %1$d · Sự kiện %2$d · Lượt chuyển %3$d</string>
+    <string name="rt_rejected">Từ chối %1$d · Vượt hạn mức %2$d</string>
+</resources>

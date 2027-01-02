@@ -1,0 +1,36 @@
+<resources>
+    <string name="cfg_keys">Cấu hình theo khóa</string>
+    <string name="cfg_changes">Lịch sử cấu hình</string>
+    <string name="cfg_languages">Ngôn ngữ</string>
+    <string name="cfg_mail">Cấu hình SMTP</string>
+    <string name="cfg_missing">Thiếu bản dịch</string>
+    <string name="cfg_review">Chờ duyệt</string>
+    <string name="cfg_stored">Đã lưu trong cơ sở dữ liệu</string>
+    <string name="cfg_defaults">Giá trị mặc định</string>
+    <string name="cfg_sensitive">Nhạy cảm</string>
+    <string name="cfg_public">Công khai</string>
+    <string name="cfg_clock">Ngày giờ Website</string>
+    <string name="cfg_zone">Múi giờ</string>
+    <string name="cfg_zone_hint">Nhập UTC hoặc tên thành phố như Ho_Chi_Minh</string>
+    <string name="cfg_sample">Xem trước · %1$s</string>
+    <string name="cfg_save">Lưu ngày giờ</string>
+    <string name="cfg_confirm">Áp dụng cài đặt ngày giờ cho Website?</string>
+    <string name="cfg_effect">Thay đổi áp dụng cho ngày giờ trên Website và trong email. Mốc thời gian API vẫn theo UTC.</string>
+    <string name="cfg_yes">Đã cấu hình</string>
+    <string name="cfg_no">Chưa đặt</string>
+    <string name="cfg_default_lang">Ngôn ngữ mặc định</string>
+    <string name="cfg_progress">Đã dịch · %1$d trên %2$d</string>
+    <string name="cfg_remaining">Còn thiếu · %1$d · Chờ duyệt · %2$d</string>
+    <string name="cfg_port">Cổng SMTP · %1$d</string>
+    <string name="cfg_tls">Bật TLS ngay khi kết nối</string>
+    <string name="cfg_starttls">Không bật TLS ngay khi kết nối</string>
+    <string name="cfg_host">Máy chủ · %1$s</string>
+    <string name="cfg_user">Tài khoản · %1$s</string>
+    <string name="cfg_password">Mật khẩu · %1$s</string>
+    <string name="cfg_sender">Địa chỉ gửi · %1$s</string>
+    <string name="cfg_mail_hint">Thông tin này cho biết trường nào đã được đặt. Xem lịch sử SMTP để kiểm tra kết nối.</string>
+    <string name="cfg_type">Kiểu · %1$s · Phiên bản · %2$d</string>
+    <string name="cfg_count">Số khóa thay đổi · %1$d</string>
+    <string name="cfg_less">Thu gọn</string>
+    <string name="cfg_more">Xem tất cả khóa</string>
+</resources>

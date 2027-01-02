@@ -8,7 +8,7 @@ test.after(() => fs.rmSync(fixtureRoot, { recursive: true, force: true }));
 const validation = require("../../services/validation");
 const AppError = require("../../services/appError");
 const tablePresentation = require("../../services/tablePresentation");
-const source = fs.readFileSync(require("node:path").join(__dirname, "../../routers/admin.js"), "utf8");
+const source = fs.readFileSync(require("node:path").join(__dirname, "../../routers/adminBackups.js"), "utf8");
 const start = source.indexOf('router.get("/backups",');
 const end = source.indexOf('router.get("/backups/:id/download",', start);
 assert.ok(start > 0 && end > start);
@@ -74,6 +74,20 @@ test("Filesystem cursor stays stable after a newer backup and handles missing me
       await io.mkdir(path.join(backup.BACKUP_ROOT, id), { recursive: true });
       if (id !== ids[0])
         await io.writeFile(path.join(backup.BACKUP_ROOT, id, "backup.json"), JSON.stringify({ id, reason: "fixture" }));
+    }
+    const catalog = require("../../services/backupCatalog");
+    const size = catalog.size;
+    let checked = false;
+    try {
+      catalog.size = async (dir, id, options) => {
+        checked = options?.readOnly === true;
+        return size(dir, id, options);
+      };
+      const observation = await backup.page({ limit: 1, offset: 0, readOnly: true });
+      assert.equal(observation.items[0].id, ids[0]);
+      assert.equal(checked, true);
+    } finally {
+      catalog.size = size;
     }
     const first = await backup.page({ limit: 10 });
     assert.deepEqual(

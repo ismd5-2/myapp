@@ -28,6 +28,7 @@ on:
     - admin-assets/js/admin-ssh.js
     - admin-assets/js/admin-tracing.js
     - admin-assets/js/admin-updates.js
+    - admin-assets/js/admin-updates-*.js
     - admin-assets/js/admin.js
     - admin-assets/js/admin/addons.js
     - admin-assets/js/admin/affiliate.js
@@ -45,13 +46,16 @@ on:
     - admin-assets/js/admin/security.js
     - admin-assets/js/admin/seo.js
     - admin-assets/js/admin/system.js
+    - admin-assets/js/admin/system-*.js
     - admin-assets/js/admin/users.js
     - admin-assets/js/admin/wallets.js
     - admin-assets/js/admin/website.js
+    - admin-assets/js/admin/website-*.js
     - admin-assets/js/api-management.js
     - admin-assets/js/audit-log.js
     - admin-assets/js/core-platform-guide.js
     - admin-assets/js/core-platform.js
+    - admin-assets/js/core-platform-*.js
     - admin-assets/js/credentials.js
     - admin-assets/js/data-transfer.js
     - admin-assets/js/database-documents.js
@@ -60,6 +64,7 @@ on:
     - admin-assets/js/database-workbench.js
     - admin-assets/js/language-editor.js
     - admin-assets/js/layout-editor.js
+    - admin-assets/js/studio-*.js
     - admin-assets/js/log-formatter.js
     - admin-assets/js/login-methods-admin.js
     - admin-assets/js/release-smoke.js
@@ -90,6 +95,7 @@ on:
     - public/js/profile-info.js
     - public/js/pwa.js
     - public/js/scripts.js
+    - public/js/auth-forms.js
     - public/js/shop.js
     - public/js/ui-clipboard.js
     - public/js/ui-components.js
@@ -114,6 +120,7 @@ on:
     - test/browser/mobile-footer-ajax.browser.test.js
     - test/browser/navigation-n3.browser.test.js
     - test/browser/page-loader-modes.browser.test.js
+    - test/browser/production-update.browser.test.js
     - test/browser/release-smoke-matrix.test.js
     - test/browser/ui3-deposits.browser.test.js
     - test/browser/ui3-outbox-audit.browser.test.js

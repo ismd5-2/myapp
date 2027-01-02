@@ -116,21 +116,12 @@ test(
         requests.some(url => url.includes("cursor=")),
         "next cursor is passed to API"
       );
-      await page.locator('[data-admin-subtab="site"]').click();
-      await page.waitForFunction(() => new URL(location.href).searchParams.get("tab") === "site");
+      await page.locator('[aria-controls="admin-group-menu"]').click();
+      await page.locator('#admin-group-menu.show details[open] [data-admin-subtab="tables"]').click();
+      await page.waitForSelector('[data-admin-view="tables"]');
+      assert.equal(new URL(page.url()).searchParams.get("tab"), "tables");
       assert.equal(await page.evaluate(() => document.querySelectorAll("[data-app-infinite-sentinel]").length), 0);
-      const tablesTab = '[data-site-settings-tab="tables"]';
-      await page.waitForFunction(
-        tab => document.querySelector(tab) && !document.querySelector(".page-loader.show"),
-        {},
-        tablesTab
-      );
-      await page.locator(tablesTab).click();
-      await page.waitForFunction(
-        tab => document.querySelector(tab)?.getAttribute("aria-selected") === "true",
-        {},
-        tablesTab
-      );
+      assert.ok(await page.$('[data-admin-subtab="tables"][aria-current="page"]'));
       const settingsForm = "[data-table-presentation-form]";
       await page.waitForSelector(settingsForm);
       await page.select(settingsForm + ' select[name="scope"]', "tables:admin.configs");

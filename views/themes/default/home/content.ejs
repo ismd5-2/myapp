@@ -5,7 +5,7 @@
 <%
   const savedHomepage = siteLayout.homepage.replace(
     /(<a\b[^>]*\shref=["'])\/share\/personal-profile\/[a-z0-9_-]+\/?(["'][^>]*>\s*(?:Liên hệ|Contact)\s*<\/a>)/gi,
-    "$1/support/contact$2"
+    "$1/contact$2"
   );
   const oldIntro = /<span\b[^>]*>Hệ Thống đang trong quá trình phát triển vui lòng quay lại sau\. Xin cảm ơn<\/span>/i;
   const legacyIntro = oldIntro.test(savedHomepage);
@@ -53,7 +53,7 @@
         <% if (typeof siteLayout !== "undefined" && siteLayout.header != null && siteLayout.design?.toolbar === false) { %>
           <a class="btn btn-primary" href="/auth/login"><%=t("pages.login_title")%></a>
         <% } %>
-        <a class="btn btn-primary" href="/support/contact">
+        <a class="btn btn-primary" href="/contact">
           <i class="ki-outline ki-send" aria-hidden="true"></i><%=t("public_home.contact")%>
         </a>
         <a class="btn btn-light" href="/support">

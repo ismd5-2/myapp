@@ -36,7 +36,7 @@ test("example ZIP can be inspected without executing uploaded code", async () =>
   assert.equal((await pkg.inspect(archive)).manifest.version, manifest.version);
   const shortener = await pkg.inspect(await require("../../services/addons/example")("url-shortener"));
   assert.equal(shortener.manifest.id, "url-shortener");
-  assert.equal(shortener.manifest.version, "1.3.0");
+  assert.equal(shortener.manifest.version, "1.4.0");
   const qrStudio = await pkg.inspect(await require("../../services/addons/example")("qr-studio"));
   assert.equal(qrStudio.manifest.id, "qr-studio");
   assert.equal(qrStudio.manifest.version, "1.6.1");

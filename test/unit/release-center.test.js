@@ -196,3 +196,82 @@ test("freshness loss and replacement attempts cannot authorize a replay", () => 
   assert.equal(next.status, "watching");
   assert.equal(center.nextWatch(next, report, policy, signals, now + 125000).status, "review");
 });
+
+test("monitor observations cannot certify GitHub or cross repository and deployment boundaries", () => {
+  const { describe } = require("../../services/releaseAssessment");
+  const source = { repository: "sample-team/widget", repositoryId: 123 };
+  const recovery = {
+    ...source,
+    runId: 124,
+    attempt: 2,
+    transaction: "b".repeat(32),
+    phase: "rolled_back",
+    baselineSha: a,
+    targetSha: b,
+    observedAt: new Date().toISOString()
+  };
+  const runs = [{ ...source, runId: 124, attempt: 2, sha: b, status: "completed", conclusion: "failure" }];
+  const state = describe({ ...source, runs, recovery });
+  assert.equal(state.recovery.stale, false);
+  assert.equal(state.runs[0].assessment.eligibleHistory, false);
+  assert.equal(state.runs[0].assessment.activation, "unverified");
+  for (const invalid of [{ repository: "other/team" }, { repositoryId: 999 }, { targetSha: a }, { attempt: "2" }])
+    assert.equal(describe({ ...source, runs, recovery: { ...recovery, ...invalid } }).recovery, undefined);
+  const missed = describe({ ...source, runs, recovery: { ...recovery, observedAt: new Date(0).toISOString() } });
+  assert.equal(missed.recovery.alert, true);
+  assert.equal(missed.recovery.stale, true);
+});
+
+test("recovery panel uses localized text, keeps serving and queued commits distinct and clears stale alerts", () => {
+  const fs = require("node:fs");
+  const vm = require("node:vm");
+  const make = () => ({
+    append(...items) {
+      this.children.push(...items);
+    },
+    replaceChildren() {
+      this.children = [];
+    },
+    setAttribute(key, value) {
+      this[key] = value;
+    },
+    children: []
+  });
+  const flatten = element => [element.textContent, ...element.children.map(flatten)].join(" ");
+  for (const lang of ["vi", "en"]) {
+    const strings = require("../../locales/" + lang + ".json");
+    const context = {
+      window: {},
+      document: { createElement: make },
+      App: { t: key => key.split(".").reduce((v, k) => v[k], strings) }
+    };
+    vm.runInNewContext(
+      fs.readFileSync(require.resolve("../../admin-assets/js/admin-release-progress.js"), "utf8"),
+      context
+    );
+    const panel = make(),
+      render = context.window.AdminReleaseProgress.sourceRecovery;
+    const event = {
+      runId: 124,
+      attempt: 2,
+      attempts: 1,
+      mode: "queue",
+      phase: "waiting_ci",
+      baselineSha: a,
+      targetSha: b,
+      pendingSha: "c".repeat(40),
+      nextCheck: "later",
+      failure: "main_sha_changed",
+      alert: true
+    };
+    render(panel, event, a, String);
+    assert.equal(panel.role, "alert");
+    assert.equal(panel.hidden, false);
+    const text = flatten(panel);
+    for (const field of [strings.source_recovery.waiting_ci, "aaaaaaaa", "bbbbbbbb", "cccccccc", "1 / 2", "later"])
+      assert.ok(text.includes(field), field);
+    render(panel, null, a, String);
+    assert.equal(panel.hidden, true);
+    assert.equal(panel.children.length, 0);
+  }
+});

@@ -1,3 +1,67 @@
+## Fleet · 1.216.1 · 03/01/2027
+
+Watcher giữ tuyến tối đa một vòng khi đầu dò báo `probe_unreachable`. Mẫu trước phải sẵn sàng, cùng tuyến, cùng phiên bản và không quá 12 giây. Fleet kiểm tra lại trực tiếp `/api/system/ready` qua cổng loopback của từng backend, song song với thời hạn 750 ms. Chỉ HTTP 200, SHA khớp và các điều kiện readiness đạt mới được giữ tuyến. Lần mất liên lạc thứ hai liên tiếp sẽ loại tuyến. Một lần kiểm tra chính thành công đặt lại ngưỡng.
+
+Kết quả gốc vẫn nằm trong `nodes` của `status.json`. Trường `retainedRoutes` liệt kê các tuyến được giữ tạm. Sai SHA, lỗi dịch vụ, rút node, canary và kiểm tra khi triển khai hoặc quay lui vẫn áp dụng ngay. Nếu kiểm tra bổ sung bị giới hạn tần suất hoặc mất kết nối, Fleet loại tuyến ngay. Dùng quy trình cập nhật host agent hiện có. Xác minh watcher chạy bản mới, SHA và readiness sau cập nhật. Khi quay lui dùng bản phát hành đã xác minh trước đó.
+
+## Android Agent OTA · 0.7.0 · 02/01/2027
+
+Dùng [quy trình GitHub Actions và GitHub Releases](docs/ANDROID_AGENT_OTA.md) cho APK Agent. Kênh OTA tại `quangit.pro` dùng chứng chỉ mới từ versionCode 29. Thiết bị dùng khóa cũ cần xuất dữ liệu trước khi gỡ và cài lại.
+
+## [Proxy & VPN · 1.216.2 · 03/01/2027](docs/OUTBOUND_PROXY_VPN.md)
+
+Sao lưu MongoDB và khóa. Tạm dừng tác vụ cần VPN. Cập nhật web, worker và bộ điều phối cùng bản. Deploy từ mã nguồn dùng `refresh` nếu đã cài bộ điều phối. Xem [cài thủ công và quay lui](docs/OUTBOUND_PROXY_VPN.md#cài-đặt-vpn-tách-biệt).
+
+Docker Linux cần vùng mạng riêng, veth, chuyển tiếp IPv4 và NAT. Chỉ gateway cần `SYS_ADMIN` và `NET_ADMIN`. Không công khai cổng 8181. Đổi image sẽ tạo lại gateway. Kiểm tra timer, một gateway, một `vpn-worker` cho mỗi VPN bật và IP từng tuyến trước khi tiếp tục. Thu hồi gateway chung trước khi quay về bộ điều phối dùng container riêng.
+
+## [Sao lưu · 1.196.1](docs/BACKUP_LIBRARY.md)
+
+## [Facebook & Messenger · 1.201.1](docs/FACEBOOK_MESSENGER.md#chi-tiết-lỗi-go-và-e2ee)
+
+Web và worker dùng cùng ảnh Docker với Go 2.4.3. Log `facebook.go_connection_failed` (info). Dừng E2EE và tắt theo dõi trước khi hạ bản.
+
+[Fanpage 1.210.0 · 01/01/2027](docs/FACEBOOK_MESSENGER.md) dùng App ID hoặc `FB_PAGE_APP_ID`. Cập nhật cả web và worker. FAQ mặc định tắt.
+
+## [Triển khai Production · 1.188.0](docs/PRODUCTION_UPDATE.md)
+
+Kiểm tra SHA, CI và khóa trước khi xác nhận cập nhật. Sau đó đối chiếu biên nhận, SHA chạy, health và readiness.
+
+## [Redis 1.183.0 · Compose](docs/REDIS_MANAGER.md#compose)
+
+## [MCP](docs/CHANNEL_API.md#vận-hành-và-quay-lui) · [Tệp 1.203.1](docs/MCP_ATTACHMENTS.md)
+
+Mặc định tắt. Chỉ quét tệp đi. [clamd](docs/ZALO_CLAMD.md). [Zalo](docs/ZALO_MCP_DIALOGUE.md) · [Telegram](docs/TELEGRAM_BOT.md) · [Messenger](docs/FACEBOOK_MESSENGER.md) · [Cửa hàng](docs/TELEGRAM_STOREFRONT.md).
+
+Giữ app, MongoDB, lockfile. Đồng bộ SHA web/worker trước `kind=all`. Kiểm HTTPS, proxy, OAuth. Giữ Host, giao thức gốc, Authorization và header MCP cho `/mcp`, `/mcp/*` và [metadata](docs/MCP_SERVER.md). Tắt cache, không log body, token, query.
+
+Mọi lớp Nginx đặt `proxy_read_timeout 315s` cho `/mcp/{zalo,telegram,facebook}/events/wait`. Chạy `nginx -t` trước reload. Dừng listener và phiên trước khi khôi phục hoặc hạ bản. Kiểm tra trước khi mở.
+
+## [Tự tạo tệp lỗi Nginx còn thiếu · 1.168.1 · 27/12/2026](docs/EP3_ERROR_PAGE_MANAGER.md)
+
+## [Ngôn ngữ · 1.164.0](docs/FRONTEND_I18N.md#triển-khai-và-quay-lui)
+
+Trước khi quay lui, xuất tệp Lara và giảm danh sách xuống tối đa 50 cặp nếu cần.
+
+## [Giờ và CSV · 1.162.0](docs/ANALYTICS_REPORTS.md)
+
+IPinfo dùng HTTPS tới `ipinfo.io:443`.
+
+## 1.161.2 · Phiên, thông báo và sao lưu
+
+Đồng bộ web và worker trên MongoDB replica set 5.0 trở lên. Đọc [điều kiện sao lưu, xác minh tài chính và quay lui](docs/RECOVERY_CENTER.md) trước khi khôi phục. Không cần migration hoặc xóa Redis.
+
+## [MCP 1.159.0 · Triển khai và khôi phục P29–P40](docs/MCP_DESK.md#phát-hành-và-khôi-phục)
+
+## [MCP 1.158.0 · Kiểm tra và quay lui P21–P28](docs/MCP_WORKSPACE.md#phát-hành-và-khôi-phục)
+
+### Vị trí khi duyệt đăng nhập · 1.158.0
+
+Dựng lại image theo lockfile. Nâng `dbip-city-lite` để cập nhật [DB-IP City Lite](https://db-ip.com/db/download/ip-to-city-lite) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). Tra cứu cục bộ theo IP của yêu cầu, chỉ cho chủ tài khoản. Mỗi tiến trình tra cứu dùng chung bộ đệm khoảng 120 MiB trong hai phút. IP riêng, proxy Cloudflare hoặc lỗi dữ liệu hiện “Chưa xác định”. Thử IPv4, IPv6, giờ địa phương và từ chối đăng nhập. Quay lui bằng image cũ.
+
+## [MCP 1.127.0–1.150.0 · OAuth và quay lui](docs/MCP_SERVER.md)
+
+## [Pusher tự động · 1.157.0 · 25/12/2026](docs/REALTIME_APPS.md)
+
 ## [CPU web · 1.140.1](docs/ADMIN_OPERATIONS.md#web-cpu)
 
 ## [Quản trị Website · 1.139.0](docs/ADMIN_WEBSITE_UPGRADE_PLAN.md)
@@ -9,8 +73,6 @@
 ## [Điều phối và theo dõi phát hành · 1.135.0](docs/RELEASE_CENTER.md)
 
 ## [Cache Docker cho Deploy Production · 1.133.1 · 19/12/2026](docs/AWS_SOURCE_RELEASE.md#docker-build-cache)
-
-## [MCP 1.127.0 · 36 phạm vi OAuth và quay lui](docs/MCP_SERVER.md)
 
 ## Trung tâm cập nhật và khôi phục · 1.126.0 · 16/12/2026
 
@@ -60,7 +122,7 @@ Xem [hướng dẫn vận hành Docker](docs/DOCKER_ADMIN_OPERATIONS.md) để �
 
 ## NotifyVN và Firebase Cloud Messaging · 1.115.0 · 15/12/2026
 
-Kênh FCM là tùy chọn và mặc định tắt. Giữ nguyên Compose, TLS, cổng và quy trình cấp khóa. Với SSE, proxy phải giữ kết nối, cho phép tiêu đề X-API-Key và không đệm luồng sự kiện. Với FCM, cho phép máy chủ kết nối HTTPS đi tới oauth2.googleapis.com và fcm.googleapis.com. Đồng bộ đồng hồ, duy trì khóa mã hóa hiện tại và sao lưu an toàn kho khóa khi chuyển VPS. Các thông tin xác thực dùng AES-256-GCM qua secretCrypto và được đưa vào kiểm kê xoay khóa. Đảm bảo chỉ mục duy nhất có điều kiện trên apikeys.fcm.tokenHash và TTL 30 ngày trên notifyvnfcmlogs.at được tạo trong quy trình tạo chỉ mục của hệ thống.
+FCM mặc định tắt. Giữ Compose, TLS, cổng và quy trình cấp khóa. SSE cần X-API-Key và [Nginx tự cấu hình từ 1.146.2](docs/NGINX_MANAGER.md#notifyvn-sse). Với FCM, cho phép máy chủ kết nối HTTPS đi tới oauth2.googleapis.com và fcm.googleapis.com. Đồng bộ đồng hồ, duy trì khóa mã hóa hiện tại và sao lưu an toàn kho khóa khi chuyển VPS. Các thông tin xác thực dùng AES-256-GCM qua secretCrypto và được đưa vào kiểm kê xoay khóa. Đảm bảo chỉ mục duy nhất có điều kiện trên apikeys.fcm.tokenHash và TTL 30 ngày trên notifyvnfcmlogs.at được tạo trong quy trình tạo chỉ mục của hệ thống.
 
 Trong Admin Dashboard → API & Tích hợp → Firebase Cloud Messaging, dùng secrets.read để xem và secrets.write cùng xác minh quản trị gần đây để thay đổi. Thêm ứng dụng Android com.ismd5.notifyvn vào dự án Firebase và bật Firebase Cloud Messaging API. Chọn google-services.json và tệp JSON của tài khoản dịch vụ chỉ có quyền gửi FCM trong cùng dự án. Không đưa khóa vào Git, APK hay nhật ký. Lưu cấu hình tắt gửi cho tới khi kiểm tra kết nối thành công và bật lại. Kiểm tra gọi OAuth và xác thực yêu cầu gửi bằng validate_only. Chỉ thao tác Gửi thử mới kiểm tra một điện thoại cụ thể. Khi chưa có Firebase, bỏ qua các bước này và dùng SSE.
 
@@ -86,10 +148,6 @@ Cập nhật ứng dụng và trình điều khiển PHP theo [hướng dẫn CI
 
 Cài dependency theo lockfile và cập nhật đồng bộ ứng dụng, tài nguyên Admin cùng trình điều khiển cập nhật PHP. Không cần migration hoặc bí mật mới. Ứng dụng mặc định bật `operate` cho Admin. Tùy chọn `CI_STUDIO_MODE` đọc từ môi trường tiến trình ứng dụng. Tệp `.env` dùng để nội suy Compose không tự chuyển biến này vào container. Giữ nguyên Compose đã kiểm định trên Production. Chỉ hạ mức bằng cấu hình runtime được duyệt cho máy chủ đó. Không thu hồi tác vụ GitHub đã nhận. Sau nâng cấp, đối chiếu SHA, health và readiness. Xem [kiểm tra và khôi phục](docs/WORKFLOW_STUDIO.md).
 
-## MCP Server · 1.110.0 · 14/12/2026
-
-Chạy cùng ứng dụng và MongoDB hiện có, không thêm cổng hay khóa dùng chung. Cập nhật theo lockfile. Giữ HTTPS và URL chính xác trong cấu hình website. Proxy cần chuyển tiếp Host, giao thức gốc, Authorization, các header MCP, đường dẫn `/mcp`, `/mcp/oauth/*` và hai địa chỉ metadata trong [hướng dẫn vận hành MCP](docs/MCP_SERVER.md). Tắt bộ nhớ đệm cho MCP. Không ghi nội dung yêu cầu hoặc chuỗi truy vấn OAuth tại proxy. MCP mặc định tắt. Trước phục hồi hoặc hạ phiên bản, ngắt toàn bộ và kiểm tra lại trạng thái sau khi phục hồi, trước khi cho phép truy cập từ ngoài.
-
 ## ISMD5 1.109.0 · Nguồn GitHub và nâng cấp máy chủ
 
 [Dùng GitHub App với repo public hoặc private](docs/ISMD5_REPOSITORY.md) là hướng dẫn hiện hành cho CI, triển khai, phát hành và nâng cấp. Tên tài khoản, URL, ID trong dẫn chứng và máy thử cũ chỉ dùng để tra cứu lịch sử.
@@ -100,9 +158,13 @@ Fleet sinh `proxy_max_temp_file_size 0` cho Nginx trung gian. Phản hồi lớn
 
 Sau khi cập nhật host helper qua pipeline, Fleet đối soát lại cấu hình, chạy `nginx -t` trước reload và giữ cấu hình trước nếu kiểm tra thất bại. Kiểm tra bằng file chia sẻ lớn: số byte tải qua ứng dụng, Fleet và HTTPS phải bằng `Content-Length`; đối chiếu `proxy-error.log` không còn `Permission denied` khi ghi proxy temp. Không dùng HTTP 200 đơn lẻ để xác nhận lượt tải hoàn chỉnh. Khi rollback helper, đối chiếu lại cấu hình Fleet trước khi thử tải file lớn.
 
-## Phát hành Standalone qua hai kênh và gói offline
+## Standalone trên GitHub · 25/12/2026 · core 1.153.0
 
-ISMD5 Standalone dùng chung bản đã ký cho kênh Cloudflare/GitHub và VPS, và có thể đóng gói để cài hoặc cập nhật offline trên Ubuntu 24.04 x86_64. Xem [hai kênh phát hành](standalone-installer/ONLINE_INSTALL.md#hai-kênh-phân-phối) và [gói offline](standalone-installer/DISTRIBUTION.md#cài-từ-gói-offline-đã-ký).
+Đã đổi khóa Ed25519 và gỡ bản lưu 1.72.3. Máy chạy 1.72.3 cần sao lưu, kiểm tra khôi phục và chuyển thủ công. Trên máy ký, giữ riêng khóa đã mã hóa và tệp mã mở khóa, không đưa vào Git hay Actions. Bật `ISMD5_STANDALONE_RELEASE_ENABLED` để kiểm tra và phát hành thủ công. Cờ tự động chỉ áp dụng cho sự kiện sau CI. Trước khi kích hoạt, xác minh lại CI, Lab, chứng thực, tải ẩn danh và cài thử HTTPS trên đúng SHA.
+
+Nếu máy ký bị chặn khi tải tài sản lên GitHub Releases, dùng workflow thủ công `standalone-release-assets.yml` sau khi ký độc lập. Runner chỉ nhận SHA, khóa công khai và chữ ký, kiểm tra lại gói, nguồn và image trước khi đăng pre-release. Vẫn cần nghiệm thu HTTPS để kích hoạt.
+
+Máy đích tải bootstrap, client và phiên bản từ nhánh `gh-pages` qua GitHub Raw, tải ZIP và bằng chứng từ GitHub Releases, kéo app theo digest từ GHCR public. MongoDB và Redis dùng Docker Hub. Máy ký chỉ cần hoạt động lúc phát hành. Không cần dịch vụ phân phối trên VPS. Sau khi kích hoạt bản đã ký và kiểm tra `--check`, đăng ký lại timer trên máy dùng cùng khóa theo [hướng dẫn cài và phát hành](standalone-installer/ONLINE_INSTALL.md). Giữ nguyên [luồng offline](standalone-installer/DISTRIBUTION.md#cài-từ-gói-offline-đã-ký). Các URL Lab ở phần lịch sử bên dưới đã ngừng dùng.
 
 ## Lab CI trước phát hành — 07/12/2026
 
@@ -120,7 +182,7 @@ Giữ tên job `Verify main CI, VPS3 and production release scope` và step `Ver
 
 **URL Blocklist** · Khi tích hợp lọc access log cho phản hồi Hệ thống, kiểm tra proxy socket peer, ẩn header ở ingress công khai và đối chiếu log tại location cuối cùng theo [hướng dẫn URL Blocklist](docs/URL_BLOCKLIST.md).
 
-Admin → Hệ thống nâng cao → GitHub → Cấu hình GitHub → GitHub App cho phép Lưu nháp, Kiểm tra, Áp dụng và Khôi phục. Đọc cần `updates.read`/`secrets.read`; ghi cần `updates.write`/`secrets.write`, CSRF và xác thực gần đây. Không cần sửa tệp bằng SSH. Xem [quy trình và phục hồi](docs/GITHUB_APP_MANAGEMENT.md).
+Admin → Hệ thống nâng cao → GitHub → Công cụ → Cấu hình GitHub → GitHub App cho phép Lưu nháp, Kiểm tra, Áp dụng và Khôi phục. Đọc cần `updates.read`/`secrets.read`; ghi cần `updates.write`/`secrets.write`, CSRF và xác thực gần đây. Không cần sửa tệp bằng SSH. Xem [quy trình và phục hồi](docs/GITHUB_APP_MANAGEMENT.md).
 
 Host tự tạo `/www/server/app-update/production-vault` ở lần lưu đầu, root:root 0700. Bộ App ID, Installation ID, PEM và metadata được lưu nguyên tử trong `github-app-state.json` 0600, có revision, draft và previous. Không sửa hoặc sao chép record này vào container, Git, log hay bản sao lưu công khai. Backup host được bảo vệ cần giữ record và các khóa hiện có. Nếu chưa có record mới, reader vẫn dùng `github-app.json` và `github-app.pem`; hai tệp legacy được giữ để tương thích phục hồi. Sai owner/permission/symlink bị từ chối.
 
@@ -195,11 +257,11 @@ only against the installed running release; it is not a deploy, provenance proof
 or historical-source selector. The host independently verifies Git, CI and the actual
 image before code activation. See [Backup and recovery](docs/BACKUP_RECOVERY.md).
 
-## GitHub Center and editor source apply — 2026-11-22
+## GitHub Center and editor source apply — 2027-01-01
 
-Advanced System → GitHub browses the verified production repository and opens the existing Update Management connection, CI and Deploy Production controls. The browser and application continue to use the host identity checked by the existing update agent. GitHub credentials stay in the existing vault or host configuration.
+For [GitHub 1.206.0](docs/GITHUB_APP_MANAGEMENT.md#duyệt-repository), update the manager and app together. Keep credentials on the host. Reload Admin. Cancel and retry require both SHA and attempt. Refresh Actions on HTTP 409. Deploy stays in Update Management.
 
-The new editor **Apply** action is supported on the approved AWS source-build target. The action snapshots saved edits, records the optional editor test decision and builds an immutable local Docker image. It shares the AWS deployment lock and verifies backup, protected data services, image, health, readiness and provider smoke. The canonical checkout and external release proof remain bound to GitHub. If a direct release is active, the canonical pipeline requires its edited paths to match the tested incoming release. See [Code Editor publication](docs/CODE_EDITOR_PUBLISH.md).
+On approved AWS source builds, editor **Apply** snapshots saved edits, records the test choice and builds an immutable local image under the AWS deployment lock. It verifies backup, protected services, image, health, readiness and provider smoke. GitHub remains the source for checkout and release proof. During direct release, edited paths must match the tested incoming release. See [Code Editor publication](docs/CODE_EDITOR_PUBLISH.md).
 
 ## Update management and GitHub App credentials — 2026-11-20
 
@@ -418,17 +480,12 @@ packages for upgrades. Deploy preserves policy and existing Nginx configuration.
 Full editing workflow, permissions, draft/preview, rollback and probe schema:
 [NGINX_MANAGER.md](docs/NGINX_MANAGER.md). aaPanel/Fleet retain their controller.
 
-## Repair Center 1.76.0 operational note — 2026-11-12
+## [Sửa chữa · 1.187.0](docs/REPAIR_TOOLS.md)
 
-The existing startup migration controller applies additive
-`20261112_003_repair_center` indexes. No new production dependency, port, secret,
-external service, writable mount or scheduler is required. Keep the existing
-backup/release/readiness gates and deploy the tested main commit normally.
-Repair.write mutations require recent authentication, valid CSRF and a reviewed
-five-minute plan; legacy bare POST no longer executes. Unknown interrupted work
-is retained and never replayed. History TTL is 90 days. Rollback leaves the
-additive evidence collection in place. See [Repair Center](docs/REPAIR_TOOLS.md)
-for tools, permissions, irreversible operations and verification/recovery steps.
+Cập nhật web và worker cùng phiên bản. Giữ chính sách và các chỉ mục
+`20261112_003_repair_center` từ 1.76.0. Không thêm migration. Lịch Redis tuân thủ
+`MODULE_AUTO_RECOVERY_ENABLED=false`. Trước khi quay lui, tạm dừng quy tắc Redis
+nếu đang dựa vào cờ này. Giữ lịch sử 90 ngày và không chạy lại khi chưa rõ kết quả.
 
 ## Cleanup/Cron upgrade — 1.75.1, 2026-11-12
 
@@ -558,7 +615,7 @@ channel remains signed b86/core 1.72.3 and is not rebuilt by this change.
 
 ## Standalone 1.72.3 Ubuntu lab delivery — 2026-11-10
 
-The public `lab.quangit.pro/install.sh` channel serves existing signed source
+The former `lab.quangit.pro/install.sh` channel served signed source
 `b86cf76334dcf05e128007b7035eeab832ebba88` / core 1.72.3; unrelated later main
 changes do not rebuild or replace that artifact. Exact-source runtime passes
 155 Node/385 Python; main CI/quangpro and signed release 42842399773 pass.
@@ -661,18 +718,8 @@ passed. Phase 16 volumes/database starts and unrelated sites remain preserved.
 PR #326 fixes Mongo backup passwords beginning with `-` using attached option
 values and a real regression in CI. Runtime 42019127585 passed 152 Node/337 Python;
 Fast/Native 42019135708, main CI 42020151542 and signed release 42020747856 passed.
-The lab channel uses the actual tested source even after documentation-only merges.
-
-Run in a root shell on a new supported server with its own new app hostname:
-
-```bash
-curl -fsS https://lab.quangit.pro/install.sh -o ismd5-install.sh && bash ismd5-install.sh --distribution-host lab.quangit.pro
-```
-
-No GitHub login/source checkout is required. Existing/partial projects require
-explicit recovery; the fresh installer never replaces their data. The private
-GitHub variable is already enabled; signing/identity/readiness/migration gates
-remain required. ismd52 stays under maintenance. The normal `6c66c04` production
+The Lab download endpoint has retired. See the GitHub instructions below.
+The normal `6c66c04` production
 attempt is separately blocked by `fleet_rollout_incomplete`; no manual Fleet or
 Load Balance repair was performed and no production certification is claimed.
 
@@ -768,13 +815,8 @@ the source repository retains the visibility chosen by its owner. Read
 [GitHub setup](standalone-installer/GITHUB_PRIVATE_RELEASE.md) before enabling
 the repository variable or running a release. The private key stays on quangpro.
 
-During ismd52 maintenance, the approved `lab.quangit.pro` distribution host can
-serve signed files and digest-identical app images. Bootstrap/client host
-selection is restricted to the two reviewed domains. An optional owned Nginx
-integration forwards only installer/registry routes to the loopback read-only
-8788 service; app routes remain intact. Default app installations do not enable
-this distribution listener. Active-channel readiness, signatures, provenance,
-migrations and ownership gates remain mandatory.
+The VPS distribution servers and registry routes described in the November
+records have been superseded by the [GitHub channel](standalone-installer/ONLINE_INSTALL.md).
 
 ## Complete standalone session candidate — 2026-11-04
 
@@ -784,28 +826,9 @@ before the new vhost is active. This wait still requires the exact challenge
 token, valid certificate, expected app SHA and compatible migrations/healthy
 subsystems; it never follows redirects or accepts an unrelated response.
 
-The source now connects the public bootstrap to Docker provisioning, private
-first-admin creation and create-only Nginx/aaPanel HTTPS with certificate renewal.
-See [ONLINE_INSTALL.md](standalone-installer/ONLINE_INSTALL.md). The active
-`test.quangit.pro` channel remains unavailable until the signed release and real
-acceptance are complete; code/fixture PASS is not a successful installation.
-
-Installer and image GitHub provenance are checked before importing package code;
-the public installer uses exported cryptographic bundles and a checksum-pinned
-temporary verifier. A narrowly scoped, read-only app registry under
-`test.quangit.pro/v2/ismd5-standalone/` serves only registered immutable blobs,
-retaining the exact original GHCR image digest. It cannot push/list tags or
-expose account files. Existing Build Center catalog/account/upload/download/OTA
-routes retain their authentication and behavior.
-
-The first administrator is prompted locally; its password is neither a command
-argument nor written to a receipt. Setup runs over loopback with normal CSRF and
-origin checks before an app proxy is created. The temporary HTTP vhost serves
-only ACME challenges and returns 503 for application paths. Certbot uses webroot,
-never its Nginx rewrite mode. New renewal units and the vhost are create-only;
-failed HTTPS removes only the unchanged owned vhost and retains app volumes.
-SELinux Enforcing remains enabled; labels affect only the new private install
-tree and a dedicated proxy port policy. Firewall settings remain unchanged.
+This historical candidate used a read-only VPS mirror. See the current
+[GitHub distribution and HTTPS setup](standalone-installer/ONLINE_INSTALL.md)
+and [recovery instructions](standalone-installer/RECOVERY.md).
 
 Publisher profile initialized privately on quangpro:
 `/var/lib/ismd5-standalone-publisher/publisher.json`; the Ed25519 private key
@@ -817,23 +840,6 @@ Release attempt #41835860604 was skipped by the existing enable gate. Current
 integration reads/writes of Variables/Environment administration return HTTP 403.
 The environment exists but has not yet been observed with required reviewers
 and main-only policy. Never bypass those gates or borrow production credentials.
-
-## Public standalone terminal entry — 2026-11-04
-
-The owner requests a public command-line install entry at
-`https://test.quangit.pro/install.sh`, without manual source download or login.
-See [ONLINE_INSTALL.md](standalone-installer/ONLINE_INSTALL.md) for commands,
-deployment and recovery scope. The public handler serves only the installer
-bootstrap/client/channel and five named release files from a separate directory;
-existing Build Center accounts, APKs, catalog, uploads and private downloads
-retain their authentication. No Nginx/TLS rewrite is needed.
-
-The current signed release and independently approved publisher pin are pending:
-`--check` and install stop explicitly before host changes. Do not substitute the
-source-preview ZIP. Real app install remains experimental lab-only and retains
-the existing private marker, exact domain/commit confirmation, immutable image
-and readiness/migrations gates. Automatic OS provisioning, ingress and `ipssl`
-are not enabled by this entry point.
 
 ## Standalone rollout authorization update — 2026-11-04
 
@@ -954,7 +960,7 @@ Existing peers use the previous HTTP probe until their normal rebuild and join. 
 
 Use the existing exact-head CI → merge → Deploy Production pipeline. `deploy.sh` installs the fixed VPS host helpers and starts a separate `vps-manager` container using the verified app image. The web app and manager receive no Docker socket. The manager retains its own Mongo lease and progress journal across web restarts; host mutations go through pinned, fixed-command SSH helpers. No production topology is enabled simply by deploying this release.
 
-In Advanced System → Infrastructure & defense → VPS & Load Balance, supply the new VPS address/SSH port, root or sudo account, password or private key and a confirmed SSH fingerprint. The tool installs missing dependencies, creates managed access, inherits runtime configuration and verifies shared state before admission. Bootstrap credentials expire after24hours and are purged as soon as managed access works. SSH first-contact observation is explicitly TOFU. See [VPS_LIFECYCLE_AUTOMATION.md](docs/VPS_LIFECYCLE_AUTOMATION.md) for the supported profile and acceptance evidence.
+From 1.189.0, open **VPS & Load Balancing → Install new VPS**. Enter the SSH address and port, select the load-balanced app role and verify the primary environment. Compare the fingerprint with the provider before supplying root or sudo credentials. Confirm once. [Setup](docs/VPS_LIFECYCLE_AUTOMATION.md) installs dependencies, inherits cluster settings and checks shared data. Bootstrap access expires in 24 hours or on managed access. Check the release SHA and **Ready for traffic**.
 
 The initial profile uses x86_64 Linux, shared Mongo/Redis via private SSH loopback forwards, and NFSv4.1 exports of the primary's persistent upload/custom/addon/backup/locale paths. DB, Redis, storage and node HTTP ports remain private; only the existing SSH port must be reachable between hosts. Never expose these management ports or copy primary application SSH keys to replicas. Replicas receive a restricted node control identity; primary Admin/code-editor requests remain on the primary. A missing share prevents node startup. The primary ingress profile recognizes the existing aaPanel domain proxy to127.0.0.1:3000 and validates/reloads Nginx while preserving unrelated directives. Unsupported origin/network/TLS/SRV/storage profiles block admission with diagnostics.
 
@@ -1056,21 +1062,7 @@ The current native project is com.ismd5.app; use the repository selected in the 
 
 The VPS2 Build Center service can serve native APK updates using the versioned source in `ops/build-center/server.js`. See [ANDROID_NATIVE_MORPHE.md](docs/ANDROID_NATIVE_MORPHE.md) for the exact allowlist, verification and rollback. Keep the existing auth database, uploads, APK artifacts and signing-key backup when moving hosts. The original native A3 key is currently unavailable; do not change `android/native/debug-certificate.json` or assetlinks to conceal that mismatch.
 
-## Android Agent0.6.5 / protected Build Center — 2026-10-21
-
-The build verifies upstream libadb3.1.1 AAR SHA-256 e6fcb495a20a507ca4a125afc9c554e838a84b3a15fbcc29f7deafd0f88bbb58, removes exactly its AdbConnection and nested Builder classes and compiles the patched source. Do not restore the upstream class alongside it. OPEN waits use acknowledgement state and a10s deadline; license notices remain in APK assets.
-
-Build/test in /opt/ismd5/worktrees/agent-adb-stream-eof on VPS2 ismd502 with Java17, SDK35/Build Tools35.0.0 and Gradle8.9. Preserve the existing private signing certificate, compare it against0.6.3/0.6.4, verify package com.ismd5.agent/version0.6.5/code12 and SHA-256. The interactive shell remains open only through the bounded Binder attachment wait and closes in finally; the detached bridge uses the same fixed command and no extra permission.
-
-After exact-head CI gates, place the signed APK directly under /opt/ismd5/artifacts/ and run ismd5-publish-apks.service. Verify /srv/ismd5-build-center/public/builds.json and downloads file checksums; anonymous HTTPS APK download must remain401. New APKs belong to https://test.quangit.pro, not production /custom/. Keep Build Center credentials and signing files outside Git/output.
-
-Install the same-certificate update over0.6.4 without clearing data. Enable Wireless debugging and press Start server. Pair only if Android revoked the stored identity. Record physical initial start, stop/start, both select popups and UI control separately; automated protocol/UI fixtures do not certify phone behavior. No Full CI.
-
-## Android Agent0.6.4 / VPS2 — 2026-10-21
-
-Build and native tests run on ismd502 in /opt/ismd5/worktrees/agent-pair-start using Java17, SDK35/Build Tools35.0.0 and Gradle8.9. Private Agent signing files stay under /opt/ismd5/signing/android-agent with directory0700/files0600, outside Git. Preserve this certificate for APK updates; compare it against0.6.3 before publishing. APK delivery has moved to the authenticated https://test.quangit.pro Build Center; the old /custom/ flow is historical.
-
-The Android11+ system starter uses nohup/setsid before the fixed app_process entrypoint. No new Android permissions or external Shizuku installation is required. Install0.6.4 over0.6.3, retaining data and Android paired-device entry. Re-enable Wireless debugging if Android turned it off, then Start server. Pair again only for revoked/lost identity. Notification warning/settings use the existing channel and respect user/OEM settings; OEM-only popup switches are not fully observable.
+## [Android Agent 0.6.4–0.6.5 · lịch sử VPS2](docs/ANDROID_AGENT_RELEASE_VPS2.md)
 
 ## Android Automation S7 / VPS2 development — 2026-10-21
 
@@ -1257,10 +1249,19 @@ Deploy đầy đủ source và assets mới `public/js/profile-*.js`; không ch�
 Compose thêm CLUSTER_EXPECTED_NODES (mặc định 1, 1..64) và CLUSTER_NODE_LABEL (không chứa bí mật). Giữ một node production hiện tại; chỉ đặt 2 khi rollout R8 có gate. Mongo tạo ba collection ClusterCapacityNode/Sample/Coordinator với unique instance/bucket và TTL 24 giờ/30 ngày cho node/history; không drop/change index lịch sử cũ. Xem [CLUSTER_OBSERVABILITY.md](docs/CLUSTER_OBSERVABILITY.md) về heartbeat, histogram, budget và outage/resync.
 
 
-## Frontend i18n — core 1.43.0
+## [Hạn mức Lara · 1.156.0 · 25/12/2026](docs/FRONTEND_I18N.md#hạn-mức-từng-khóa-lara-từ-11560)
 
-Bản dịch JS frontend lấy từ từ điển được quản lý tại locales/runtime; giữ volume này khi deploy/chuyển VPS. Không cần token hoặc biến môi trường mới. Sau lưu tại Quản lý ngôn ngữ, mở lại trang hoặc tải lại để áp dụng lên các thành phần đang mở; nội dung mới dựng dùng dictionary được refresh. Hướng dẫn: [FRONTEND_I18N.md](docs/FRONTEND_I18N.md).
+Nâng đồng thời web và worker. Sao lưu `larausages` cùng `configs`. Khi quay về 1.155.0, giữ bộ đếm và đối chiếu số dư sau khi nâng lại. Xem [chi tiết](docs/FRONTEND_I18N.md#triển-khai-và-quay-lui).
 
+## [Khóa Lara Translate · 1.155.0 · 25/12/2026](docs/FRONTEND_I18N.md#nhiều-khóa-lara-translate-từ-11550)
+
+Nâng cùng phiên bản web và worker. Lưu cấu hình dịch dùng giao dịch trên replica set MongoDB hiện có. Giữ khóa mã hóa và sao lưu collection `configs`. Cặp đầu dùng hai mục cũ, các cặp bổ sung lưu mã hóa trong `translation_lara_api_keys`. Không cần nhập lại khóa hay thêm biến môi trường. Khi quay về 1.154.0 chỉ cặp đầu được dùng.
+
+## [Đa ngôn ngữ · 1.154.0 · 25/12/2026](docs/FRONTEND_I18N.md)
+
+Dựng lại image từ lockfile bằng npm ci để có SDK Lara. Dùng cùng kho ngôn ngữ, khóa mã hóa và cấu hình dịch trên web và worker. Không bắt buộc thêm biến môi trường. Chỉ ngôn ngữ chọn tự xuất bản mới được rà khóa thiếu khi web khởi động. Kiểm tra hạn mức nhà cung cấp trước khi bật.
+
+Giữ volume `locales/runtime` và sao lưu `managed.json` trước cập nhật. Nâng web và worker cùng phiên bản. Tải lại màn hình sau khi xuất bản. Khi quay lui, dừng worker và cô lập tác vụ dịch chờ duyệt vì worker cũ có thể xuất bản trực tiếp.
 
 ## Nút Full CI trong quản trị — core 1.42.2
 
@@ -1301,20 +1302,19 @@ Trước rollback source cũ, dừng/drain worker và kiểm job đang chạy; k
 
 ## Cài từ mã nguồn bằng một lệnh
 
-Sau khi clone repository hoặc giải nén **Download ZIP** từ GitHub, mở thư mục chứa `install.sh` trên VPS Ubuntu 22.04/24.04 x86_64 có AVX và chạy:
+Trên Ubuntu 22.04/24.04 x86_64 có AVX, clone hoặc giải nén ZIP từ GitHub. Trong thư mục mã nguồn chạy
 
 ```bash
 sudo bash install.sh
 ```
 
-Bộ cài dùng Docker, Buildx và Compose có sẵn hoặc cài chúng từ kho Docker chính thức. Nó tạo `.env` và khóa riêng cho lần cài đầu, build ứng dụng từ lockfile, khởi chạy MongoDB và Redis nội bộ rồi xác minh Redis, health và readiness. Node.js, Chromium, PHP và các phụ thuộc ứng dụng nằm trong image. Nếu tài khoản đã có quyền Docker và đủ công cụ, chạy `bash install.sh` trực tiếp. Bộ cài cần Docker Compose từ 2.24.4.
+Bộ cài dùng Docker, Buildx, Compose ≥ 2.24.4 có sẵn hoặc cài từ kho Docker chính thức. Lần đầu tạo `.env` và khóa, build từ lockfile, chạy MongoDB và Redis nội bộ, kiểm tra Redis, health và readiness. Image có Node.js, Chromium và PHP. Nếu đủ công cụ và quyền Docker, có thể chạy `bash install.sh`.
 
-- **Thiết lập từ xa.** App mặc định ở `127.0.0.1:3000`. Từ máy cá nhân, chạy `ssh -L 3000:127.0.0.1:3000 user@vps` rồi mở `http://localhost:3000/setup` để tạo tài khoản quản trị đầu tiên. Đổi cổng bằng `--port 3100` khi cài mới và dùng cổng tương ứng cho đường hầm.
-- **Tên miền.** Với reverse proxy HTTPS đã cấu hình, chạy `sudo bash install.sh --url https://app.example.com` và trỏ upstream tới cổng loopback. Phần 6 hướng dẫn thiết lập reverse proxy và HTTPS.
-- **Lệnh Docker Compose.** Cấu hình cổng của bộ cài nằm trong `ops/source-install/compose.yml`. Khi chạy lệnh Compose thủ công, dùng `docker compose -f docker-compose.yml -f ops/source-install/compose.yml` để lấy đúng cấu hình, kể cả với bản cài đã tạo trước đây.
-- **Chạy lại.** Giữ thư mục cài và tệp `.env` hiện tại để dùng đúng khóa và volume. Sau khi sửa lỗi tải gói hoặc cổng bận, chạy lại cùng lệnh để tiếp tục với image đã build. Cài từ Git ghi commit vào image. Với ZIP nguồn, release identity mặc định là `unknown`.
-
-Quy trình này dành cho bản cài mới từ source. Với VPS đang chuyển dữ liệu, dùng phần 8. Với các cụm production đã triển khai qua CI, dùng quy trình cập nhật ở phần 7.
+- Dùng `ssh -L 3000:127.0.0.1:3000 user@vps`, mở `http://localhost:3000/setup` để tạo Admin đầu tiên. Nếu chọn `--port 3100` khi cài, đổi cổng tương ứng.
+- Khi đã có proxy HTTPS (phần 6) tới cổng loopback, dùng `sudo bash install.sh --url https://app.example.com`.
+- Với root và systemd, bản cài mới và Standalone tự chạy [Soketi](docs/REALTIME_APPS.md). Trỏ thêm `rt.app.example.com` về VPS cho HTTPS. Localhost chỉ chạy nội bộ.
+- Giữ thư mục và `.env` khi chạy lại để dùng đúng khóa, volume và image. Dùng `docker compose` để đọc đủ `COMPOSE_FILE`. Máy cũ thiếu biến này dùng `docker compose -f docker-compose.yml -f ops/source-install/compose.yml`.
+- Image ghi commit Git hoặc `unknown` nếu cài từ ZIP. Khi cập nhật production qua CI xem phần 7, chuyển dữ liệu xem phần 8.
 
 ## 1. Cần chuẩn bị
 
@@ -1451,7 +1451,7 @@ Các giá trị phải đúng:
 | `UPDATE_SSH_KEY_PATH` | Khi chưa bật cập nhật trong Admin, dùng `/www/server/app-update/disabled_key` theo bước dưới. |
 | `UPDATE_SSH_FINGERPRINT` | Để trống khi chưa bật updater nội bộ. |
 
-Các biến Telegram, TMProxy, Pusher để trống nếu chưa dùng. SMTP nên cấu hình trong **Admin → Website → SMTP**: Compose hiện không chuyển các biến `SMTP_*` từ `.env` vào app.
+Để trống Telegram, TMProxy, Pusher nếu chưa dùng. Cấu hình tại **Admin → Hệ thống → Cấu hình → SMTP** vì Compose không chuyển `SMTP_*` từ `.env` vào app.
 
 ### File mount cho updater khi chưa bật
 
@@ -1567,7 +1567,7 @@ Nhập email nhận thông báo chứng chỉ khi Certbot hỏi. Kiểm tra cơ 
 1. Mở `https://quangit.pro/setup` từ IP được phép.
 2. Nhập họ tên, username từ 3 ký tự, email và mật khẩu từ **12 ký tự**; điền mô tả/từ khóa nếu cần.
 3. Hoàn tất cài đặt và đăng nhập admin. Không có tài khoản/mật khẩu admin mặc định.
-4. Trong **Admin → Website**, kiểm tra tên website, cấu hình SMTP, gửi email thử. Chỉ bật bắt buộc xác minh email sau khi SMTP hoạt động.
+4. Kiểm tra tên trong **Website**. Vào **Hệ thống → Cấu hình → SMTP** để gửi thử. Chỉ bật bắt buộc xác minh email sau khi SMTP hoạt động.
 5. Bật 2FA trong Hồ sơ → Bảo mật, lưu mã khôi phục. Thêm passkey theo [hướng dẫn passkey](docs/PASSKEYS.md).
 6. Tạo thử backup trong Admin và kiểm tra bản backup có thể khôi phục.
 7. Xóa hai dòng `allow`/`deny all` tạm khỏi location proxy, kiểm tra và reload Nginx để mở truy cập.
@@ -1853,7 +1853,7 @@ Nếu chuyển thất bại **trước khi máy mới nhận dữ liệu mới**
 - [ ] HTTPS hợp lệ, HTTP chuyển HTTPS, cơ chế gia hạn chứng chỉ hoạt động.
 - [ ] Đăng nhập admin bằng mật khẩu; 2FA/mã khôi phục và passkey hoạt động nếu đã bật.
 - [ ] `/setup` không còn cho tạo admin sau khi cài/khôi phục.
-- [ ] Admin → Website → SMTP gửi được thư thử; luồng quên mật khẩu/phê duyệt email dùng được.
+- [ ] Admin → Hệ thống → Cấu hình → SMTP gửi được thư thử. Kiểm tra quên mật khẩu và phê duyệt email.
 - [ ] Avatar, logo, file, CSS/JS tùy chỉnh và dữ liệu MongoDB còn đủ sau chuyển.
 - [ ] Socket.IO hoạt động: thay đổi/nhận thông báo cập nhật trực tiếp, không lỗi proxy/WebSocket.
 - [ ] Cron/tác vụ nền chạy trên một VPS phục vụ; kiểm tra lịch sử chạy trong Admin.
@@ -1863,13 +1863,15 @@ Nếu chuyển thất bại **trước khi máy mới nhận dữ liệu mới**
 
 ## 10. Backup, phục hồi và rollback
 
-**Vận hành thường ngày** — Tạo bản v2 trong Admin, xác minh khả năng phục hồi và giữ một bản ngoài VPS. `BACKUP_RETENTION_COUNT` mặc định giữ 14 bản. Từ 1.134.0, [thùng rác Local và R2](docs/TRASH.md#khu-cách-ly-backup-local-tr7) cho xóa tối đa 50 bản/lượt. Xóa sớm Local cần xác thực mạnh. Khi phục hồi toàn hệ thống, giữ `.env` và volume file cùng mốc dữ liệu.
+**Vận hành thường ngày** — Tạo bản v2 trong Admin, xác minh khả năng phục hồi và giữ một bản ngoài VPS. `BACKUP_RETENTION_COUNT` mặc định giữ 14 bản. Từ 1.134.0, [thùng rác Local và R2](docs/TRASH.md#khu-cách-ly-backup-local-tr7) cho xóa tối đa 50 bản/lượt. Khi phục hồi toàn hệ thống, giữ `.env` và volume file cùng mốc dữ liệu.
+
+Xóa sớm bản Local tuân theo [Xác thực lại](docs/ADMIN_REAUTH.md). Vẫn cần xác nhận xóa và bản thay thế mới hơn đã xác minh.
 
 **Khôi phục DB hoặc DB và tệp lõi trong Admin:**
 
 1. Bật bảo trì.
 2. Kiểm tra backup và trạng thái có thể khôi phục; bản v2 dùng `mongodb-ejson`, bản mới có checksum SHA-256.
-3. Nhập đúng `RESTORE <backup-id>`, chọn phạm vi và xác thực lại nếu phiên đăng nhập đã quá 5 phút; Hủy không gửi lệnh phục hồi. Bản cũ thiếu archive tệp chỉ phục hồi được DB.
+3. Nhập đúng `RESTORE <backup-id>`, chọn phạm vi và xác thực lại nếu được yêu cầu. Chọn Hủy để dừng trước khi gửi lệnh phục hồi. Bản cũ thiếu archive tệp chỉ phục hồi được DB.
 4. Hệ thống kiểm tra backup, chặn ghi mới, chờ yêu cầu/cron/email đang xử lý và tạo checkpoint gồm tệp trước khi phục hồi; nếu lỗi, cố phục hồi checkpoint. Một DB lease dùng chung chặn backup/phục hồi chồng nhau, kể cả lúc thay DB.
 5. Tất cả phiên đăng nhập bị thu hồi; đăng nhập lại bằng tài khoản trong backup. Bảo trì vẫn bật sau phục hồi; kiểm tra app rồi tắt thủ công. Backup JSON cũ trước v2 chỉ dùng xem/đối chiếu, không dùng khôi phục phá hủy.
 
@@ -1904,7 +1906,7 @@ docker compose exec app npm run preflight -- --json --output=/app/backups/prefli
 
 `preflight` kiểm tra Node, biến bắt buộc, HTTPS/passkey, quyền ghi thư mục, MongoDB, setup, updater và SMTP. Mã thoát 1 khi có FAIL; `--strict` coi WARN là lỗi. WARN updater là bình thường nếu chưa dùng updater. Bản JSON không chứa khóa, mật khẩu hoặc URI kết nối; không dùng nó thay bản sao `.env`.
 
-Preflight độc lập cũng nhận biết cấu hình SMTP đã lưu trong MongoDB, không yêu cầu nhập lại vào biến môi trường. Kiểm tra này xác nhận đã có cấu hình host; vào **Admin → Website → SMTP** để kiểm tra kết nối hoặc gửi thư thử thực tế.
+Preflight chỉ xác nhận có máy chủ SMTP trong MongoDB hoặc biến môi trường. Vào **Admin → Hệ thống → Cấu hình → SMTP** để gửi thư thử.
 
 Trong **Admin → Hệ thống → Vận hành** có preflight, tải chẩn đoán và cấu hình cảnh báo. Theo dõi mặc định tắt; bật để kiểm tra mỗi 5 phút các ngưỡng dung lượng/RAM, backup quá hạn, offsite quá hạn, SSL sắp hết hạn và thư gửi thất bại. Cảnh báo dùng email quản trị hiện có với thời gian chờ chống gửi lặp; cần SMTP và email nhận cảnh báo đã cấu hình.
 
@@ -2380,7 +2382,7 @@ phát hành tương ứng. Gói cục bộ có quy trình xác minh riêng trư�
 image; Fleet vẫn phát hành theo quy trình đã cấp quyền cho cụm.
 ## GitHub App và danh tính CI — 01/12/2026
 
-Hệ thống nâng cao → GitHub → Cấu hình GitHub → GitHub App áp dụng cấu hình vault và đồng bộ biến repository `ISMD5_EDITOR_APP_IDENTITY` chứa App ID, bot ID/login, repository ID và revision công khai. Workflows lấy biến từ `vars`; không đặt nó từ PR input. Không có biến thì dùng bot legacy đã ghim, biến không hợp lệ chặn App PR. Không sửa biến để bỏ qua xác minh. Mất phản hồi khi áp dụng/khôi phục giữ dấu tác vụ trong vault và chặn dùng credential cho tới khi form tiếp tục đúng operation ID và xác minh lại biến. Giữ nguyên các gate CI, Lab, Fleet và Production. Chi tiết: `docs/GITHUB_APP_MANAGEMENT.md`.
+Hệ thống nâng cao → GitHub → Công cụ → Cấu hình GitHub → GitHub App áp dụng cấu hình vault và đồng bộ biến repository `ISMD5_EDITOR_APP_IDENTITY` chứa App ID, bot ID/login, repository ID và revision công khai. Workflows lấy biến từ `vars`; không đặt nó từ PR input. Không có biến thì dùng bot legacy đã ghim, biến không hợp lệ chặn App PR. Không sửa biến để bỏ qua xác minh. Mất phản hồi khi áp dụng/khôi phục giữ dấu tác vụ trong vault và chặn dùng credential cho tới khi form tiếp tục đúng operation ID và xác minh lại biến. Giữ nguyên các gate CI, Lab, Fleet và Production. Chi tiết: `docs/GITHUB_APP_MANAGEMENT.md`.
 
 ## Nhật ký bổ sung của Trung tâm tác vụ
 
@@ -2399,11 +2401,13 @@ Addon Website Crawler 1.3.0 có chế độ render Chromium tùy chọn. HTTP l�
 
 ## Code Editor Live Preview
 
-**Xem trước trực tiếp** luôn hiện trong Code Editor. Nếu tài khoản chưa có cấu hình, nút mở hộp thoại **Tự cấu hình** và **Hướng dẫn thủ công**. Luồng tự cấu hình dành cho Production `https://quangit.pro`. Cần zone Cloudflare `quangit.pro` đã bật DNS Write, Nginx nạp `conf.d`, và `certbot.timer` đang hoạt động. Tác vụ tạo CNAME `preview.quangit.pro` theo chế độ proxy của apex, xác minh đường dẫn HTTP-01, cấp chứng chỉ riêng qua Certbot, cài gateway và timer dọn phiên. Sau khi kiểm HTTPS và phản hồi từ chối truy cập ẩn danh, tác vụ chỉ cấp quyền cho Admin đã yêu cầu. Bấm lại nút để kiểm tra kết quả. Giữ đường dẫn HTTP-01 truy cập được và cache CDN tắt cho vhost xem trước.
+Từ 1.191.1, `scripts/admin-staging-runtime.cjs` giới hạn mỗi tiến trình staging ở 10 kết nối Mongoose để MongoDB còn đủ luồng tạo chỉ mục trong giới hạn 128 PID.
 
-Tác vụ từ chối bản ghi DNS hoặc tệp cấu hình đang thuộc quy trình khác. Hộp thoại cập nhật theo từng bước và đóng sau khi máy chủ xác nhận tài khoản đã có quyền mở phiên. Khi một bước thất bại, xem bước được đánh dấu lỗi trước khi thử lại. Kiểm tra HTTPS thử lại các lỗi kết nối ngắn khi Nginx hoặc gateway vừa nạp cấu hình. Với cài đặt tự động, các tài khoản được cấp lưu ở `/www/backup/app-updates/admin-operations/editor-preview-managed.json`. Để ngừng cấp phiên mới, bỏ tài khoản khỏi tệp này sau khi đã dừng phiên; giữ nguyên cấu hình DNS và chứng chỉ nếu còn người dùng.
+**Xem trước trực tiếp** luôn hiện trong Code Editor. Khi chưa cấu hình, chọn **Tự cấu hình** hoặc **Hướng dẫn thủ công**. Tự cấu hình trên `https://quangit.pro` cần quyền DNS Write cho zone Cloudflare `quangit.pro`, Nginx nạp `conf.d` và `certbot.timer` đang chạy. Tác vụ tạo CNAME qua proxy của apex, kiểm tra HTTP-01, cấp chứng chỉ riêng qua Certbot, cài gateway và timer dọn phiên. Giữ HTTP-01 truy cập được và tắt cache CDN cho vhost xem trước.
 
-Tính năng mặc định tắt. Triển khai mã qua CI/CD, VPS Lab, Fleet và Production như các thay đổi core khác. Sau nghiệm thu Lab, chuẩn bị một vhost HTTPS riêng và cài mẫu `deploy/ismd5-code-editor-preview-gateway.service.example` cùng `deploy/nginx.code-editor-preview.conf.example`. Cổng gateway chỉ lắng nghe `127.0.0.1:3417`, gọi app chính qua cổng loopback 3000. Giữ cổng Docker của preview trong mạng riêng.
+Tác vụ từ chối bản ghi DNS hoặc tệp cấu hình do quy trình khác quản lý. Khi Nginx hoặc gateway vừa tải lại, bước kiểm tra HTTPS sẽ thử lại nếu lỗi kết nối ngắn. Chỉ Admin yêu cầu được cấp quyền sau khi HTTPS hoạt động và truy cập ẩn danh bị từ chối. Bấm lại nút để xem kết quả. Nếu lỗi, kiểm tra bước được đánh dấu trước khi thử lại. Để ngừng cấp phiên, dừng các phiên của tài khoản rồi xóa tài khoản khỏi `/www/backup/app-updates/admin-operations/editor-preview-managed.json`. Giữ DNS và chứng chỉ khi còn người dùng.
+
+Mặc định tắt. Sau khi triển khai qua CI/CD và nghiệm thu, cấu hình vhost HTTPS riêng theo `deploy/ismd5-code-editor-preview-gateway.service.example` và `deploy/nginx.code-editor-preview.conf.example`. Gateway chỉ nghe trên `127.0.0.1:3417`, gọi ứng dụng chính qua loopback cổng 3000. Giữ cổng Docker của preview trong mạng riêng.
 
 Trong cấu hình environment của app chính, đặt `CODE_EDITOR_PREVIEW_ORIGIN` là origin preview, và dùng cùng giá trị `editorPreviewOrigin` ở cấu hình host. Cấu hình môi trường systemd tại `/etc/ismd5/code-editor-preview.env` với `EDITOR_PREVIEW_ORIGIN` trùng origin preview và `EDITOR_PREVIEW_ADMIN_ORIGIN` là origin Admin chính. Gateway code được cài cùng nhóm helper, systemd đọc entrypoint qua LoadCredential để tránh mở quyền thư mục host. Tắt cache CDN cho vhost preview. Cài hai mẫu `deploy/ismd5-code-editor-preview-reaper.*.example` nếu host chưa có timer Private Staging. Dùng một timer cho cùng reaper; chạy `nginx -t`, kiểm thử dọn lease hết hạn và từ chối người truy cập chưa có vé trước khi bật `editorPreviewEnabled` cho tài khoản thử.
 

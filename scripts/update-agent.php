@@ -788,7 +788,7 @@ try {
     }
     if ($command === 'editor-source-head') {
         require_once __DIR__ . '/code-editor-publish.php';
-        outputJson(editorSourceHead());
+        outputJson(editorSourceHead() + ['packageReview' => true]);
     }
     if (preg_match('/^editor-source ([a-f0-9]{40}) (0|[1-9][0-9]{0,8})$/D', $command, $match)) {
         require_once __DIR__ . '/code-editor-publish.php';

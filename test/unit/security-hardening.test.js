@@ -158,7 +158,7 @@ test("password policy is enforced in the service layer for every entry point", (
   assert.match(auth, /assertNew\(password, \{/);
   assert.match(auth, /assertNew\(newPassword, \{/);
   assert.match(readCode("services/setup.js"), /assertNew\(password, \{/);
-  assert.match(readCode("routers/admin.js"), /passwordPolicy"\)\.MIN_CHARS/);
+  assert.match(readCode("routers/adminUsers.js"), /passwordPolicy"\)\.MIN_CHARS/);
 });
 
 test("session cookie uses the __Host- prefix in production only", () => {

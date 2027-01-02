@@ -151,7 +151,7 @@ def inspect_host(domain: str) -> dict:
     return report
 
 
-def make_plan(manifest: dict, report: dict, image_selection=None) -> dict:
+def make_plan(manifest: dict, report: dict, image_selection=None, *, pusher_host=None, static_pages=False) -> dict:
     host = report["host"]
     images = selected_images(manifest, image_selection)
     return {
@@ -164,7 +164,9 @@ def make_plan(manifest: dict, report: dict, image_selection=None) -> dict:
         "host": {"os": host["os"], "version": host["version"], "arch": host["arch"],
                  "aaPanel": host["aaPanel"], "nginx": host["nginx"]},
         "domain": report["domain"],
+        **({"pusherHost": fqdn(pusher_host)} if pusher_host else {}),
         "appBinding": f"127.0.0.1:{host['appPort']}",
+        **({"staticErrorPages": True} if static_pages else {}),
         "isolated": {"internalDatabasePorts": True, "dedicatedComposeProject": True, "fleetWorkerEnabled": False},
         "ingress": {"kind": "aaPanel-nginx-preview" if host["aaPanel"] else "system-nginx-preview" if host["nginx"] != "none" else "new-nginx-preview",
                     "tls": "pending-certificate", "writesExistingSites": False},
@@ -185,6 +187,7 @@ server {
     server_name %s;
     location / {
         proxy_pass http://127.0.0.1:%s;
+        proxy_pass_header X-Accel-Buffering;
         proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
@@ -230,7 +233,7 @@ def build_compose(plan: dict) -> dict:
     log = {"driver": "json-file", "options": {"max-size": "10m", "max-file": "3"}}
     project = project_name(plan)
     namespace = project.split("-", 1)[0]
-    return {
+    compose = {
         "name": project,
         "services": {
             "mongodb": {
@@ -292,6 +295,24 @@ def build_compose(plan: dict) -> dict:
             "redis-password": {"file": "./secrets/redis-password"}
         }
     }
+
+    # Only new installations opt in. Old plans must reproduce their exact signed layout.
+    if "pusherHost" in plan:
+        host = fqdn(plan["pusherHost"])
+        if host == plan["domain"]:
+            raise DeployPlanError("Pusher requires a separate host")
+        app = compose["services"]["app"]
+        app["environment"] = {"REALTIME_APPS_HOST": host, "QRT_MANAGED": "1"}
+        app["volumes"] += [
+            "realtime_control:/run/realtime",
+            f"/var/lib/quangit-pusher/{project}/operator:/run/realtime-ops:ro,z"
+        ]
+        compose["volumes"]["realtime_control"] = {}
+    if plan.get("staticErrorPages") is True:
+        app = compose["services"]["app"]
+        app.setdefault("environment", {})["ERROR_PAGES_STATIC_DIR"] = "/app/nginx-error-pages"
+        app["volumes"].append(f"/var/lib/{project}-error-pages:/app/nginx-error-pages:rw,z")
+    return compose
 
 
 def generate_secrets(domain: str) -> dict[str, bytes]:

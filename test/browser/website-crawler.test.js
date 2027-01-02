@@ -40,7 +40,15 @@ test(
           assert.ok(!(await page.$eval('[data-addon-page="website-crawler"]', e => e.innerText)).includes("tAddon("));
           await page.waitForSelector("[data-crawler-mode]", { visible: true });
           assert.equal(await page.$eval('[name="engine"][value="http"]', e => e.checked), true);
-          await page.click('[name="engine"][value="chromium"]');
+          // Keep the pointer outside the Metronic rail so its hover menu does not cover the mode switch.
+          await page.mouse.move(width - 45, 110);
+          await page.evaluate(() => document.fonts.ready);
+          await page.waitForFunction(() => {
+            const radio = document.querySelector('[name="engine"][value="chromium"]');
+            const r = radio.getBoundingClientRect();
+            return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === radio;
+          });
+          await page.locator('[name="engine"][value="chromium"]').click();
           assert.equal(await page.$eval('[name="method"]', e => e.disabled), true);
           assert.equal(await page.$eval('[name="maxPages"]', e => e.max), "10");
           await page.locator('[name="url"]').fill("https://crawler.fixture.invalid/");
@@ -66,9 +74,10 @@ test(
           await page.click('[name="engine"][value="http"]');
           assert.equal(await page.$eval('[name="maxPages"]', e => e.value), "25");
           await page.locator('[name="url"]').fill(h.target);
+          await page.locator("[data-request-settings] summary").click();
           await page.select('[name="auth"]', "bearer");
           await page.locator('[name="token"]').fill("target-secret");
-          await page.locator("details summary").click();
+          await page.locator("[data-login-settings] summary").click();
           await page.locator('[name="loginUrl"]').fill(h.target + "/login");
           await page.locator('[name="loginBody"]').fill("username=test&password=private");
           await page.locator('[name="maxPages"]').fill("2");

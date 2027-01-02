@@ -138,7 +138,8 @@ test(
               assert.equal((await fetch(base + adminMain)).status, 401);
             }
             assert.equal(await page.$eval('[data-admin-tab="system"]', el => el.classList.contains("active")), true);
-            assert.equal(await page.$$eval(".admin-group-menu details", el => el.length), 6);
+            assert.equal(await page.$$eval(".admin-group-menu details", el => el.length), 7);
+            assert.ok(await page.$('.admin-group-menu [data-admin-subtab="siteTime"]'));
             if (width < 992) {
               await page.click(".admin-group-sidebar > button");
               await page.waitForSelector(".admin-group-menu.show");
@@ -309,6 +310,7 @@ test(
         await record.goto(base + "/admin?tab=users", { waitUntil: "domcontentloaded" });
         await record.waitForSelector("[data-admin-users-body] tr");
         assert.equal(await record.$('[data-admin-mobile-view="commerce"]'), null);
+        assert.equal(await record.$('[data-admin-mobile-view="siteTime"]'), null);
         await record.select('[data-user-filter="role"]', "user");
         await record.locator("[data-admin-search]").fill("P0 delegated reader");
         await record.waitForFunction(
@@ -471,14 +473,14 @@ test(
         { _id: passkeySession.sessionId },
         { $set: { adminActionAt: null, reauthenticatedAt: null, credentialVerifiedAt: null } }
       );
-      assert.equal(await page.evaluate(() => App.ensureRecentAuth()), true);
-      assert.equal(await page.evaluate(() => App.ensureRecentAuth({ sensitive: true })), true);
-      assert.equal(await page.$(".swal2-popup"), null);
-      const strictCheck = page.evaluate(() => App.ensureRecentAuth({ sensitive: true, strict: true }));
-      await page.waitForSelector("[data-recent-auth-method]", { visible: true });
-      await page.click(".swal2-cancel");
-      assert.equal(await strictCheck, false);
-      await page.waitForSelector(".swal2-popup", { hidden: true });
+      const checkAllActions = async () => {
+        assert.equal(await page.evaluate(() => App.ensureRecentAuth()), true);
+        assert.equal(await page.evaluate(() => App.ensureRecentAuth({ sensitive: true, strict: true })), true);
+        assert.equal(await page.evaluate(() => App.ensureRecentAuth({ sensitive: true, force: true })), true);
+        assert.equal(await page.$(".recent-auth-dialog"), null);
+      };
+      await checkAllActions();
+      assert.equal((await actionStatus()).recent, false);
       await page.click("[data-admin-reauth]");
       await page.waitForSelector(".swal2-confirm", { visible: true });
       await page.click(".swal2-confirm");
@@ -490,10 +492,14 @@ test(
       assert.equal(await standardCheck, true);
       assert.equal((await actionStatus()).recent, true);
       await page.waitForSelector(".swal2-popup", { hidden: true });
+      await checkAllActions();
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await page.waitForSelector("[data-admin-reauth]:not([disabled])");
+      await checkAllActions();
       // The library lives outside /admin but its mutations use the same Admin action policy.
       await require("../../models/AuthSession").updateOne(
         { _id: passkeySession.sessionId },
-        { $set: { adminActionAt: null, reauthenticatedAt: null, credentialVerifiedAt: null } }
+        { $set: { adminActionAt: new Date(Date.now() - 300000), reauthenticatedAt: null, credentialVerifiedAt: null } }
       );
       await page.setViewport({ width: 390, height: 844 });
       await page.goto(base + "/addons/examples", { waitUntil: "domcontentloaded" });

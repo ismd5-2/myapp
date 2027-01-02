@@ -12,41 +12,6 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 
-internal class SessionCookies(private val origin: HttpUrl) : CookieJar {
-    private val values = mutableMapOf<String, Cookie>()
-    private var language = "vi"
-    @Synchronized fun language(value: String) { require(value in setOf("vi", "en")); language = value }
-    @Synchronized fun clearSession() { values.remove("auth_token") }
-    @Synchronized fun csrf(): String? = values["csrf_token"]?.takeIf { it.expiresAt > System.currentTimeMillis() }?.value
-    private fun sameOrigin(url: HttpUrl) = url.scheme == origin.scheme && url.host == origin.host && url.port == origin.port
-    @Synchronized override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
-        if (!sameOrigin(url)) return
-        for (cookie in cookies) {
-            if (cookie.name !in setOf("auth_token", "csrf_token", "maintenance_admin") || !cookie.secure ||
-                !cookie.hostOnly || cookie.domain != origin.host || cookie.path != "/" || cookie.value.length > 4096) continue
-            if (cookie.expiresAt <= System.currentTimeMillis()) values.remove(cookie.name)
-            else values[cookie.name] = cookie
-        }
-    }
-    @Synchronized fun persistent(): ByteArray? = values["auth_token"]?.takeIf {
-        it.persistent && it.expiresAt > System.currentTimeMillis()
-    }?.toString()?.toByteArray(Charsets.UTF_8)
-    @Synchronized fun restore(bytes: ByteArray) {
-        if (bytes.size > 8192) throw ProtocolFailure()
-        val cookie = Cookie.parse(origin, bytes.toString(Charsets.UTF_8)) ?: throw ProtocolFailure()
-        if (cookie.name != "auth_token" || !cookie.persistent || !cookie.httpOnly ||
-            cookie.expiresAt <= System.currentTimeMillis()) throw ProtocolFailure()
-        saveFromResponse(origin, listOf(cookie))
-        if (!values.containsKey("auth_token")) throw ProtocolFailure()
-    }
-    @Synchronized override fun loadForRequest(url: HttpUrl): List<Cookie> {
-        if (!sameOrigin(url)) return emptyList()
-        values.entries.removeAll { it.value.expiresAt <= System.currentTimeMillis() }
-        val lang = Cookie.Builder().name("lang").value(language).hostOnlyDomain(origin.host).path("/").secure().build()
-        return values.values.filter { it.matches(url) } + lang
-    }
-}
-
 class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, private val vault: SessionVault? = null) {
     constructor(origin: String, vault: SessionVault? = null) : this(origin, OkHttpClient(), vault)
     private val base = origin.toHttpUrl().also {
@@ -60,7 +25,7 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
         .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
         .connectTimeout(10, TimeUnit.SECONDS).readTimeout(10, TimeUnit.SECONDS).callTimeout(20, TimeUnit.SECONDS).build()
 
-    private fun request(path: String, data: JsonObject? = null, query: Pair<String, String>? = null,
+    @Synchronized internal fun request(path: String, data: JsonObject? = null, query: Pair<String, String>? = null,
         method: String = "POST", nativePasskey: Boolean = false, extraQuery: List<Pair<String, String>> = emptyList(), allowEmpty: Boolean = false): JsonObject {
         val url = base.newBuilder().encodedPath(path).apply {
             query?.let { addQueryParameter(it.first, it.second) }
@@ -69,24 +34,31 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
         val builder = Request.Builder().url(url).header("Accept", "application/json").header("Cache-Control", "no-store")
         if (data != null) {
             val csrf = cookies.csrf() ?: throw ProtocolFailure()
-            require(method in setOf("POST", "PUT", "PATCH"))
+            if (method == "DELETE") require(Regex("/api/auth/(sessions|passkeys)/[a-f0-9]{24}").matches(path) ||
+                (Regex("/api/admin/commerce/(products|categories)/[a-f0-9]{24}").matches(path) &&
+                    data.keys == setOf("revision") && data.number("revision",1) > 0))
+            else require(method in setOf("POST", "PUT", "PATCH"))
             builder.header("X-CSRF-Token", csrf)
                 .method(method, data.toString().toRequestBody("application/json".toMediaType()))
         }
-        if (nativePasskey) builder.header("X-Native-Passkey", "review")
-        builder.header("User-Agent", "NativeAndroid/0.6")
+        if (nativePasskey) builder.header("X-Native-Passkey", "native")
+        builder.header("User-Agent", NATIVE_AGENT)
+        val byteLimit = if (localeCatalog.matches(path) || path == AdminSection.MCP.path || path == AdminSection.PACKAGES.path || path == "/api/shop/checkout" || path == AccountList.ORDERS.path ||
+            path == AdminSection.DB_HEALTH.path || path == AdminSection.DB_QUERIES.path || path == AdminSection.API_ROUTES.path ||
+            path.startsWith("/api/shop/orders/") || path == AdminSection.ORDERS.path ||
+            path.startsWith("/api/admin/commerce/orders/")) MAX_ORDER_BYTES else MAX_BYTES
         client.newCall(builder.build()).execute().use { response ->
             if (response.code in 300..399) throw ProtocolFailure()
             val body = response.body ?: throw ProtocolFailure()
             val type = body.contentType()
-            if (type?.type != "application" || type.subtype != "json" || body.contentLength() > MAX_BYTES) throw ProtocolFailure()
+            if (type?.type != "application" || type.subtype != "json" || body.contentLength() > byteLimit) throw ProtocolFailure()
             val bytes = body.byteStream().use { input ->
                 val out = java.io.ByteArrayOutputStream()
                 val buffer = ByteArray(8192)
                 while (true) {
                     val count = input.read(buffer)
                     if (count < 0) break
-                    if (out.size() + count > MAX_BYTES) throw ProtocolFailure()
+                    if (out.size() + count > byteLimit) throw ProtocolFailure()
                     out.write(buffer, 0, count)
                 }
                 out.toByteArray()
@@ -95,6 +67,10 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
                 Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
                     .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString()
             } catch (_: Exception) { throw ProtocolFailure() }
+            if (data == null && (realtimeHistoryPath.matches(path) || path in setOf(AdminSection.POINTS.path, AdminSection.SITE_HISTORY.path, AdminSection.DELIVERIES.path, "/api/addons", "/api/support/categories", AdminSection.MIGRATIONS.path, AdminSection.RETENTION.path))) {
+                val entries = envelopeAny(response.code, text) as? JsonArray ?: throw ProtocolFailure()
+                return buildJsonObject { put("items", entries) }
+            }
             if (allowEmpty) return when (val data = envelopeAny(response.code, text)) {
                 is JsonNull -> JsonObject(emptyMap())
                 is JsonObject -> data
@@ -105,7 +81,174 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
     }
     fun observe(challenge: PendingChallenge? = null, callback: (SessionEvent) -> Unit): AutoCloseable =
         sessionObserver(base.toString(), client.newBuilder().callTimeout(0, TimeUnit.SECONDS)
-            .readTimeout(0, TimeUnit.SECONDS).build(), challenge, callback)
+            .readTimeout(0, TimeUnit.SECONDS).build(), challenge, callback = callback)
+    @Synchronized fun inbox(cursor: String? = null, filter: InboxFilter = InboxFilter()): NativeInbox {
+        require(cursor == null || objectId.matches(cursor))
+        return NativeInbox.from(request("/api/notifications/inbox", query = cursor?.let { "cursor" to it },
+            extraQuery = filter.parameters()), false)
+    }
+
+    // A fresh client for the job. Never persist a rotated cookie, present the Admin proof
+    // or clear the interactive client's vault from a background request.
+    private fun inboxSession(session: ByteArray, expected: String): NativeApi? {
+        val isolated = NativeApi(base.toString(), client)
+        try {
+            try { isolated.cookies.restore(session) } catch (_: ProtocolFailure) { return null }
+            isolated.cookies.forgetProof()
+            val user = isolated.request("/api/auth/me").obj("user")
+            if (noticeOwner(user.id("_id")) != expected || !user.flag("active") ||
+                !user.obj("permissions").flag("login") || user.obj("accountControl").flag("forcePasswordChange")) return null
+            if ("emailVerification" in user) {
+                val verification = user.obj("emailVerification")
+                if ("required" in verification && verification.flag("required") && !verification.flag("verified")) return null
+            }
+            return isolated
+        } finally { session.fill(0) }
+    }
+
+    @Synchronized fun backgroundInbox(session: ByteArray, expected: String): NativeInbox? {
+        val isolated = inboxSession(session, expected) ?: return null
+        try { return isolated.inbox() } finally { isolated.cookies.clearSession() }
+    }
+
+    // The socket can invalidate the inbox, never supply content, grant access or approve a login.
+    fun liveInbox(session: ByteArray, expected: String, signal: (SessionEvent) -> Unit): AutoCloseable? {
+        val isolated = inboxSession(session, expected) ?: return null
+        try {
+            val socket = sessionObserver(base.toString(), isolated.client.newBuilder()
+                .callTimeout(0, TimeUnit.SECONDS).readTimeout(0, TimeUnit.SECONDS).build(), null, false) {
+                when (it) {
+                    SessionEvent.CONNECTED, SessionEvent.DISCONNECTED, SessionEvent.REVOKED,
+                    SessionEvent.PERMISSIONS_CHANGED, SessionEvent.INBOX_REFRESH,
+                    SessionEvent.IMPORTANT_NOTIFICATION -> signal(it)
+                    else -> Unit
+                }
+            }
+            return AutoCloseable {
+                try { socket.close() } finally { isolated.cookies.clearSession() }
+            }
+        } catch (e: Exception) {
+            isolated.cookies.clearSession()
+            throw e
+        }
+    }
+    @Synchronized fun preferences() = NotificationPrefs.from(request("/api/notifications/preferences"))
+    @Synchronized fun updatePreferences(old: NotificationPrefs, next: NotificationPrefs) =
+        NotificationPrefs.from(request("/api/notifications/preferences", old.patch(next), method = "PATCH"))
+    @Synchronized fun markAllRead() {
+        request("/api/notifications/read-all", fields(), allowEmpty = true)
+    }
+    @Synchronized fun markUnread(id: String) {
+        require(objectId.matches(id))
+        request("/api/notifications/$id/unread", fields(), method = "PATCH", allowEmpty = true)
+    }
+    @Synchronized fun profile() = Profile.from(request("/api/auth/me").obj("user"))
+    fun publicHome(): PublicHome? {
+        val anonymous = client.newBuilder().cookieJar(CookieJar.NO_COOKIES).callTimeout(5, TimeUnit.SECONDS).build()
+        val call = Request.Builder().url(base).header("Accept", "text/html").header("User-Agent", NATIVE_AGENT).build()
+        return anonymous.newCall(call).execute().use { response ->
+            val body = response.body ?: return null
+            if (response.code != 200 || body.contentType()?.subtype != "html" || body.contentLength() > MAX_BYTES ||
+                body.source().request(MAX_BYTES + 1L)) return null
+            PublicHome.from(body.string())
+        }
+    }
+    @Synchronized fun home() = HomeSummary.from(request("/api/bff/v1/web/dashboard"))
+    @Synchronized fun updateProfile(name: String): Profile {
+        require(name.trim().length in 1..200 && name.none(Char::isISOControl))
+        return Profile.from(request("/api/auth/profile", fields("name" to name.trim()), method = "PATCH").obj("user"))
+    }
+    @Synchronized fun security() = LoginSecurity.from(request("/api/auth/login-security"))
+    @Synchronized fun approvalLocation(id: String): String {
+        require(objectId.matches(id))
+        return request("/api/auth/login-approvals/$id/location").text("location").take(240)
+            .filterNot(Char::isISOControl)
+    }
+    @Synchronized fun decide(id: String, approve: Boolean) {
+        require(objectId.matches(id))
+        val result = request("/api/auth/login-approvals/$id/decision", buildJsonObject { put("approve", approve) })
+        if (result.text("state") != (if (approve) "approved" else "rejected")) throw ProtocolFailure()
+    }
+    @Synchronized fun updateSecurity(alerts: Boolean, approval: Boolean, password: String) {
+        require(password.length in 1..128)
+        val result = request("/api/auth/login-security", buildJsonObject {
+            put("loginAlerts", alerts)
+            put("loginApproval", approval)
+            put("currentPassword", password)
+        }, method = "PATCH")
+        if (result.flag("loginApproval") != approval || result.flag("loginAlerts") != alerts) throw ProtocolFailure()
+    }
+    @Synchronized fun revokeDevice(id: String): Boolean {
+        require(objectId.matches(id))
+        val current = request("/api/auth/sessions/$id", fields(), method = "DELETE").flag("current")
+        if (current) clearLocalSession()
+        return current
+    }
+    @Synchronized fun savedPasskeys() = SavedPasskey.list(request("/api/auth/passkeys"))
+    @Synchronized fun renamePasskey(id: String, name: String) {
+        require(objectId.matches(id) && name.trim().length in 1..100 && name.none(Char::isISOControl))
+        val saved = request("/api/auth/passkeys/$id", fields("name" to name.trim()), method = "PATCH").obj("passkey")
+        if (saved.id() != id || saved.text("name") != name.trim()) throw ProtocolFailure()
+    }
+    @Synchronized fun removePasskey(id: String, password: String, code: String) {
+        require(objectId.matches(id) && password.length in 1..128 && code.length <= 128)
+        request("/api/auth/passkeys/$id", fields("currentPassword" to password, "code" to code.trim()),
+            method = "DELETE", allowEmpty = true)
+    }
+    @Synchronized fun registerPasskey(name: String, password: String, code: String): NativePasskeyChallenge {
+        require(name.trim().length in 1..100 && password.length in 1..128 && code.length <= 128)
+        return NativePasskeyChallenge.from(request("/api/auth/passkeys/options",
+            fields("name" to name.trim(), "currentPassword" to password, "code" to code.trim()), nativePasskey = true),
+            base.host, registration = true)
+    }
+    @Synchronized fun completeRegistration(challenge: NativePasskeyChallenge, response: String) {
+        if (response.length > 262144) throw ProtocolFailure()
+        val credential = Json.parseToJsonElement(response) as? JsonObject ?: throw ProtocolFailure()
+        val passkey = request("/api/auth/passkeys/verify", buildJsonObject {
+            put("challengeId", challenge.id)
+            put("response", credential)
+        }, nativePasskey = true).obj("passkey")
+        if (!objectId.matches(passkey.text("id"))) throw ProtocolFailure()
+    }
+    @Synchronized fun accountPage(type: AccountList, cursor: String?, search: String = "", kind: String = ""): AccountPage {
+        require(search.length <= 100 && search.none(Char::isISOControl))
+        require(kind.isEmpty() || type == AccountList.PRODUCTS && kind in productKinds ||
+            type == AccountList.SUPPORT && kind in DeskFilter.ticketStates ||
+            type == AccountList.ORDERS && kind in setOf("fulfilled", "refunded"))
+        val filters = buildList {
+            if (search.isNotBlank()) {
+                require(type in setOf(AccountList.PRODUCTS, AccountList.WALLET, AccountList.SUPPORT))
+                add((if (type == AccountList.SUPPORT) "search" else "q") to search.trim())
+            }
+            if (kind.isNotEmpty()) add((if (type == AccountList.PRODUCTS) "kind" else "status") to kind)
+        }
+        require(cursor == null || AccountPage.validCursor(type, cursor))
+        val parameter = if (type in setOf(AccountList.ACTIVITY, AccountList.DEPOSITS, AccountList.COMMISSIONS)) "before" else "cursor"
+        val limit = if (type == AccountList.ORDERS) ORDER_LIMIT else "20"
+        return AccountPage.from(type, request(type.path, query = "limit" to limit,
+            extraQuery = filters + cursor?.let { listOf(parameter to it) }.orEmpty()))
+    }
+    private val ticketImages = TicketTransport(base, client, cookies)
+    @Synchronized fun ticketImage(thread: SupportThread, image: TicketImage) = ticketImages.read(thread, image)
+    @Synchronized fun uploadTicketImage(staff: Boolean, bytes: ByteArray) = ticketImages.upload(this, staff, bytes)
+    private fun ticketPath(staff: Boolean, id: String): String {
+        require(objectId.matches(id))
+        return (if (staff) AdminSection.SUPPORT.path else AccountList.SUPPORT.path) + "/" + id
+    }
+    @Synchronized fun thread(staff: Boolean, id: String) =
+        SupportThread.from(request(ticketPath(staff, id)), id, staff)
+    @Synchronized fun reply(thread: SupportThread, message: String, internalNote: Boolean,
+                            images: List<String> = emptyList(), key: String = java.util.UUID.randomUUID().toString()) {
+        require(thread.canReply && message.trim().length in 1..10000 && (!internalNote || thread.staff))
+        val saved = request(ticketPath(thread.staff, thread.id) + "/replies", buildJsonObject {
+            put("text", message.trim())
+            require(Regex("[a-f0-9-]{36}").matches(key))
+            put("requestKey", key)
+            if (images.isNotEmpty()) put("attachments", attachmentIds(images))
+            if (thread.staff) put("note", internalNote)
+        })
+        if (saved.text("id") != thread.id) throw ProtocolFailure()
+    }
     @Synchronized fun importantNotifications(cursor: String? = null): NativeInbox {
         require(cursor == null || Regex("[a-f0-9]{24}").matches(cursor))
         return NativeInbox.from(request("/api/notifications/inbox", query = "important" to "1",
@@ -122,7 +265,8 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
     }
     @Synchronized fun methods(identifier: String = ""): LoginMethods =
         request("/api/auth/login/methods", query = "identifier" to identifier.trim().take(320)).let {
-            LoginMethods(it.flag("google"), it.flag("facebook"), it.flag("telegram"), it.flag("captcha"), it.flag("captchaRequired"))
+            LoginMethods(it.flag("google"), it.flag("facebook"), it.flag("telegram"), it.flag("captcha"), it.flag("captchaRequired"),
+                "registrationEnabled" in it && it.flag("registrationEnabled"))
         }
 
     // The website remains authoritative. Only this allowlisted field is editable here.
@@ -217,16 +361,60 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
         return NativeOperation.from(request("/api/admin/operation-inspector/" + type + "/" + id), type, id)
     }
     @Synchronized fun adminContent(section: AdminSection, page: Int = 1, search: String = ""): AdminContent {
+        return adminPage(section, page, search, null)
+    }
+    @Synchronized fun adminPage(section: AdminSection, page: Int, search: String, cursor: String?, status: String = "", kind: String = "",
+        desk: DeskFilter = DeskFilter()): AdminContent {
+        require(desk.valid(section))
         require(page in 1..10000)
+        val byCursor = section in setOf(AdminSection.CATEGORIES, AdminSection.SMTP, AdminSection.TASKS, AdminSection.OUTBOX, AdminSection.SYSTEM, AdminSection.DEPOSITS, AdminSection.ORDERS, AdminSection.PRODUCTS, AdminSection.AFFILIATE, AdminSection.SUPPORT)
+        require(cursor == null || byCursor && (if (section == AdminSection.TASKS)
+            cursor.length <= 2048 && taskCursor.matches(cursor) else objectId.matches(cursor)))
+        require(!byCursor || (page == 1) == (cursor == null))
         require(search.length <= 100 && search.none(Char::isISOControl))
-        require(section == AdminSection.USERS || search.isEmpty())
+        require(section in setOf(AdminSection.USERS, AdminSection.PRODUCTS) || search.isEmpty())
+        require(kind.isEmpty() || section == AdminSection.PRODUCTS && kind in productKinds)
+        require(status.isEmpty() || section == AdminSection.ORDERS && status in setOf("fulfilled", "refunded"))
+        if (section in settingsScreens) return settingsPage(section, page, desk)
+        if (section == AdminSection.STREAMS) return streamPage(page,desk)
+        if (section == AdminSection.CATEGORIES) return categoryList(cursor)
+        if (section in hostingScreens) return hostingPage(section,page,desk)
+        if (section in apiScreens) return apiConsole(section, page, desk)
+        if (section in recoverySections) return recoveryPage(section, page, desk)
+        if (section in websiteSections) return websitePage(section, page, desk)
+        if (section in taskReports) return taskReport(section, page, desk)
+        if (section in dataSections) return dataPage(section, page, desk)
+        if (section in releaseSections) return releasePage(section,page,cursor,desk)
+        if (section.group == AdminGroup.CONNECTIONS) return connections(section,page,desk)
+        if (section in diagnostics) return diagnosticsPage(section,page,desk)
+        if (section in infraSections) return infrastructure(section, page, cursor, desk)
+        if (section in activitySections) return activityPage(section, page, cursor, desk)
+        if (section in monitoring) return monitorPage(section, page, cursor, desk)
         // Reuse server-protected endpoints. Do not fabricate grants or expose raw JSON to UI.
+        val byteLimit = if (section in setOf(AdminSection.ORDERS, AdminSection.PRODUCTS)) MAX_ORDER_BYTES else MAX_BYTES
         val url = base.newBuilder().encodedPath(section.path).apply {
-            if (section.pageable) {
-                addQueryParameter("page", page.toString())
-                addQueryParameter("limit", "20")
-                if (section == AdminSection.USERS && search.isNotBlank())
-                    addQueryParameter("q", search.trim())
+            if (section.pageable && section != AdminSection.FEATURES) {
+                if (!byCursor) addQueryParameter("page", page.toString())
+                cursor?.let { addQueryParameter(if (section in setOf(AdminSection.DEPOSITS, AdminSection.AFFILIATE)) "before" else "cursor", it) }
+                if (section == AdminSection.ORDERS) addQueryParameter("limit", ORDER_LIMIT)
+                else addQueryParameter("limit", "20")
+                if (section == AdminSection.AUDIT) addQueryParameter("view", "summary")
+                if (desk.query.isNotBlank()) addQueryParameter(when (section) {
+                    AdminSection.SUPPORT -> "search"
+                    AdminSection.AUDIT -> desk.state.ifEmpty { "q" }
+                    else -> "q"
+                }, desk.query.trim())
+                if (desk.state.isNotEmpty() && section != AdminSection.AUDIT)
+                    addQueryParameter(if (section == AdminSection.BACKUPS) "origin" else "status", desk.state)
+                if (section == AdminSection.CRON) {
+                    addQueryParameter("overview","1")
+                    if (desk.cronTask.isNotEmpty()) addQueryParameter("task",desk.cronTask)
+                    if (desk.assignment == "archived") addQueryParameter("archived","1")
+                    else if (desk.assignment.isNotEmpty()) addQueryParameter("enabled",(desk.assignment == "enabled").toString())
+                } else if (desk.assignment.isNotEmpty()) addQueryParameter(if (section == AdminSection.SUPPORT) "assignee" else "assignment", desk.assignment)
+                if (kind.isNotEmpty()) addQueryParameter("kind", kind)
+                if (status.isNotEmpty()) addQueryParameter("status", status)
+                if (search.isNotBlank()) addQueryParameter("q", search.trim())
             }
         }.build()
         client.newCall(Request.Builder().url(url).header("Accept", "application/json")
@@ -234,14 +422,14 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
             if (response.code in 300..399) throw ProtocolFailure()
             val body = response.body ?: throw ProtocolFailure()
             val type = body.contentType()
-            if (type?.type != "application" || type.subtype != "json" || body.contentLength() > MAX_BYTES) throw ProtocolFailure()
+            if (type?.type != "application" || type.subtype != "json" || body.contentLength() > byteLimit) throw ProtocolFailure()
             val bytes = body.byteStream().use { input ->
                 val out = java.io.ByteArrayOutputStream()
                 val buffer = ByteArray(8192)
                 while (true) {
                     val count = input.read(buffer)
                     if (count < 0) break
-                    if (out.size() + count > MAX_BYTES) throw ProtocolFailure()
+                    if (out.size() + count > byteLimit) throw ProtocolFailure()
                     out.write(buffer, 0, count)
                 }
                 out.toByteArray()
@@ -302,34 +490,92 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
     }
     @Synchronized fun session(): SessionSnapshot {
         val me = try { request("/api/auth/me") } catch (error: HttpFailure) {
-            if (error.code != 401) { if (error.code in setOf(403, 423)) clearLocalSession(); throw error }
-            clearLocalSession()
-            return SessionSnapshot.Guest
+            if (error.code in setOf(401, 403, 423)) clearLocalSession()
+            if (error.code == 401) return SessionSnapshot.Guest
+            throw error
         }
         val user = me.obj("user")
         val userId = user.text("_id").takeIf { it.isNotBlank() } ?: throw ProtocolFailure()
-        if (!user.flag("active") || !user.obj("permissions").flag("login")) throw ProtocolFailure()
+        if (!user.flag("active") || !user.obj("permissions").flag("login")) {
+            clearLocalSession()
+            throw ProtocolFailure()
+        }
+        cookies.bindAccount(userId)
+        val email = if ("emailVerification" in user) user.obj("emailVerification") else null
+        if (email != null && "required" in email && email.flag("required") && !email.flag("verified")) {
+            persist()
+            return SessionSnapshot.EmailVerificationRequired
+        }
         if (user.obj("accountControl").flag("forcePasswordChange")) {
             persist()
             return SessionSnapshot.PasswordChangeRequired
         }
-        val admin = try {
-            val list = request("/api/admin/permissions")["allowed"] as? JsonArray ?: throw ProtocolFailure()
-            val grants = list.map {
-                val value = (it as? JsonPrimitive)?.takeIf { v -> v.isString }?.content ?: throw ProtocolFailure()
-                if (value != "*" && !GRANT.matches(value)) throw ProtocolFailure()
-                value
-            }.toSet()
-            AdminAccess(grants.isNotEmpty(), grants)
-        } catch (error: HttpFailure) {
-            if (error.code != 403) { if (error.code == 401) clearLocalSession(); throw error }
-            AdminAccess(false, emptySet())
+        val status = try { request("$ADMIN/status") } catch (error: HttpFailure) {
+            if (error.code == 401 || error.code == 423) clearLocalSession()
+            if (error.code != 403 || error.key !in setOf(null, "errors.forbidden")) throw error
+            cookies.forgetProof()
+            persist()
+            return SessionSnapshot.Verified(userId, AdminAccess(false, emptySet()))
         }
+        if (!status.flag("verified")) {
+            cookies.forgetProof()
+            persist()
+            return SessionSnapshot.AdminVerificationRequired(AdminVerification(
+                status.flag("passkey"), status.flag("twoFactor")), userId)
+        }
+        val allowed = try { request("/api/admin/permissions") } catch (error: HttpFailure) {
+            if (error.code == 401 || error.code == 423) clearLocalSession()
+            if (error.code == 403) {
+                cookies.forgetProof()
+                persist()
+            }
+            throw error
+        }
+        val list = allowed["allowed"] as? JsonArray ?: throw ProtocolFailure()
+        val grants = list.map {
+            val value = (it as? JsonPrimitive)?.takeIf { v -> v.isString }?.content ?: throw ProtocolFailure()
+            if (value != "*" && !GRANT.matches(value)) throw ProtocolFailure()
+            value
+        }.toSet()
         persist()
-        return SessionSnapshot.Verified(userId, admin)
+        return SessionSnapshot.Verified(userId, AdminAccess(grants.isNotEmpty(), grants))
     }
     private fun persist() {
-        if (remember) cookies.persistent()?.let { bytes -> try { vault?.write(bytes) } finally { bytes.fill(0) } }
+        if (!remember) return
+        val bytes = cookies.persistent()
+        if (bytes == null) vault?.clear()
+        else try { vault?.write(bytes) } finally { bytes.fill(0) }
+    }
+    @Synchronized fun adminActionMethods(): AdminVerification {
+        val status = request("$ADMIN/action/status")
+        return AdminVerification(status.flag("passkey"), status.flag("twoFactor"), status.flag("passwordAvailable"))
+    }
+    @Synchronized fun verifyAdminPassword(purpose: AdminPurpose, password: String, code: String) {
+        require(password.length in 1..128 && code.length <= 128)
+        val action = purpose == AdminPurpose.ACTION
+        if (action) require(Regex("[0-9]{6}").matches(code))
+        val data = buildJsonObject {
+            put("currentPassword", password)
+            if (code.isNotEmpty()) put("code", code)
+            if (action) put("method", "totp")
+        }
+        val result = request(if (action) "$ADMIN/action/verify" else "$ADMIN/password", data)
+        if (!result.flag(if (action) "recent" else "verified")) throw ProtocolFailure()
+    }
+    @Synchronized fun adminPasskeyOptions(purpose: AdminPurpose): NativePasskeyChallenge {
+        val path = if (purpose == AdminPurpose.ACTION) "$ADMIN/action/passkey/options" else "$ADMIN/passkey/options"
+        return NativePasskeyChallenge.from(request(path, fields(), nativePasskey = true), base.host)
+    }
+    @Synchronized fun verifyAdminPasskey(purpose: AdminPurpose, challenge: NativePasskeyChallenge, response: String) {
+        val action = purpose == AdminPurpose.ACTION
+        if (response.length > 131072) throw ProtocolFailure()
+        val credential = Json.parseToJsonElement(response) as? JsonObject ?: throw ProtocolFailure()
+        val result = request(if (action) "$ADMIN/action/verify" else "$ADMIN/passkey/verify", buildJsonObject {
+            if (action) put("method", "passkey")
+            put("challengeId", challenge.id)
+            put("response", credential)
+        }, nativePasskey = true)
+        if (!result.flag(if (action) "recent" else "verified")) throw ProtocolFailure()
     }
     @Synchronized fun clearLocalSession() {
         cookies.clearSession()
@@ -338,7 +584,22 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
     }
     private fun ticket(data: JsonObject, handoff: CaptchaHandoff?) = JsonObject(data + if (handoff == null) emptyMap() else
         mapOf("nativeCaptcha" to fields("id" to handoff.id, "proof" to handoff.proof)))
-    @Synchronized fun nativePasskeys(): Boolean = request("/api/auth/native/capabilities").flag("passkeys")
+    // Public declarations are fetched from the configured origin only, without session cookies.
+    internal fun publicBindings(): JsonArray {
+        val url = base.newBuilder().encodedPath("/.well-known/assetlinks.json").build()
+        val request = Request.Builder().url(url).header("Accept","application/json").header("Cache-Control","no-store").build()
+        client.newBuilder().cookieJar(CookieJar.NO_COOKIES).build().newCall(request).execute().use { response ->
+            val body = response.body ?: throw ProtocolFailure()
+            if (response.code != 200 || body.contentType()?.type != "application" || body.contentType()?.subtype != "json" ||
+                body.source().request(MAX_BYTES + 1L)) throw ProtocolFailure()
+            return try { Json.parseToJsonElement(body.string()) as? JsonArray ?: throw ProtocolFailure() }
+            catch (_: IllegalArgumentException) { throw ProtocolFailure() }
+        }
+    }
+
+    @Synchronized fun nativePasskeys(): Boolean = request("/api/auth/native/capabilities", nativePasskey = true).flag("passkeys")
+    @Synchronized fun purchasePasskeyOptions() = NativePasskeyChallenge.from(
+        request("/api/auth/reauthenticate/passkey/options", fields(), nativePasskey = true), base.host)
     @Synchronized fun passkeyOptions(): NativePasskeyChallenge {
         clearLocalSession(); remember = true; refreshCsrf()
         return NativePasskeyChallenge.from(request("/api/auth/login/passkey/options", buildJsonObject {}, nativePasskey = true), base.host)
@@ -360,40 +621,46 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
     }
     @Synchronized fun challenge(previous: PendingChallenge, code: String): LoginStep {
         require(code.length <= 128)
+        if (previous.kind == ChallengeKind.APPROVAL) require(code.isBlank() || Regex("[0-9]{6}").matches(code.trim()))
         val path = if (previous.kind == ChallengeKind.TWO_FACTOR) "/api/auth/login/2fa" else "/api/auth/login/approval"
         return AuthContract.loginData(request(path, buildJsonObject {
             put("challenge", previous.value); put("code", code.trim()); put("remember", remember)
         }), previous)
     }
-    @Synchronized fun register(name: String, email: String, password: String, confirm: String, captcha: CaptchaHandoff? = null): Boolean {
-        require(name.trim().length in 1..200 && email.trim().length in 3..320 && password.length in 8..128 && password == confirm)
-        return request("/api/auth/register", ticket(fields("name" to name.trim(), "email" to email.trim(),
-            "password" to password, "confirmPassword" to confirm), captcha)).flag("requiresEmailVerification")
+    @Synchronized fun register(name: String, email: String, password: String, confirm: String,
+        privacyConsent: Boolean, captcha: CaptchaHandoff? = null): Boolean {
+        require(privacyConsent)
+        require(name.trim().length in 1..200 && email.trim().length in 3..320 && NewPassword(password).valid && password == confirm)
+        return request("/api/auth/register", ticket(buildJsonObject {
+            put("name", name.trim()); put("email", email.trim())
+            put("password", password); put("confirmPassword", confirm)
+            put("privacyConsent", privacyConsent)
+        }, captcha)).flag("requiresEmailVerification")
     }
     @Synchronized fun forgot(identifier: String, captcha: CaptchaHandoff? = null) {
         require(identifier.trim().length in 1..320)
         request("/api/auth/password/forgot", ticket(fields("identifier" to identifier.trim()), captcha))
     }
     @Synchronized fun reset(token: String, password: String, confirm: String) {
-        require(token.length in 1..200 && password.length in 8..128 && password == confirm)
+        require(token.length in 1..200 && NewPassword(password).valid && password == confirm)
         request("/api/auth/password/reset", fields("token" to token, "password" to password, "confirmPassword" to confirm))
         clearLocalSession()
     }
-    @Synchronized fun resendVerification(identifier: String) {
-        require(identifier.trim().length in 3..320)
-        request("/api/auth/email/verification/send", fields("identifier" to identifier.trim()))
+    @Synchronized fun resendVerification() {
+        request("/api/auth/email/verification/send", fields())
     }
     @Synchronized fun verifyEmail(token: String) {
         require(token.length in 1..200)
         request("/api/auth/email/verification/confirm", fields("token" to token))
     }
     @Synchronized fun changePassword(current: String, password: String, confirm: String) {
-        require(current.length in 1..128 && password.length in 8..128 && password == confirm)
+        require(current.length in 1..128 && NewPassword(password).valid && password == confirm)
         request("/api/auth/password/change", fields("currentPassword" to current, "newPassword" to password, "confirmPassword" to confirm))
     }
     @Synchronized fun reauthenticate(password: String, code: String) {
-        require(password.length <= 128 && code.length <= 128)
-        request("/api/auth/reauthenticate", fields("currentPassword" to password, "code" to code))
+        require(password.length in 1..128 && code.length <= 128)
+        if (!request("/api/auth/reauthenticate", fields("currentPassword" to password, "code" to code)).flag("recent"))
+            throw ProtocolFailure()
     }
     @Synchronized fun logout() {
         request("/api/auth/logout", fields())
@@ -415,7 +682,12 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
         return CaptchaHandoff(id, proof, base.newBuilder().encodedPath("/auth/native-captcha").addQueryParameter("id", id).addQueryParameter("admin", "1").build().toString())
     }
     companion object {
+        private const val ADMIN = "/api/auth/admin-access"
         private const val MAX_BYTES = 262144
+        // The server includes delivery in list and receipt responses. Bound the page even
+        // with two orders × 20 lines × 10,000 UTF-16 units × six JSON escape bytes.
+        private const val ORDER_LIMIT = "2"
+        private const val MAX_ORDER_BYTES = 3 * 1024 * 1024
         private val GRANT = Regex("[a-z][a-z0-9_.-]{1,80}")
     }
 }

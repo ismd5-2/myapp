@@ -29,6 +29,8 @@ test("social login, Telegram passwordless OTP and server-side CAPTCHA policies",
   const priorUrl = process.env.APP_URL;
   const originalFetch = global.fetch;
   const server = createApp().listen(0, "127.0.0.1");
+  let registeredUrl = "",
+    registrations = 0;
   const sent = [],
     usedCaptcha = new Set();
   let googleAudience = "fixture-google-client",
@@ -113,8 +115,16 @@ test("social login, Telegram passwordless OTP and server-side CAPTCHA policies",
     if (value.startsWith("https://graph.facebook.com/v24.0/me")) return response(facebookProfile);
     if (value.startsWith("https://api.telegram.org/")) {
       const body = JSON.parse(options.body);
+      if (value.endsWith("/setWebhook")) registrations++;
       if (value.endsWith("/sendMessage")) sent.push(body);
-      return response({ ok: true, result: value.endsWith("/getMe") ? { username: "Auth_fixture_bot" } : true });
+      return response({
+        ok: true,
+        result: value.endsWith("/getMe")
+          ? { id: 123456, is_bot: true, username: "Auth_fixture_bot" }
+          : value.endsWith("/getWebhookInfo")
+            ? { url: registeredUrl }
+            : true
+      });
     }
     return originalFetch(url, options);
   };
@@ -234,7 +244,7 @@ test("social login, Telegram passwordless OTP and server-side CAPTCHA policies",
         facebookAppId: "fixture-facebook-app",
         facebookAppSecret: "fixture-facebook-secret",
         telegramEnabled: true,
-        telegramBotToken: "fixture-bot-token",
+        telegramBotToken: "123456:fixture-bot-token",
         telegramWebhookSecret: "fixture_webhook_secret_1234",
         captchaEnabled: true,
         captchaProvider: "recaptcha_v3",
@@ -274,7 +284,12 @@ test("social login, Telegram passwordless OTP and server-side CAPTCHA policies",
       const publicData = await normal.request("/api/system/config");
       assert.equal(JSON.stringify(publicData.payload).includes("fixture-google-secret"), false);
       assert.equal((await normal.request("/api/admin/site-settings/telegram-webhook", {})).status, 403);
+      registeredUrl = "https://example.invalid/share/telegram-bot/webhook";
+      assert.equal((await owner.request("/api/admin/site-settings/telegram-webhook", {})).status, 409);
+      assert.equal(registrations, 0);
+      registeredUrl = "";
       assert.equal((await owner.request("/api/admin/site-settings/telegram-webhook", {})).status, 200);
+      assert.equal(registrations, 1);
     });
     await t.test("CAPTCHA registration, fourth failure threshold, hostname, expiry and disabled mode", async () => {
       rateLimit.reset();
@@ -655,6 +670,7 @@ test("social login, Telegram passwordless OTP and server-side CAPTCHA policies",
         { _id: user._id },
         {
           $set: {
+            "emailVerification.verified": true,
             "settings.f2a.active": true,
             "settings.f2a.secret": require("../../services/secretCrypto").encrypt(secret)
           }
@@ -665,8 +681,10 @@ test("social login, Telegram passwordless OTP and server-side CAPTCHA policies",
       let request = await c.request("/api/auth/login/telegram/request", { identifier: user.email });
       let challenge = request.payload.data.challenge,
         code = await waitOtp(challenge);
-      let verified = await c.request("/api/auth/login/telegram/verify", { challenge, code });
+      const redirect = "/support/tickets";
+      let verified = await c.request("/api/auth/login/telegram/verify", { challenge, code, redirect });
       assert.equal(verified.status, 200);
+      assert.equal(verified.payload.data.redirect, redirect);
       assert.equal(verified.payload.data.requiresTwoFactor, true);
       assert.equal(Object.hasOwn(c.jar, "auth_token"), false);
       const foreign = await client();
@@ -676,10 +694,13 @@ test("social login, Telegram passwordless OTP and server-side CAPTCHA policies",
           .status,
         401
       );
-      assert.equal(
-        (await c.request("/api/auth/login/2fa", { challenge: verified.payload.data.challenge, code: totp })).status,
-        200
-      );
+      const completed = await c.request("/api/auth/login/2fa", {
+        challenge: verified.payload.data.challenge,
+        code: totp,
+        redirect
+      });
+      assert.equal(completed.status, 200);
+      assert.equal(completed.payload.data.redirect, redirect);
       sent.length = 0;
       request = await c.request("/api/auth/login/telegram/request", { identifier: user.email });
       challenge = request.payload.data.challenge;

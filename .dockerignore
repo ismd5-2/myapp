@@ -22,6 +22,7 @@ coverage
 addon-data
 
 locales/runtime/
+/error-pages/
 
 # Ship only the allowlisted runbooks used by the key-free assistant index.
 !docs/
@@ -41,3 +42,6 @@ docs/**
 __pycache__/
 
 *.py[cod]
+
+.qrt-runtime/
+**/node_modules

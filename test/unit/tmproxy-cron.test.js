@@ -11,13 +11,13 @@ test("TMProxy is available as a first-class cron task without a second scheduler
   const job = read("models/CronJob.js");
   const run = read("models/CronRun.js");
   const service = read("services/cron.js");
-  const router = read("routers/admin.js");
+  const router = read("routers/adminCron.js");
   const frontend =
     read("admin-assets/js/admin.js") +
     read("admin-assets/js/admin/analytics.js") +
     read("admin-assets/js/admin/users.js") +
     read("admin-assets/js/admin/website.js") +
-    read("admin-assets/js/admin/system.js") +
+    read("admin-assets/js/admin/system-cron.js") +
     read("admin-assets/js/admin/addons.js") +
     read("admin-assets/js/admin/security.js");
 

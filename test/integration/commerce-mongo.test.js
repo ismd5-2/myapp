@@ -93,21 +93,73 @@ test(
       assert.equal(publicProduct.payload.data.delivery, undefined);
       assert.equal((await owner.request("/api/shop/products?q=PRIVATE")).payload.data.items.length, 0);
       assert.equal((await owner.request("/api/shop/products?q=.*")).payload.data.items.length, 0);
+      const api = "/api/admin/commerce";
+      const png = require("node:fs").readFileSync("public/media/illustrations/lake.png");
+      const imageUpload = "data:image/png;base64," + png.toString("base64");
+      const category = (
+        await admin.request(api + "/categories", "POST", {
+          name: "Design",
+          slug: "design",
+          description: ""
+        })
+      ).payload.data;
+      const productData = { ...p, sku: "SKU-01", category: category.id, imageUpload };
+      const created = await admin.request(api + "/products", "POST", productData);
+      assert.equal(created.status, 200);
+      const sample = created.payload.data;
+      assert.equal(sample.sku, "sku-01");
+      assert.equal(sample.category, category.id);
+      assert.equal(sample.image, undefined);
+      assert.equal((await owner.request(sample.imageUrl)).status, 403);
+      assert.equal((await admin.request(sample.imageUrl)).status, 200);
+      const shopUrl = "/api/shop/products/" + sample.id;
+      const published = (await owner.request(shopUrl)).payload.data;
+      assert.equal(published.delivery, undefined);
+      assert.equal((await owner.request(published.imageUrl)).status, 200);
+      const image = await commerce.productImage(buyer, sample.id);
+      assert.equal(image.toString("ascii", 8, 12), "WEBP");
+      const duplicate = await admin.request(api + "/products", "POST", { ...productData, imageUpload: null });
+      assert.equal(duplicate.status, 409);
+      assert.equal(duplicate.payload.messageKey, "shop.duplicate_sku");
+      await assert.rejects(() => create({ imageUpload: "data:image/png;base64,YmFk" }), { statusCode: 400 });
+      await assert.rejects(() => create({ imageUpload: "data:image/svg+xml;base64,YmFk" }), { statusCode: 400 });
+      const edited = await commerce.saveProduct(req, sample.id, { ...sample, price: 125 });
+      assert.deepEqual(await commerce.productImage(buyer, sample.id), image);
+      const productUrl = api + "/products/" + sample.id;
+      const deletion = { unpublish: true, revision: edited.revision };
+      assert.equal((await reader.request(productUrl, "DELETE", deletion)).status, 403);
+      assert.equal((await admin.request(productUrl, "DELETE", { ...deletion, revision: sample.revision })).status, 409);
+      assert.equal((await owner.request(shopUrl)).status, 200);
+      assert.equal((await admin.request(productUrl, "DELETE", deletion)).status, 200);
+      assert.equal((await owner.request(shopUrl)).status, 404);
+      assert.equal((await owner.request(published.imageUrl)).status, 404);
+      assert.equal((await admin.request(sample.imageUrl)).status, 404);
+      const draft = await create({ active: false, imageUpload });
+      await assert.rejects(() => commerce.productImage(buyer, draft.id), { statusCode: 404 });
+      const reset = await commerce.saveProduct(req, draft.id, { ...draft, imageUpload: null });
+      assert.equal(reset.imageUrl, null);
+      await assert.rejects(() => commerce.productImage(req, draft.id, true), { statusCode: 404 });
       await Addon.create({
         _id: "restricted-shop",
         manifest: { id: "restricted-shop", name: "Restricted", version: "1.0.0", access: "admin" },
         digest: "b".repeat(64),
         enabled: true
       });
-      const restricted = await create({ name: "Restricted", kind: "addon", addon: "restricted-shop" });
+      const restricted = await create({ name: "Restricted", kind: "addon", addon: "restricted-shop", imageUpload });
       assert.equal((await owner.request("/api/shop/products?q=Restricted&kind=addon")).payload.data.items.length, 0);
       assert.equal((await owner.request("/api/shop/products/" + restricted.id)).status, 404);
+      assert.equal((await owner.request("/api/shop/products/" + restricted.id + "/image")).status, 404);
       assert.equal((await admin.request("/api/shop/products/" + restricted.id)).status, 200);
       await assert.rejects(
         () => commerce.setCart(buyer, { revision: 0, items: [{ productId: restricted.id, quantity: 1 }] }),
         { statusCode: 409 }
       );
-      await commerce.setCart(buyer, { revision: 0, items: [{ productId: p.id, quantity: 2 }] });
+      const upper = p.id.toUpperCase();
+      assert.throws(
+        () => commerce.cartInput({ revision: 0, items: [p.id, upper].map(productId => ({ productId, quantity: 1 })) }),
+        { statusCode: 400 }
+      );
+      await commerce.setCart(buyer, { revision: 0, items: [{ productId: upper, quantity: 2 }] });
       let q = await commerce.getCart(buyer),
         input = { revision: q.revision, quoteHash: q.quoteHash, idempotencyKey: crypto.randomUUID(), total: 1 };
       assert.equal((await owner.request("/api/shop/checkout", "POST", input)).status, 409);
@@ -157,6 +209,14 @@ test(
       Entitlement.create = original;
       const second = await commerce.checkout(buyer, retry);
       assert.equal(second.order.total, 120);
+      assert.deepEqual(
+        (await commerce.orders(req, { order: second.order.id, cursor: second.order.id }, true)).items,
+        []
+      );
+      assert.equal(
+        (await commerce.orders(req, { order: first.id, cursor: second.order.id }, true)).items[0].id,
+        first.id
+      );
       // Duplicate refund across different admins credits exactly once and revokes delivered content.
       const refunds = await Promise.all([
         commerce.refund(req, first.id, { reason: "Refund" }),
@@ -168,6 +228,11 @@ test(
       assert.equal((await owner.request("/api/shop/orders/" + first.id)).payload.data.items[0].delivery, "");
       assert.equal(await Entitlement.countDocuments({ order: first.id, status: "active" }), 0);
       assert.equal((await services.wallet.get(users[3]._id)).balance, 9880);
+      const finance = require("../../services/backupFinance");
+      await finance.verify(mongoose.connection.db);
+      await Entitlement.updateOne({ order: first.id }, { $set: { status: "active" } });
+      await assert.rejects(finance.verify(mongoose.connection.db), /backup_finance_mismatch/);
+      await Entitlement.updateOne({ order: first.id }, { $set: { status: "revoked" } });
       // Refund audit failure after balance/grant updates rolls everything back.
       Audit.create = async (docs, opts) => {
         if (docs[0].action === "shop.refund") throw new Error("Injected refund audit");

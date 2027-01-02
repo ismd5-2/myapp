@@ -7,29 +7,23 @@ creates the first administrator. End users need no Git/source checkout or GitHub
 Nginx/aaPanel sites, secrets, named volumes and migration/readiness gates are
 preserved. Native/ARM installation remains outside this Docker/x86_64 scope.
 
-See [ONLINE_INSTALL.md](ONLINE_INSTALL.md) for commands and
-[GITHUB_PRIVATE_RELEASE.md](GITHUB_PRIVATE_RELEASE.md) for operator setup with a verified public or private repository. The active lab transport is
-`lab.quangit.pro` while ismd52 is maintained. **The lab download channel is
-active on signed source `b86cf76334dcf05e128007b7035eeab832ebba88` (core 1.72.3).**
-The current owner-authorized acceptance scope is **Ubuntu 24.04 LTS x86_64,
-clean host with system Nginx on quangpro only**. It does not claim a new twelve-OS
-matrix. See [delivery status](REMAINING_ACCEPTANCE.md).
-
 ## Terminal installation
 
-Run in a root shell on a supported x86_64 server, with a new app domain pointing
-to that server. The lab hostname below serves the download; enter your own new
-app hostname at the prompt.
+After the first verified channel activation, download the bootstrap from GitHub
+on the target Ubuntu 24.04 LTS x86_64 server. Verify the release before installing.
+Use a new application domain pointing to the target server.
 
 ```bash
-curl -fsS https://lab.quangit.pro/install.sh -o install.sh && bash install.sh --distribution-host lab.quangit.pro
+curl -fsS https://raw.githubusercontent.com/ismd5-2/myapp/gh-pages/install.sh -o install.sh &&
+  bash install.sh --check --json && bash install.sh
 ```
 
-The [online guide](ONLINE_INSTALL.md) includes the curl/wget fallback, read-only
-`--check`, host-plan `--dry-run`, prerequisites, y/n confirmation and the browser `/setup` flow.
-The command requires an active verified channel and stops before service changes
-if the release is unavailable or fails verification. A root shell needs no sudo
-package; other authorized operators can use `sudo bash` for the final step.
+GitHub Raw serves the small channel files from `gh-pages`. GitHub Releases
+holds the signed ZIP and proofs. The app uses a public GHCR digest, with the
+official MongoDB and Redis digests on Docker Hub. No distribution VPS or
+GitHub Pages configuration is required. See [release and enrollment instructions](ONLINE_INSTALL.md)
+and [publisher setup](GITHUB_PRIVATE_RELEASE.md). Earlier Lab measurements
+describe historical releases.
 
 ## Scope and measured acceptance
 

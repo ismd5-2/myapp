@@ -80,6 +80,13 @@ function createApp() {
       req.rawBody = Buffer.from(buffer);
     }
   });
+  const incomingWebhookJson = express.json({
+    limit: "8kb",
+    inflate: false,
+    verify: (req, _res, buffer) => {
+      req.rawBody = buffer;
+    }
+  });
   const githubHookJson = express.json({
     limit: "1mb",
     verify: (req, _res, buffer) => {
@@ -92,6 +99,32 @@ function createApp() {
   const editorJson = express.json({ limit: "20mb" });
   const databaseTransferJson = express.json({ limit: "20mb" });
   const menuJson = express.json({ limit: process.env.FOOD_MENU_BODY_LIMIT || "16mb" });
+  const facebookJson = express.json({
+    limit: "256kb",
+    inflate: false,
+    verify: (req, _res, buffer) => {
+      req.rawBody = buffer;
+    }
+  });
+  app.use((req, res, next) => {
+    if (!/^\/api\/integrations\/facebook\/(webhook|bridge)$/.test(req.path)) return next();
+    res.locals.mcpPrivate = true;
+    res.set("Cache-Control", "no-store");
+    if (req.method !== "POST") return next();
+    if (!req.is("application/json")) return res.status(415).end();
+    return facebookJson(req, res, error => (error ? res.status(error.status === 413 ? 413 : 400).end() : next()));
+  });
+  const telegramJson = express.json({ limit: "256kb", inflate: false });
+  const zaloJson = express.json({ limit: "32kb", inflate: false });
+  app.use((req, res, next) => {
+    if (req.method !== "POST" || !/^\/api\/integrations\/(?:zalo|telegram-bot)\/webhook\/[\w-]{24}$/.test(req.path))
+      return next();
+    res.locals.mcpPrivate = true;
+    if (!req.is("application/json")) return res.status(415).end();
+    return (req.path.startsWith("/api/integrations/telegram-bot/") ? telegramJson : zaloJson)(req, res, error =>
+      error ? res.status(error.status === 413 ? 413 : 400).end() : next()
+    );
+  });
   const mcpJson = express.json({ limit: "16kb", inflate: false });
   const mcpForm = express.urlencoded({ extended: false, limit: "4kb", inflate: false, parameterLimit: 12 });
   app.use((req, res, next) => {
@@ -111,6 +144,16 @@ function createApp() {
           .json({ error: "invalid_request" });
       });
     }
+    if (req.method === "POST" && /^\/api\/integrations\/webhooks\/[a-f0-9]{24}$/.test(req.path)) {
+      if (!req.is("application/json")) return res.status(415).end();
+      return incomingWebhookJson(req, res, error =>
+        error ? res.status(error.status === 413 ? 413 : 400).end() : next()
+      );
+    }
+    // Raw upload endpoints perform OAuth admission before reading any bytes, including for wrong media types.
+    if (req.method === "POST" && /^\/mcp\/(?:zalo|telegram|facebook)\/assets$/.test(req.path)) return next();
+    // Parse the larger personal Messenger library request behind the Admin gates.
+    if (req.method === "POST" && req.path === "/api/admin/core/mcp/facebook/agent") return next();
     const parser =
       req.method === "POST" && /^\/api\/integrations\/github\/webhook\/?$/i.test(req.path)
         ? githubHookJson

@@ -52,11 +52,15 @@ function rpc(endpoint, token, method, params = {}, headers = {}) {
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params })
   });
 }
-for (const platform of [false, true])
+for (const platform of ["many", false, true, "ops"])
   test(
-    platform
-      ? "MCP platform from registered client to source services"
-      : "MCP enforces device-bound consent, per-task grants, read-only tools, rotation and redacted audit",
+    platform === "many"
+      ? "MCP keeps legacy clients and admits concurrent registrations beyond twelve for one owner"
+      : platform === "ops"
+        ? "Advanced MCP controls and proposals on an independent server"
+        : platform
+          ? "MCP platform from registered client to source services"
+          : "MCP enforces device-bound consent, per-task grants, read-only tools, rotation and redacted audit",
     {
       timeout: 90000,
       skip: process.env.MONGO_URI !== "mongodb://127.0.0.1:27017/app_ci" && "requires disposable app_ci MongoDB"
@@ -66,7 +70,7 @@ for (const platform of [false, true])
       // of its requests still share the normal IP, Auth and Mongo quota checks.
       t.after(() => require("../../middleware/rateLimit").reset());
       // Drop only at teardown. Dropping a just-opened database races Mongoose index creation.
-      const fixture = platform ? "platform" : "legacy";
+      const fixture = platform === "ops" ? "operations" : platform ? "platform" : "legacy";
       await mongoose.connect(process.env.MONGO_URI, {
         dbName: "app_ci_mcp_" + fixture + "_" + randomBytes(8).toString("hex")
       });
@@ -119,6 +123,33 @@ for (const platform of [false, true])
             "audit.read",
             "updates.read",
             "addons.manage"
+          ],
+          helpdesk: ["support.write", "mcp.read", "mcp.write", "system.write"],
+          triage: [
+            "updates.read",
+            "tasks.read",
+            "loadbalancer.read",
+            "system.read",
+            "capacity.read",
+            "notifications.write",
+            "features.read",
+            "features.write",
+            "mcp.read",
+            "mcp.write",
+            "incidents.read",
+            "incidents.write",
+            "system.write"
+          ],
+          recoveryReader: [
+            "mcp.write",
+            "mcp.read",
+            "backups.read",
+            "backups.verify",
+            "system.read",
+            "updates.read",
+            "tasks.read",
+            "capacity.read",
+            "loadbalancer.read"
           ],
           reviewer: [
             "mcp.write",
@@ -202,6 +233,60 @@ for (const platform of [false, true])
           (await register(owner, { ...fields, redirectUri: "http://example.invalid/callback" })).status,
           400
         );
+        if (platform === "many") {
+          const existing = Array.from({ length: 12 }, (_, slot) => ({
+            ...system,
+            slot,
+            name: "Legacy " + slot,
+            owner: operator.user._id,
+            _id: "mcpc_" + secret(),
+            generation: secret(),
+            origin: base
+          }));
+          await Registration.insertMany(existing);
+          const added = await Promise.all(
+            Array.from({ length: 5 }, (_, i) => register(operator, { ...system, name: "New " + i }))
+          );
+          assert.deepEqual(
+            added.map(r => r.status),
+            Array(5).fill(201)
+          );
+          const entries = added.map(r => r.payload.data);
+          const info = (await operator.call()).payload.data;
+          assert.equal(Object.hasOwn(info, "limit"), false);
+          assert.equal(info.clients.length, 17);
+          assert.equal(new Set(info.clients.map(c => c.id)).size, 17);
+          for (const c of existing) assert.ok(info.clients.some(x => x.id === c._id));
+          for (const c of entries) assert.ok(info.clients.some(x => x.id === c.id));
+          assert.equal((await owner.call()).payload.data.clients.length, 0);
+          assert.equal((await owner.call("/clients/" + entries[0].id, "DELETE")).status, 404);
+          const dashboard = (await operator.call("/dashboard")).payload.data;
+          assert.equal(dashboard.apps.length, 17);
+          const last = entries.at(-1).id;
+          await Registration.updateOne(
+            { _id: last },
+            { $set: { perMinute: 1, requests: [new Date()], validUntil: new Date(Date.now() + 3600000) } }
+          );
+          const report = await require("../../services/mcp/report").observe(
+            { kind: "connections", origin: base },
+            operator.user
+          );
+          assert.equal(report.metrics.nearLimit, 1);
+          const review = await require("../../services/mcp/observations").tools.permission_review.read(
+            operator.user,
+            {},
+            Date.now()
+          );
+          assert.equal(review.registered, 17);
+          assert.equal(review.expiring, 1);
+          assert.equal(review.noDeadline, 16);
+          assert.equal((await operator.call("/clients/" + last + "/pause", "POST", {})).status, 200);
+          assert.equal((await operator.call("/clients/" + last, "DELETE")).status, 200);
+          assert.equal((await operator.call()).payload.data.clients.length, 16);
+          assert.equal((await Registration.findById(existing[0]._id).lean()).slot, 0);
+          assert.equal((await register(operator, system)).status, 201);
+          return;
+        }
         const created = await register(owner, fields);
         assert.equal(created.status, 201);
         const app = created.payload.data;
@@ -249,8 +334,13 @@ for (const platform of [false, true])
           const info = await person.call("/consent/inspect", "POST", { request });
           assert.equal(info.payload.data.client.id, client.id);
           const approved =
-            client.durationHours !== 8 && client.tool === "bundle"
-              ? await person.call("/consent/decide", "POST", { request, accept: true, background: true })
+            client.durationHours !== 8
+              ? await person.call("/consent/decide", "POST", {
+                  request,
+                  accept: true,
+                  background: true,
+                  ...(client.tool !== "bundle" ? { independent: true } : {})
+                })
               : await decide(person, request, true);
           assert.equal(approved.status, 200);
           const dest = new URL(approved.payload.data.redirect);
@@ -292,6 +382,388 @@ for (const platform of [false, true])
         const first = await issue();
         const call = (token, method, params) => rpc(endpoint, token, method, params);
         if (platform) {
+          async function controls(action, who = operator) {
+            const { revision, operationsRevision } = (await operator.call()).payload.data;
+            return who.call("/control", "PUT", { action, revision, operationsRevision });
+          }
+          if (platform === "ops") {
+            await t.test("Advanced scopes are opt-in and cannot survive a control change", async t => {
+              const account = people.recoveryReader;
+              await approve(account.token);
+              const options = {
+                name,
+                redirectUri: callback,
+                tool: "bundle",
+                tools: ["backup_recovery_readiness", "deployment_verify"],
+                boundary: "test",
+                validMinutes: 60
+              };
+              assert.equal((await register(account, options)).status, 403);
+              assert.equal((await controls("enableOps", owner)).status, 403);
+              assert.equal((await controls("enableOps")).status, 200);
+              assert.equal((await register(account, { ...options, boundary: "production" })).status, 400);
+              const row = await register(account, options);
+              assert.equal(row.status, 201);
+              const grant = await issue(account, row.payload.data);
+              t.mock.method(require("../../services/disasterRecovery"), "status", async opts => {
+                assert.equal(opts.readOnly, true);
+                return {
+                  local: { latest: { id: "hidden-id" }, verified: false },
+                  offsite: { enabled: false }
+                };
+              });
+              const sdk = await connect(endpoint, grant.access_token);
+              try {
+                const report = await sdk.callTool({ name: "backup_recovery_readiness", arguments: {} });
+                assert.equal(report.structuredContent.local.state, "untested");
+                assert(!JSON.stringify(report).includes("hidden-id"));
+                t.mock.method(require("../../services/systemUpdates"), "run", async () => ({
+                  repositoryId: 33,
+                  repository: "demo/repo",
+                  runs: [{ repositoryId: 33, repository: "demo/repo", runId: 77, attempt: 2, sha: "a".repeat(40) }]
+                }));
+                t.mock.method(require("../../services/githubRepository"), "current", async () => ({
+                  repositoryId: 33,
+                  repository: "demo/repo"
+                }));
+                t.mock.method(require("../../services/health"), "ready", () => ({
+                  timestamp: new Date(0).toISOString(),
+                  ready: true
+                }));
+                const args = { runId: 77, attempt: 2 };
+                const viaSdk = await sdk.callTool({ name: "deployment_verify", arguments: args });
+                const preview = await account.call("/clients/" + row.payload.data.id + "/preview", "POST", {
+                  tool: "deployment_verify",
+                  arguments: args
+                });
+                assert.equal(preview.status, 200);
+                assert.equal(viaSdk.structuredContent.expectedSha, "a".repeat(40));
+                assert.equal(viaSdk.structuredContent.ready, null);
+                assert.deepEqual(preview.payload.data.result, viaSdk.structuredContent);
+              } finally {
+                await sdk.close();
+              }
+              assert.equal((await controls("disableOps")).status, 200);
+              assert.equal((await call(grant.access_token, "tools/list")).status, 401);
+              assert.equal((await controls("enableOps")).status, 200);
+              assert.equal((await call(grant.access_token, "tools/list")).status, 401);
+              assert.equal((await controls("disableOps")).status, 200);
+            });
+            await t.test(
+              "Only an unchanged incident episode can be acknowledged once using fresh Admin approval",
+              async t => {
+                const account = people.triage;
+                await approve(account.token);
+                const Incident = require("../../models/Incident");
+                const Event = require("../../models/IncidentEvent");
+                const item = await Incident.create({ fingerprint: "PRIVATE_episode", title: "PRIVATE_issue" });
+                t.after(async () => {
+                  await Event.deleteMany({ incident: item._id });
+                  await item.deleteOne();
+                });
+                const tool = "incident_acknowledge_request",
+                  parameters = { incidentId: String(item._id) };
+                const options = { name, redirectUri: callback, tool, parameters };
+                assert.equal((await controls("enableOps")).status, 200);
+                assert.equal((await register(account, options)).status, 403);
+                const change = async enabled => {
+                  const { operationsRevision, actions } = (await account.call()).payload.data;
+                  return account.call("/action", "PUT", {
+                    name: tool,
+                    previous: actions.find(r => r.name === tool).revision,
+                    operationsRevision,
+                    enabled
+                  });
+                };
+                assert.equal((await change(true)).status, 200);
+                assert.equal(
+                  (await register(account, { ...options, parameters: { ...parameters, status: "resolved" } })).status,
+                  400
+                );
+                const request = async () => {
+                  const r = await register(account, options);
+                  assert.equal(r.status, 201);
+                  const grant = await issue(account, r.payload.data);
+                  const sdk = await connect(endpoint, grant.access_token);
+                  try {
+                    const ask = () => sdk.callTool({ name: tool, arguments: { eventId: "event-1" } });
+                    const proposal = (await ask()).structuredContent;
+                    assert.equal(proposal.state, "pending");
+                    assert.deepEqual((await ask()).structuredContent, proposal);
+                    const path = "/approvals/" + proposal.id;
+                    const queue = (await account.call("/approvals")).payload.data.items;
+                    assert.ok(queue.some(row => row.id === proposal.id && row.preview.episode === 1));
+                    assert.doesNotMatch(JSON.stringify(queue), /PRIVATE_/);
+                    return () => account.call(path, "POST", { accept: true });
+                  } finally {
+                    await sdk.close();
+                  }
+                };
+                const stale = await request();
+                await Incident.updateOne({ _id: item._id }, { $set: { status: "investigating" } });
+                assert.equal((await stale()).status, 409);
+                const accept = await request();
+                assert.deepEqual((await Promise.all([accept(), accept()])).map(r => r.status).sort(), [200, 409]);
+                const after = await Incident.findById(item._id).lean();
+                assert.equal(after.status, "investigating");
+                assert.equal(after.acknowledgement.episode, 1);
+                assert.equal(await Event.countDocuments({ incident: item._id, type: "acknowledged" }), 1);
+                assert.equal((await register(account, options)).status, 409);
+                assert.equal((await change(false)).status, 200);
+                assert.equal((await controls("disableOps")).status, 200);
+              }
+            );
+            await t.test(
+              "Feature reviews bind the exact revision, retain a native handoff and never apply changes",
+              async t => {
+                const who = people.triage,
+                  model = require("../../models/FeatureFlag");
+                const flag = await model.create({ key: "mcp-review", name: "PRIVATE_flag", enabled: false });
+                t.after(() => flag.deleteOne());
+                const tool = "feature_change_request";
+                assert.equal((await controls("enableOps")).status, 200);
+                const { operationsRevision } = (await who.call()).payload.data;
+                assert.equal(
+                  (await who.call("/action", "PUT", { operationsRevision, name: tool, enabled: true, previous: null }))
+                    .status,
+                  200
+                );
+                const flags = await require("../../services/mcp/catalog").read(
+                  who.user,
+                  { tool: "feature_flag_status", owner: who.user._id },
+                  {}
+                );
+                const flagRef = flags.items.find(f => f.revision === 0).ref;
+                const submit = async revision => {
+                  const registered = await register(who, {
+                    name,
+                    redirectUri: callback,
+                    tool,
+                    parameters: { flagRef, enabled: true, revision }
+                  });
+                  assert.equal(registered.status, 201);
+                  const grant = await issue(who, registered.payload.data);
+                  const sdk = await connect(endpoint, grant.access_token);
+                  try {
+                    const r = await sdk.callTool({ name: tool, arguments: { eventId: "review" } });
+                    const path = "/approvals/" + r.structuredContent.id;
+                    return () => who.call(path, "POST", { accept: true });
+                  } finally {
+                    await sdk.close();
+                  }
+                };
+                const stale = await submit(0);
+                await model.updateOne({ _id: flag._id }, { $inc: { revision: 1 } });
+                assert.equal((await stale()).status, 409);
+                const accept = await submit(1);
+                assert.equal((await accept()).payload.data.state, "reviewed");
+                assert.equal((await model.findById(flag._id).lean()).enabled, false);
+                assert.equal((await controls("disableOps")).status, 200);
+              }
+            );
+            await t.test(
+              "Support handoff binds an open ticket, rejects a stale preview and never edits the ticket",
+              async t => {
+                const who = people.helpdesk;
+                await approve(who.token);
+                const Ticket = require("../../models/SupportTicket");
+                const item = await Ticket.create({
+                  subject: "PRIVATE_support",
+                  category: "access",
+                  priority: "urgent"
+                });
+                t.after(() => item.deleteOne());
+                const tool = "support_triage_request";
+                assert.equal((await controls("enableOps")).status, 200);
+                const { operationsRevision } = (await who.call()).payload.data;
+                assert.equal(
+                  (await who.call("/action", "PUT", { operationsRevision, name: tool, enabled: true, previous: null }))
+                    .status,
+                  200
+                );
+                // The snapshot belongs to the registration. A changed ticket needs fresh consent.
+                const submit = async eventId => {
+                  const row = await register(who, {
+                    name,
+                    redirectUri: callback,
+                    tool,
+                    parameters: { ticketId: String(item._id) }
+                  });
+                  assert.equal(row.status, 201);
+                  const grant = await issue(who, row.payload.data);
+                  const sdk = await connect(endpoint, grant.access_token);
+                  try {
+                    const ask = () => sdk.callTool({ name: tool, arguments: { eventId } });
+                    const proposal = (await ask()).structuredContent;
+                    assert.equal(proposal.state, "pending");
+                    assert.deepEqual((await ask()).structuredContent, proposal);
+                    assert.doesNotMatch(JSON.stringify(proposal), /PRIVATE_support/);
+                    // Another event while a proposal is pending must stay a valid, redacted SDK result.
+                    const rejected = await sdk.callTool({ name: tool, arguments: { eventId: "competing" } });
+                    assert.equal(rejected.isError, true);
+                    assert.deepEqual(rejected.content, [{ type: "text", text: "unavailable" }]);
+                    return () => who.call("/approvals/" + proposal.id, "POST", { accept: true });
+                  } finally {
+                    await sdk.close();
+                  }
+                };
+                try {
+                  const stale = await submit("old");
+                  await Ticket.updateOne({ _id: item._id }, { $set: { priority: "normal" } });
+                  assert.equal((await stale()).status, 409);
+                  const before = await Ticket.findById(item._id).lean();
+                  const accept = await submit("current");
+                  assert.equal((await accept()).payload.data.state, "reviewed");
+                  assert.equal((await accept()).status, 409);
+                  assert.deepEqual(await Ticket.findById(item._id).lean(), before);
+                } finally {
+                  assert.equal((await controls("disableOps")).status, 200);
+                }
+              }
+            );
+            await t.test("Competing event consumers keep an uncertain delivery and do not replay it", async t => {
+              const subject = people.triage;
+              const args = {
+                channel: "notifyvn",
+                revision: null,
+                quietFrom: 0,
+                quietUntil: 0,
+                recovery: true,
+                background: true,
+                hold: 0,
+                threshold: 90,
+                cooldown: 10
+              };
+              assert.equal((await subject.call("/watch/cpu", "PUT", args)).status, 409);
+              await controls("enableOps");
+              assert.equal(
+                (await subject.call("/watch/cpu", "PUT", { ...args, url: "https://example.invalid" })).status,
+                400
+              );
+              assert.equal((await subject.call("/watch/cpu", "PUT", args)).status, 200);
+              const automation = require("../../services/mcp/automation");
+              const { Agent } = require("../../models/Mcp");
+              const signal = t.mock.method(require("../../services/mcp/signals"), "observe", async () => ({
+                value: 95,
+                at: Date.now(),
+                source: "test",
+                bad: true
+              }));
+              const notify = t.mock.method(require("../../services/notifyVn"), "send", async () => {
+                throw Error("response lost");
+              });
+              await Promise.all([automation.tick(), automation.tick()]);
+              assert.equal(notify.mock.callCount(), 1);
+              const view = async () => (await subject.call("/watch")).payload.data.items.find(r => r.name === "cpu");
+              assert.equal((await view()).history[0].delivery, "unknown");
+              const due = () => Agent.updateOne({ kind: "watch:cpu" }, { $set: { nextAt: new Date(0) } });
+              await due();
+              await automation.tick();
+              assert.equal(notify.mock.callCount(), 1);
+              signal.mock.mockImplementation(async () => ({ value: 12, at: Date.now(), source: "test", bad: false }));
+              await due();
+              await automation.tick();
+              assert.equal(notify.mock.callCount(), 2);
+              assert.equal((await view()).history[0].status, "recovered");
+              await controls("disableOps");
+              assert.equal((await Agent.findOne({ kind: "watch:cpu" })).enabled, false);
+            });
+            await t.test(
+              "Release checklist survives worker restart, decision races and an emergency shutdown",
+              async t => {
+                const who = people.triage;
+                const { Agent } = require("../../models/Mcp");
+                const flows = require("../../services/mcp/flows"),
+                  evidence = require("../../services/mcp/evidence"),
+                  catalog = require("../../services/mcp/catalog");
+                const body = {
+                  revision: null,
+                  background: true,
+                  config: { steps: flows.template, threshold: 2, channel: "notifyvn" }
+                };
+                assert.equal((await who.call("/flow", "PUT", body)).status, 403);
+                assert.equal((await controls("enableOps")).status, 200);
+                assert.equal((await operator.call("/flow")).status, 403);
+                const example = await who.call("/flow/preview", "POST", { config: body.config, example: "regression" });
+                assert.equal(example.status, 200);
+                assert.equal(example.payload.data.result, "regression");
+                assert.equal(await Agent.countDocuments({ kind: "flow:release" }), 0);
+                assert.equal((await who.call("/flow", "PUT", body)).status, 200);
+                assert.equal((await who.call("/flow", "PUT", body)).status, 409);
+                const now = Date.now(),
+                  sha = "a".repeat(40);
+                await Agent.updateOne({ kind: "flow:release" }, { $set: { started: new Date(now - 3600000) } });
+                const source = {
+                  repositoryId: 9,
+                  repository: "demo/repo",
+                  historyObservedAt: now / 1000,
+                  runs: [
+                    {
+                      repositoryId: 9,
+                      repository: "demo/repo",
+                      status: "completed",
+                      runId: 119,
+                      attempt: 2,
+                      sha,
+                      assessment: { eligibleHistory: true, observedAt: new Date(now - 1800000).toISOString() }
+                    }
+                  ]
+                };
+                t.mock.method(evidence, "production", async () => source);
+                const read = t.mock.method(catalog, "read", async (u, client, args) => {
+                  assert.equal(args.runId, 119);
+                  assert.equal(args.attempt, 2);
+                  if (client.tool === "deployment_verify")
+                    return { state: "verified", expectedSha: sha, expectedReporters: 2, matchedReporters: 2 };
+                  return {
+                    item: { success: true, sha },
+                    before: { ratePct: 1, samples: 10, reporters: 2 },
+                    after: { ratePct: 6, samples: 20, reporters: 2 }
+                  };
+                });
+                const notify = t.mock.method(require("../../services/notifyVn"), "send", async () => {
+                  throw Error("lost");
+                });
+                const view = async () => (await who.call("/flow")).payload.data;
+                await Promise.all([flows.tick(), flows.tick()]);
+                const latest = await view(),
+                  entry = latest.history[0];
+                assert.equal(entry.pending, true);
+                assert.equal(entry.delivery, "unknown");
+                const due = () => Agent.updateOne({ kind: "flow:release" }, { $set: { nextAt: new Date(0) } });
+                await due();
+                await flows.tick();
+                assert.equal(notify.mock.callCount(), 1);
+                assert.equal(read.mock.callCount(), 2);
+                const answer = () =>
+                  who.call("/flow/decision", "POST", {
+                    revision: latest.revision,
+                    receipt: entry.receipt,
+                    accept: true
+                  });
+                source.runs.unshift({ status: "in_progress", runId: 120 });
+                assert.equal((await answer()).status, 409);
+                assert.equal((await view()).history[0].pending, true);
+                source.runs.shift();
+                assert.deepEqual((await Promise.all([answer(), answer()])).map(r => r.status).sort(), [200, 409]);
+                await due();
+                await flows.tick();
+                assert.equal(notify.mock.callCount(), 1);
+                assert.equal((await view()).history[0].decision, "reviewed");
+                assert.equal((await who.call("/flow/" + latest.revision, "DELETE")).status, 200);
+                const stopped = await view();
+                assert.equal((await who.call("/flow", "PUT", { ...body, revision: stopped.revision })).status, 200);
+                const revision = await view();
+                assert.equal(revision.version, 2);
+                assert.equal(revision.history[0].version, 1);
+                assert.equal((await controls("haltAll")).status, 200);
+                assert.equal((await Agent.findOne({ kind: "flow:release" })).enabled, false);
+                assert.equal((await controls("releaseHalt")).status, 200);
+                assert.equal((await who.call("/flow")).status, 403);
+              }
+            );
+            return;
+          }
           await t.test("Mika SDK client, PKCE, admin approval, isolation and revocation", async t => {
             const env = { ...process.env };
             const flags = ["MIKA_ENABLED", "MIKA_MCP_INBOUND", "MIKA_SCHEDULES", "MIKA_MULTI_DEVICE", "MIKA_ENDPOINTS"];
@@ -424,6 +896,54 @@ for (const platform of [false, true])
             }
           });
           await t.test(
+            "Independent OAuth survives device removal and changing duration fences existing credentials",
+            async () => {
+              assert.equal((await register(owner, { ...fields, durationHours: 0 })).status, 403);
+              assert.equal((await register(operator, { ...system, durationHours: -1 })).status, 400);
+              const created = await register(operator, { ...system, durationHours: 0 });
+              assert.equal(created.status, 201);
+              const client = created.payload.data;
+              const path = "/clients/" + client.id;
+              const pending = await authorize(client);
+              const incomplete = { request: pending.request, accept: true, background: true };
+              assert.equal((await operator.call("/consent/decide", "POST", incomplete)).status, 400);
+              const first = await issue(operator, client);
+              const doc = await Registration.findById(client.id).select("+grant").lean();
+              assert.equal(doc.grant.independent, true);
+              assert.equal(doc.grant.absoluteUntil, null);
+              await Registration.updateOne(
+                { _id: client.id },
+                { $set: { "grant.session": otherId(), "grant.device": otherId() } }
+              );
+              const refresh = token =>
+                post(issuer.token_endpoint, {
+                  client_id: client.id,
+                  resource: endpoint,
+                  grant_type: "refresh_token",
+                  refresh_token: token
+                });
+              assert.equal((await call(first.access_token, "tools/list")).status, 200);
+              const result = await refresh(first.refresh_token);
+              assert.equal(result.status, 200);
+              const next = await result.json();
+              assert.equal((await call(first.access_token, "tools/list")).status, 401);
+              assert.equal((await call(next.access_token, "tools/list")).status, 200);
+              const live = (await operator.call()).payload.data.clients.find(c => c.id === client.id);
+              assert.equal(live.independent, true);
+              const change = revision => operator.call(path + "/duration", "PUT", { durationHours: 8, revision });
+              assert.equal((await change(client.durationRevision)).status, 409);
+              const flow = await authorize(client);
+              assert.equal((await change(live.durationRevision)).status, 200);
+              assert.equal((await decide(operator, flow.request, true)).status, 404);
+              assert.equal((await call(next.access_token, "tools/list")).status, 401);
+              assert.equal((await refresh(next.refresh_token)).status, 400);
+              const login = await issue(operator, { ...client, durationHours: 8 });
+              await Registration.updateOne({ _id: client.id }, { $set: { "grant.device": otherId() } });
+              assert.equal((await call(login.access_token, "tools/list")).status, 403);
+              assert.equal((await operator.call(path, "DELETE")).status, 200);
+            }
+          );
+          await t.test(
             "Read bundles bind every scope, use explicit background consent and isolate rotating sessions",
             async () => {
               const options = {
@@ -536,6 +1056,8 @@ for (const platform of [false, true])
             const catalog = require("../../services/mcp/catalog");
             t.mock.method(require("../../services/backup"), "list", async () => []);
             t.mock.method(require("../../services/githubRepository"), "current", async () => ({ repositoryId: 33 }));
+            t.mock.method(require("../../services/systemUpdates"), "run", async () => null);
+            t.mock.method(require("../../services/disasterRecovery"), "status", async () => null);
             const zone = "a".repeat(32);
             await require("../../models/CloudflareManagerZone").create({
               _id: zone,
@@ -545,22 +1067,131 @@ for (const platform of [false, true])
             const dns = t.mock.method(require("../../services/cloudflareManagerZones"), "records", async id => {
               assert.equal(id, zone);
               return {
-                items: [{ type: "TXT", name: "PRIVATE_DOMAIN", content: "PRIVATE_TXT", proxied: false }],
+                items: [
+                  { type: "TXT", name: "PRIVATE_DOMAIN", content: "PRIVATE_TXT", proxied: false },
+                  { id: "PRIVATE_ID", modified_on: "1", type: "A", ttl: 60, proxied: false }
+                ],
                 total: 1
               };
             });
             const read = (tool, args = {}) => catalog.read(subject, { tool, owner: subject._id }, args);
+            const agent = require("../../services/mcp/chatgpt/store");
+            assert.equal(await read("chatgpt_status"), null);
+            const data = agent.initial();
+            data.tasks.push({ state: "draft", text: "PRIVATE_DRAFT", expires: Date.now() + 60000 });
+            const account = await agent.Account.create({
+              _id: subject._id,
+              enabled: false,
+              secret: require("../../services/secretCrypto").encrypt(JSON.stringify(data))
+            });
+            t.after(() => account.deleteOne());
+            assert.equal((await read("chatgpt_status")).pending, 1);
             const { items } = await read("cloudflare_zones");
             assert.equal(await read("dns_list", { zoneRef: "0".repeat(16) }), null);
             assert.equal(dns.mock.callCount(), 0);
+            const now = Date.now();
+            const local = "a".repeat(64);
+            t.mock.method(require("../../services/dockerInventory"), "snapshot", async () => ({
+              status: "online",
+              collectedAt: new Date(),
+              containers: [{ containerId: local }]
+            }));
+            t.mock.method(require("../../services/dockerObserve"), "history", async (req, id) => {
+              assert.equal(id, local);
+              return {
+                now: now / 1000,
+                stale: false,
+                samples: [{ at: now / 1000, avg: [0, 200] }],
+                events: [{ action: "oom", service: "PRIVATE_" }],
+                eventsLimited: false
+              };
+            });
+            const { createHash } = require("node:crypto");
+            const ref = (k, v) =>
+              createHash("sha256")
+                .update(k + ":" + v)
+                .digest("hex")
+                .slice(0, 16);
+            const reporter = await require("../../models/ClusterCapacityNode").create({
+              _id: "PRIVATE_mcp",
+              measuredAt: new Date(),
+              summary: { slo: { api: { samples: 0 } } }
+            });
+            t.after(() => reporter.deleteOne());
+            const item = await require("../../models/VpsNode").collection.insertOne({
+              environment: "test",
+              activeRegistration: true,
+              state: "active",
+              role: "app"
+            });
+            t.after(() => require("../../models/VpsNode").collection.deleteOne({ _id: item.insertedId }));
+            const manager = require("../../services/cloudflareManagerZones");
+            t.mock.method(manager, "summary", async () => {
+              throw Error("PRIVATE_");
+            });
+            t.mock.method(manager, "traffic", async () => ({ requests: 10, cachedRequests: 3 }));
+            const nginx = require("../../services/nginxManager");
+            t.mock.method(nginx, "snapshot", async () => ({ instances: [{ state: "active", config: "PRIVATE_" }] }));
+            t.mock.method(nginx, "httpsStatus", async () => ({
+              available: true,
+              items: [{ domain: "PRIVATE_", expiresAt: Math.floor(now / 1000) + 3 * 86400 }]
+            }));
+            const zoneArgs = { zoneRef: items[0].ref };
+            assert.equal(await read("dns_diagnostics", { zoneRef: "0".repeat(16) }), null);
+            assert.equal((await read("domain_health", zoneArgs)).active, null);
+            assert.equal((await read("cloudflare_traffic", zoneArgs)).hitPct, 30);
+            assert.equal((await read("ssl_certificates")).items[0].days, 2);
+            const { recordRef, version } = (await read("dns_diagnostics", zoneArgs)).items[0];
+            const draft = { ...zoneArgs, recordRef, version, ttl: 300 };
+            assert.equal((await read("dns_change_preview", draft)).before, 60);
+            assert.equal((await read("dns_change_preview", { ...draft, version: "0".repeat(16) })).state, "changed");
+            assert.equal(await read("dns_change_preview", { ...draft, url: "https://example.invalid" }), null);
+            const incident = await require("../../models/Incident").create({
+              fingerprint: "PRIVATE_1",
+              title: "PRIVATE_"
+            });
+            t.after(() => incident.deleteOne());
+            t.mock.method(require("../../services/storage"), "stats", async () => ({ files: 1, bytes: 500 }));
+            t.mock.method(require("../../services/moduleRegistry"), "snapshot", async () => ({
+              items: [{ id: "PRIVATE_", dependencies: [], version: "PRIVATE_" }],
+              summary: { degraded: 0 }
+            }));
+            t.mock.method(require("../../services/credentials"), "list", async () => ({ items: [], total: 0 }));
+            const attempt = { runId: 77, attempt: 2 };
+            const fixtures = {
+              incident_timeline: { incidentId: String(incident._id) },
+              github_pr_details: { number: 1 },
+              github_ci_diagnostics: attempt,
+              release_assessment: attempt,
+              deployment_timeline: attempt,
+              rollback_preview: attempt,
+              release_compare: { from: attempt, to: attempt },
+              recovery_preview: { store: "local" },
+              domain_health: zoneArgs,
+              cloudflare_traffic: zoneArgs,
+              dns_diagnostics: zoneArgs,
+              dns_change_preview: draft,
+              vps_maintenance_preview: { nodeRef: ref("node", item.insertedId) },
+              vps_capacity_forecast: { reporterRef: ref("capacity", reporter._id) },
+              docker_diagnostics: { containerRef: ref("local-container", local) }
+            };
+            assert.equal(
+              (await read("vps_maintenance_preview", fixtures.vps_maintenance_preview)).wouldDrainLast,
+              true
+            );
+            assert.equal((await read("docker_diagnostics", fixtures.docker_diagnostics)).oom, 1);
+            assert.equal(await read("docker_diagnostics", { containerRef: ref("docker", local.slice(0, 12)) }), null);
             for (const name of Object.keys(models)) {
               const result = await read(
                 name,
-                name === "dns_list"
-                  ? { zoneRef: items[0].ref }
-                  : name === "knowledge_fetch"
-                    ? { id: "ops:connect" }
-                    : {}
+                fixtures[name] ??
+                  (name === "deployment_verify"
+                    ? { runId: 77, attempt: 2 }
+                    : name === "dns_list"
+                      ? { zoneRef: items[0].ref }
+                      : name === "knowledge_fetch"
+                        ? { id: "ops:connect" }
+                        : {})
               );
               assert.ok(result, name);
               assert.doesNotMatch(
@@ -568,7 +1199,7 @@ for (const platform of [false, true])
                 /PRIVATE_|sensitive@|errors?Message|displayName|accessHash|bearer|sourceId|mcpc_/i
               );
             }
-            assert.equal(dns.mock.callCount(), 1);
+            assert.equal(dns.mock.callCount(), 6);
             const scoped = await register(owner, {
               name,
               redirectUri: callback,
@@ -579,6 +1210,19 @@ for (const platform of [false, true])
             const token = await issue(owner, scoped.payload.data);
             const sdk = await connect(endpoint, token.access_token);
             try {
+              const appUri = "ui://quangit/task_summary.html";
+              const tool = (await sdk.listTools()).tools.find(x => x.name === "task_summary");
+              assert.equal(tool._meta.ui.resourceUri, appUri);
+              assert.deepEqual(
+                (await sdk.listResources()).resources.map(x => x.uri),
+                [appUri]
+              );
+              const view = (await sdk.readResource({ uri: appUri })).contents[0];
+              assert.equal(view.mimeType, "text/html;profile=mcp-app");
+              assert.match(view.text, /ui\/initialize/);
+              assert.doesNotMatch(view.text, /PRIVATE_|auth_token|mcpc_/);
+              await assert.rejects(sdk.readResource({ uri: "ui://quangit/food_order_summary.html" }));
+              await assert.rejects(sdk.readResource({ uri: "ismd5://guides/connect" }));
               const tasks = await sdk.callTool({ name: "task_list", arguments: { limit: 3 } });
               assert.equal(tasks.structuredContent.items[0].taskId, taskId);
               assert.equal((await sdk.callTool({ name: "task_summary", arguments: {} })).structuredContent.active, 1);
@@ -798,6 +1442,12 @@ for (const platform of [false, true])
             assert.equal(list.length, 2);
             assert.deepEqual((await owner.call()).payload.data.extensions, []);
             const extension = { id, name: "runtime", revision: list[0].revision };
+            const preview = () => operator.call("/extensions/preview", "POST", extension);
+            const inspected = await preview();
+            assert.equal(inspected.status, 200);
+            assert.equal(inspected.payload.data.report.projection, "health");
+            assert.doesNotMatch(JSON.stringify(inspected.payload), /HIDDEN|digest|settings/);
+            assert.equal((await owner.call("/extensions/preview", "POST", extension)).status, 403);
             const data = { name, redirectUri: callback, tool: "addon_report", extension };
             assert.equal((await register(owner, data)).status, 403);
             assert.equal(
@@ -833,7 +1483,9 @@ for (const platform of [false, true])
             }
             await Addon.updateOne({ _id: id }, { $set: { "health.quarantinedAt": new Date() } });
             assert.deepEqual((await operator.call()).payload.data.extensions, []);
+            assert.equal((await preview()).status, 409);
             await Addon.updateOne({ _id: id }, { $set: { "health.quarantinedAt": null, digest: "b".repeat(64) } });
+            assert.equal((await preview()).status, 409);
             assert.equal((await operator.call("/clients/" + app.id + "/diagnostics")).payload.data.ready, false);
             assert.equal((await register(operator, data)).status, 409);
             await Addon.updateOne({ _id: id }, { $set: { digest } });
@@ -1442,6 +2094,18 @@ for (const platform of [false, true])
         await toggle(true);
         assert.equal((await call(reconnect.access_token, "tools/list")).status, 401);
         assert.equal((await decide(operator, pending.request, true)).status, 404);
+        const activeBeforeHalt = await issue(operator, monitor);
+        const stop = async action => {
+          const { revision, operationsRevision } = (await operator.call()).payload.data;
+          return operator.call("/control", "PUT", { action, revision, operationsRevision });
+        };
+        assert.equal((await stop("haltAll")).status, 200);
+        assert.equal((await call(activeBeforeHalt.access_token, "tools/list")).status, 401);
+        assert.equal((await operator.call()).payload.data.halted, true);
+        assert.equal((await stop("releaseHalt")).status, 200);
+        assert.equal((await operator.call()).payload.data.enabled, false);
+        await toggle(true);
+        assert.equal((await call(activeBeforeHalt.access_token, "tools/list")).status, 401);
         const finalGrant = await issue(operator, monitor);
         const privateView = await operator.call();
         assert.equal(privateView.status, 200);

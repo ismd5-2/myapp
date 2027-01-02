@@ -1,5 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { EventEmitter } = require("node:events");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
@@ -212,4 +213,109 @@ test("toast lifecycle keeps safe text, pauses timers, dismisses and follows nati
   assert.equal(second.isConnected, false);
   for (let i = 0; i < 8; i++) app.toast(String(i));
   assert.equal(body.firstElementChild.childElementCount, 5);
+});
+
+function updateClient(t, fetch) {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const window = Object.assign(new EventTarget(), { App: { pauseForUpdate: t.mock.fn() }, fetch });
+  const document = Object.assign(new EventTarget(), { hidden: false });
+  vm.runInNewContext(source, { window, App: window.App, document, setTimeout, clearTimeout, fetch, AbortController });
+  const socket = new EventEmitter();
+  socket.connected = false;
+  const tick = async ms => {
+    t.mock.timers.tick(ms);
+    await new Promise(resolve => setImmediate(resolve));
+  };
+  return { window, document, socket, tick, app: window.App };
+}
+
+test("production status stays on the socket during startup, resume and reconnect", async t => {
+  const fetch = t.mock.fn();
+  const { window, document, socket, tick, app } = updateClient(t, fetch);
+  await tick(60000);
+  app.productionUpdate.attach(socket);
+  await tick(60000);
+  socket.connected = true;
+  socket.emit("connect");
+  socket.emit("release:update", false);
+  window.dispatchEvent(new Event("online"));
+  window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
+  document.dispatchEvent(new Event("visibilitychange"));
+  await tick(60000);
+  socket.connected = false;
+  socket.emit("disconnect");
+  await tick(499);
+  socket.connected = true;
+  socket.emit("connect");
+  await tick(60000);
+  assert.equal(fetch.mock.callCount(), 0);
+});
+
+test("failed Socket.IO connections share one HTTP retry schedule and pause in hidden tabs", async t => {
+  const fetch = t.mock.fn(async () => ({ ok: false }));
+  const { socket, document, tick, app } = updateClient(t, fetch);
+  app.productionUpdate.attach(socket);
+  socket.emit("connect_error");
+  await tick(500);
+  assert.equal(fetch.mock.calls[0].arguments[0], "/api/system/native-status");
+  socket.emit("connect_error");
+  await tick(14999);
+  assert.equal(fetch.mock.callCount(), 1);
+  await tick(1);
+  await tick(29999);
+  assert.equal(fetch.mock.callCount(), 2);
+  await tick(1);
+  assert.equal(fetch.mock.callCount(), 3);
+  document.hidden = true;
+  document.dispatchEvent(new Event("visibilitychange"));
+  await tick(120000);
+  assert.equal(fetch.mock.callCount(), 3);
+  document.hidden = false;
+  document.dispatchEvent(new Event("visibilitychange"));
+  await tick(100);
+  assert.equal(fetch.mock.callCount(), 4);
+});
+
+test("reconnect cancels pending HTTP and ignores a stale update even after another disconnect", async t => {
+  const response = Promise.withResolvers();
+  const fetch = t.mock.fn(async () => ({ ok: false }));
+  fetch.mock.mockImplementationOnce(() => response.promise);
+  const { socket, window, tick, app } = updateClient(t, fetch);
+  app.productionUpdate.attach(socket);
+  socket.emit("disconnect");
+  await tick(500);
+  window.dispatchEvent(new Event("online"));
+  await tick(100);
+  assert.equal(fetch.mock.callCount(), 1);
+  const { signal } = fetch.mock.calls[0].arguments[1];
+  assert.equal(signal.aborted, false);
+  socket.connected = true;
+  socket.emit("connect");
+  assert.equal(signal.aborted, true);
+  socket.emit("release:update", false);
+  socket.connected = false;
+  socket.emit("disconnect");
+  response.resolve({ ok: true, json: async () => ({ data: { productionUpdate: true } }) });
+  await tick(0);
+  assert.equal(app.pauseForUpdate.mock.callCount(), 0);
+  await tick(500);
+  assert.equal(fetch.mock.callCount(), 2);
+});
+
+test("emergency admin login stays exempt from disconnected status requests", async t => {
+  const fetch = t.mock.fn();
+  const { socket, tick, app } = updateClient(t, fetch);
+  app.productionUpdate.attach(socket);
+  socket.emit("release:update", false, { adminLogin: true });
+  socket.emit("disconnect");
+  await tick(60000);
+  assert.equal(fetch.mock.callCount(), 0);
+});
+
+test("missing Socket.IO script enables the visible tab fallback", async t => {
+  const fetch = t.mock.fn(async () => ({ ok: false }));
+  const { tick, app } = updateClient(t, fetch);
+  app.productionUpdate.attach(null);
+  await tick(500);
+  assert.equal(fetch.mock.callCount(), 1);
 });

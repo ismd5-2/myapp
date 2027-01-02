@@ -26,6 +26,8 @@
       const form = card.querySelector("form");
       const input = card.querySelector("input");
       const results = card.querySelector("[data-results]");
+      input.setAttribute("aria-label", t("Tên miền hoặc URL", "Domain or URL"));
+      results.setAttribute("aria-live", "polite");
       const call = async (id, body) =>
         (await App.request("/api/addons/domain-network/" + id, { method: "POST", body })).data;
       const result = (title, value, ok = true) => {
@@ -104,7 +106,16 @@
           "redirect-tester"
         ].map(id => ({
           id,
-          name: [id, id],
+          name: {
+            "domain-dns": ["Tên miền & DNS", "Domain & DNS"],
+            "ssl-checker": ["Chứng chỉ SSL", "SSL certificate"],
+            "ip-lookup": ["Tra cứu IP", "IP lookup"],
+            "ping-tcp": ["Ping TCP", "Ping TCP"],
+            "http-status": ["Trạng thái HTTP", "HTTP status"],
+            "http-headers": ["HTTP Headers", "HTTP Headers"],
+            "port-checker": ["Kiểm tra cổng", "Port check"],
+            "redirect-tester": ["Chuyển hướng", "Redirects"]
+          }[id],
           assets: ["components/domain-dns/assets/internet-tools.js"],
           global: "InternetTools",
           args: [id],
@@ -119,9 +130,9 @@
         }
       ]
     });
-  if (window.CompositeUtility) return start();
+  if (window.CompositeUtility?.layout === 2) return start();
   const script = document.createElement("script");
-  script.src = "/api/addons/domain-network/assets/assets/composite-ui.js";
+  script.src = "/api/addons/domain-network/assets/assets/composite-ui.js?v=2";
   script.defer = true;
   script.addEventListener("load", start, { once: true });
   document.head.append(script);

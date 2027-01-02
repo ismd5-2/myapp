@@ -4,6 +4,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const AppError = require("./appError");
 const control = require("./backupControl");
+const siteTime = require("./siteTime");
 
 function category(reason) {
   if (typeof reason !== "string") return "other";
@@ -17,11 +18,7 @@ function category(reason) {
 
 function filters({ origin = "", sha = "", since = "", until = "" } = {}) {
   const day = value =>
-    typeof value === "string" &&
-    (!value ||
-      (/^\d{4}-\d\d-\d\d$/.test(value) &&
-        Number.isFinite(Date.parse(value)) &&
-        new Date(value).toISOString().slice(0, 10) === value));
+    typeof value === "string" && (!value || (/^\d{4}-\d\d-\d\d$/.test(value) && siteTime.addDays(value, 0) === value));
   if (
     !["", "manual", "scheduled", "release", "recovery", "import", "other"].includes(origin) ||
     typeof sha !== "string" ||
@@ -31,7 +28,7 @@ function filters({ origin = "", sha = "", since = "", until = "" } = {}) {
     (since && until && since > until)
   )
     throw new AppError(400, "errors.validation");
-  return { origin, sha: sha.toLowerCase(), since, until };
+  return { origin, sha: sha.toLowerCase(), since, until, timeZone: siteTime.settings().timeZone };
 }
 
 async function metadata(directory, id) {
@@ -57,13 +54,16 @@ async function metadata(directory, id) {
   };
 }
 
+function matchesDay(value, { since, until, timeZone }) {
+  if (!since && !until) return true;
+  const day = siteTime.localInput(value, timeZone).slice(0, 10);
+  return !!day && (!since || day >= since) && (!until || day <= until);
+}
+
 function matches(item, filter) {
   if (!filter) return true;
-  const date = Date.parse(item.createdAt);
-  const day = Number.isFinite(date) ? new Date(date).toISOString().slice(0, 10) : null;
   return (
-    (!filter.since || (day && day >= filter.since)) &&
-    (!filter.until || (day && day <= filter.until)) &&
+    matchesDay(item.createdAt, filter) &&
     (!filter.sha || item.releaseSha?.startsWith(filter.sha)) &&
     (!filter.origin || filter.origin === item.origin)
   );
@@ -81,4 +81,4 @@ async function evidence(id) {
     recoveryReady: receipt.result.recoveryReady === true && intact
   };
 }
-module.exports = { filters, category, metadata, matches, evidence };
+module.exports = { filters, category, metadata, matches, matchesDay, evidence };

@@ -122,6 +122,9 @@ test(
     started = true;
     const initial = host("start", start([]));
     assert.equal(initial.status, "ready");
+    // Readiness can succeed even if MongoDB rejected other connections during startup.
+    const mongoLog = execute("docker", ["logs", "ismd5-stage-" + id + "-mongo"], { maxBuffer: 2 * 1024 * 1024 });
+    assert.ok(!/Thread creation failed|pthread_create failed/i.test(mongoLog), "MongoDB ran out of worker threads");
     assert.equal(execute("docker", ["port", stageName]), "");
     assert.equal(
       execute("docker", ["network", "inspect", "ismd5-stage-" + id + "-net", "--format", "{{.Internal}}"]),

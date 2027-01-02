@@ -576,7 +576,11 @@ window.renderUrlBlocklist = panel => {
       ["metric_total", counts.total, capacityLabel(capacity)],
       ["metric_active", counts.active, t("dashboard_rule_breakdown", counts)],
       ["metric_auto", counts.automatic, t("dashboard_manual", counts)],
-      ["metric_today", stats?.value ?? t("stats_" + (stats?.state ?? "loading")), getLayer("system") + " · UTC"],
+      [
+        "metric_today",
+        stats?.value ?? t("stats_" + (stats?.state ?? "loading")),
+        getLayer("system") + (stats?.zone ? " · " + stats.zone : "")
+      ],
       [
         "metric_quarantine",
         data.quarantine.state === "ready" ? data.quarantine.count : t("stats_unavailable"),
@@ -649,17 +653,31 @@ window.renderUrlBlocklist = panel => {
     const host = hostFilter.value;
     const period = statsRange.value;
     clearChart();
-    statsTitle.textContent = t(period === "7d" ? "stats_seven_days" : "stats_24_hours");
+    const title = t(period === "7d" ? "stats_seven_days" : "stats_24_hours");
+    statsTitle.textContent = title;
     statsSources.replaceChildren();
     statsValues.hidden = true;
     statsMessage.textContent = t("stats_loading");
     try {
-      const stats = await request("/stats?" + new URLSearchParams({ host, period }), "GET", undefined, signal);
+      const stats = await request(
+        "/stats?" + new URLSearchParams({ host, period, calendar: "site" }),
+        "GET",
+        undefined,
+        signal
+      );
       if (signal.aborted) return;
       const system = stats.system;
+      const dayZone = stats.dailyTimeZone || "UTC";
+      const zone = period === "7d" ? dayZone : App.siteTime.settings().timeZone;
+      statsTitle.textContent = title + " · " + zone;
       const latestDay = system.series?.at(-1);
       const today = latestDay?.sampled ? latestDay : null;
-      blockedToday = { host, state: system.state === "observed" ? "empty" : system.state, value: today?.count };
+      blockedToday = {
+        host,
+        zone: dayZone,
+        state: system.state === "observed" ? "empty" : system.state,
+        value: today?.count
+      };
       if (activeView === "summary") renderOverview();
       const range = period === "7d" ? "series" : "hourly";
       const sources = { system, ...stats.edgeSeries };
@@ -710,15 +728,12 @@ window.renderUrlBlocklist = panel => {
         statsSources.append(item);
       }
       statsMessage.textContent = today
-        ? t("stats_today", { count: formatCount(today.count) })
+        ? t("stats_today", { count: formatCount(today.count) }) + " · " + dayZone
         : t("stats_" + blockedToday.state);
       const active = layers.filter(layer => sources[layer]?.[range]?.some(point => point.sampled));
       if (!active.length) return;
-      const labels = new Intl.DateTimeFormat(document.documentElement.lang || "vi", {
-        timeZone: "UTC",
-        ...(period === "24h" ? { hour: "2-digit", hourCycle: "h23" } : { month: "short", day: "numeric" })
-      });
-      const points = sources[active[0]][range].map(point => labels.format(new Date(point.hour || point.day)));
+      const buckets = sources[active[0]][range];
+      const points = buckets.map(point => (point.hour ? time(point.hour) : App.siteTime.formatDate(point.day)));
       const series = active.map(layer => ({
         name: getLayer(layer),
         data: sources[layer][range].map(point => (point.sampled ? point.count : null)),
@@ -726,7 +741,8 @@ window.renderUrlBlocklist = panel => {
       }));
       const table = node("table", "", "table table-sm mb-0");
       const heading = table.createTHead().insertRow();
-      for (const label of [t("stats_bucket"), ...series.map(item => item.name)]) heading.append(node("th", label));
+      for (const label of [t("stats_bucket") + " · " + zone, ...series.map(item => item.name)])
+        heading.append(node("th", label));
       const rows = table.createTBody();
       points.forEach((point, index) => {
         const row = rows.insertRow();
@@ -747,7 +763,12 @@ window.renderUrlBlocklist = panel => {
       if (!window.ApexCharts) return;
       const compact = statsPlot.clientWidth < 420;
       const labelInterval = period === "24h" ? (compact ? 8 : 4) : compact ? 3 : 1;
-      const ticks = new Set(points.filter((_, index) => index % labelInterval === 0 || index === points.length - 1));
+      const ticks = new Map();
+      points.forEach((label, index) => {
+        if (index % labelInterval === 0 || index === points.length - 1) {
+          ticks.set(label, buckets[index].hour ? App.siteTime.formatTime(buckets[index].hour) : label);
+        }
+      });
       const chart = new window.ApexCharts(statsPlot, {
         chart: {
           type: "line",
@@ -771,7 +792,7 @@ window.renderUrlBlocklist = panel => {
         series,
         xaxis: {
           categories: points,
-          labels: { rotate: 0, hideOverlappingLabels: true, formatter: label => (ticks.has(label) ? label : "") }
+          labels: { rotate: 0, hideOverlappingLabels: true, formatter: label => ticks.get(label) || "" }
         },
         yaxis: { min: 0, forceNiceScale: true, labels: { formatter: value => formatCount(Math.round(value)) } },
         tooltip: {
@@ -1040,10 +1061,7 @@ window.renderUrlBlocklist = panel => {
   }
 
   function expiration(value) {
-    const date = value && new Date(value);
-    return date && !Number.isNaN(date.getTime())
-      ? new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
-      : "";
+    return App.siteTime.localInput(value);
   }
 
   function expirationInput(value) {
@@ -1115,7 +1133,7 @@ window.renderUrlBlocklist = panel => {
           action: action.value,
           ...(action.value === "layers" ? { layers: layers.filter((_, index) => layerBoxes[index].checked) } : {}),
           ...(action.value === "expiration"
-            ? { expiresAt: expiration.value ? new Date(expiration.value).toISOString() : null }
+            ? { expiresAt: expiration.value ? App.siteTime.inputISO(expiration.value) : null }
             : {})
         };
         const plan = await request("/bulk/preview", "POST", input);
@@ -1296,7 +1314,7 @@ window.renderUrlBlocklist = panel => {
             expiresAt: expires.value
               ? expires.value === originalExpiration
                 ? rule?.expiresAt
-                : new Date(expires.value).toISOString()
+                : App.siteTime.inputISO(expires.value)
               : null
           }
         : {})

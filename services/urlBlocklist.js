@@ -5,23 +5,21 @@ const Delivery = require("../models/UrlBlocklistDelivery");
 const AppError = require("./appError");
 const audit = require("./audit");
 const cache = require("./cache");
-const config = require("./config");
 const logger = require("./logger");
 const lock = require("./operationLock");
 const matcher = require("./urlBlocklistMatcher");
-const regex = require("./urlBlocklistRegex");
 const revisions = require("./urlBlocklistRevision");
 const signals = require("./urlBlocklistSignals");
 const listing = require("./urlBlocklistListing");
-const transfer = require("./urlBlocklistTransfer");
 const statistics = require("./urlBlocklistStats");
+const statsWindow = require("./urlBlocklistWindow");
+const siteTime = require("./siteTime");
 const edgeStatistics = require("./urlBlocklistEdgeStats");
 const capacity = require("./urlBlocklistCapacity");
 const history = require("./urlBlocklistHistory");
 const expiry = require("./urlBlocklistExpiry");
 const healthIncidents = require("./urlBlocklistHealthIncidents");
 const fleet = require("./urlBlocklistFleet");
-const flags = require("./featureFlags");
 const edge = require("./urlBlocklistEdge");
 const cloudflareDelivery = require("./urlBlocklistCloudflare");
 const nginxDelivery = require("./urlBlocklistNginx");
@@ -35,6 +33,22 @@ const User = require("../models/User");
 const CoreJob = require("../models/CoreJob");
 const ManagementNode = require("../models/ManagementNode");
 const cfConnection = require("./cloudflareDefense");
+const {
+  initialRules,
+  managedHosts,
+  extract,
+  invalid,
+  ruleInput,
+  assertLayerCapability,
+  validate,
+  advancedPolicyEnabled,
+  configuredSwitch,
+  edgeReviewEnabled,
+  assertWhitelist
+} = require("./urlBlocklistRules");
+const createBulk = require("./urlBlocklistBulk");
+const createPolicy = require("./urlBlocklistPolicy");
+const createProviderActions = require("./urlBlocklistProviderActions");
 
 let automatedHosts = new Map();
 let hasAutomationWork = false;
@@ -49,7 +63,6 @@ let transitionCursor = 0;
 
 const namespace = "security-url-blocklist";
 const snapshotNamespace = "security-url-blocklist-snapshots";
-const sampleId = "xmlrpc-example";
 const empty = { _id: 0, rules: [] };
 let required = false;
 let verified = -1;
@@ -67,133 +80,6 @@ let nextOfflineAutomation = 0;
 let nextExpiryAt = Infinity;
 let healthSample;
 let healthPending;
-
-function configuredSwitch(environment, key) {
-  const value = process.env[environment];
-  return value === undefined ? flags.enabled("url_blocklist." + key) : value === "true";
-}
-
-const advancedPolicyEnabled = () => configuredSwitch("URL_BLOCKLIST_V2_POLICY", "advanced_policy");
-const edgeReviewEnabled = () => configuredSwitch("URL_BLOCKLIST_V2_EDGE_RECONCILE", "edge_reconciliation");
-
-function managedHosts() {
-  const hosts = new Set();
-  for (const value of [config.get("site_url"), process.env.APP_URL]) {
-    try {
-      const url = new URL(value);
-      const host = matcher.hostname(url.hostname);
-      if (["http:", "https:"].includes(url.protocol) && host) hosts.add(host);
-    } catch {}
-  }
-  return [...hosts].sort();
-}
-
-function initialRules() {
-  const [host] = managedHosts();
-  return host
-    ? [{ id: sampleId, host, path: "/xmlrpc.php", method: "*", layers: ["system"], note: "", enabled: false }]
-    : [];
-}
-
-function extract(raw, selected, preview = false, matchType) {
-  if (matchType === "regex" && !preview) {
-    if (!matcher.validRulePath(raw, matchType)) invalid();
-    if (!managedHosts().includes(selected)) throw new AppError(400, "url_blocklist.host_invalid");
-    return { host: selected, path: raw };
-  }
-  if (typeof raw !== "string" || raw.length > 2048 || /[\u0000-\u0020\u007f\\#]/.test(raw)) invalid();
-  let host = selected || "";
-  let path = raw;
-  if (!raw.startsWith("/")) {
-    // Split the authority without WHATWG URL dot-segment or percent normalization.
-    const full = /^https?:\/\/([^/?#]+)([/?][^#]*)?$/i.exec(raw);
-    if (!full) invalid();
-    const authority = matcher.hostname(full[1]);
-    if (!authority || (host && authority !== host)) invalid();
-    host = authority;
-    path = full[2]?.startsWith("?") ? "/" + full[2] : full[2] || "/";
-  }
-  if (!managedHosts().includes(host)) throw new AppError(400, "url_blocklist.host_invalid");
-  if (preview) {
-    path = matcher.requestPath(path);
-    if (!path.startsWith("/") || path.startsWith("//") || path.length > 1024) invalid();
-  } else if (!matcher.validRulePath(path, matchType)) invalid();
-  return { host, path };
-}
-
-function invalid() {
-  throw new AppError(400, "errors.validation");
-}
-
-function ruleInput(input, id) {
-  const { matchType = "exact", caseSensitive = true, expiresAt = null } = input;
-  const { host, path } = extract(input.path, input.host, false, matchType);
-  const method = input.method ?? "*";
-  const layers = input.layers ?? ["system"];
-  const note = input.note ?? "";
-  const enabled = input.enabled ?? false;
-  if (
-    !matcher.methods.includes(method) ||
-    !Array.isArray(layers) ||
-    layers.length < 1 ||
-    new Set(layers).size !== layers.length ||
-    layers.some(layer => !matcher.layers.includes(layer)) ||
-    typeof note !== "string" ||
-    note.length > 500 ||
-    typeof enabled !== "boolean" ||
-    typeof caseSensitive !== "boolean" ||
-    (expiresAt !== null &&
-      (typeof expiresAt !== "string" ||
-        !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/.test(expiresAt) ||
-        !Number.isFinite(Date.parse(expiresAt))))
-  )
-    invalid();
-  return {
-    id,
-    host,
-    path,
-    method,
-    layers: matcher.layers.filter(layer => layers.includes(layer)),
-    note,
-    enabled,
-    ...(matchType !== "exact" ? { matchType } : {}),
-    ...(caseSensitive === false ? { caseSensitive } : {}),
-    ...(expiresAt ? { expiresAt: new Date(expiresAt) } : {})
-  };
-}
-
-function assertLayerCapability(rule) {
-  if (!matcher.edgeCompatible(rule) && rule.layers.some(layer => layer !== "system"))
-    throw new AppError(400, "url_blocklist.unsupported_edge_rule");
-}
-
-function ruleIndex(hosts) {
-  const paths = new Map();
-  const folded = new Map();
-  const overlaps = (methods, method) => methods?.has("*") || methods?.has(method) || (method === "*" && methods?.size);
-  return rule => {
-    if (matcher.protectedRule(rule)) throw new AppError(400, "url_blocklist.protected");
-    assertLayerCapability(rule);
-    if (rule.enabled && !hosts.includes(rule.host)) throw new AppError(400, "url_blocklist.host_invalid");
-    const key = rule.host + ":" + rule.path;
-    const foldKey = rule.host + ":" + (rule.matchType || "exact") + ":" + rule.path.toLowerCase();
-    const seen = paths.get(key) || new Set();
-    const bucket = rule.caseSensitive === false ? folded.get(foldKey) || new Set() : null;
-    if (overlaps(seen, rule.method) || overlaps(bucket, rule.method)) throw new AppError(409, "url_blocklist.overlap");
-    seen.add(rule.method);
-    paths.set(key, seen);
-    if (bucket) {
-      bucket.add(rule.method);
-      folded.set(foldKey, bucket);
-    }
-  };
-}
-
-function validate(rules, limits) {
-  if (!regex.withinLimits(rules)) throw new AppError(409, "url_blocklist.regex_limit");
-  capacity.validate(rules, limits);
-  rules.forEach(ruleIndex(managedHosts()));
-}
 
 async function head() {
   return (await Snapshot.findOne().sort({ _id: -1 }).lean().maxTimeMS(1500)) || { ...empty, rules: initialRules() };
@@ -548,12 +434,18 @@ async function stats(query) {
   if (!["7d", "24h"].includes(period)) invalid();
   const now = Date.now();
   const hosts = query.host ? [query.host] : managedHosts();
+  const window = statsWindow(now, period, query.calendar === "site" ? siteTime.settings().timeZone : "UTC");
   const [report, cloudflare, nginx] = await Promise.all([
-    statistics.overview(query.host || "", now, period),
-    edgeStatistics.cloudflare(hosts, now, period),
-    edgeStatistics.nginx(hosts, now, period)
+    statistics.overview(query.host || "", now, period, window),
+    edgeStatistics.cloudflare(hosts, now, period, window),
+    edgeStatistics.nginx(hosts, now, period, window)
   ]);
-  return { ...report, edge: { nginx: nginx.state, cloudflare: cloudflare.state }, edgeSeries: { nginx, cloudflare } };
+  return {
+    ...report,
+    dailyTimeZone: window.timezone,
+    edge: { nginx: nginx.state, cloudflare: cloudflare.state },
+    edgeSeries: { nginx, cloudflare }
+  };
 }
 
 async function revisionDiff(revision) {
@@ -1040,529 +932,6 @@ async function publish(req, action, id) {
   notify(result.revision);
   void tickAutomation();
   return result;
-}
-
-async function prepareBatch(user, current, input) {
-  ensureWriter(user);
-  const { action, ids, confirmedEdgeOnly } = input;
-  if (
-    !["enable", "disable", "remove", "layers", "expiration"].includes(action) ||
-    !Array.isArray(ids) ||
-    !ids.length ||
-    ids.some(id => typeof id !== "string" || !/^(?:xmlrpc-example|[0-9a-f-]{36})$/i.test(id)) ||
-    new Set(ids).size !== ids.length
-  )
-    invalid();
-  const selected = new Set(ids);
-  const before = current.rules.filter(rule => selected.has(rule.id));
-  if (ids.length !== before.length) throw new AppError(404, "errors.not_found");
-  const after =
-    action === "remove"
-      ? []
-      : before.map(rule => ({
-          ...ruleInput(
-            {
-              ...rule,
-              expiresAt: rule.expiresAt?.toISOString(),
-              ...(action === "enable" || action === "disable" ? { enabled: action === "enable" } : {}),
-              ...(action === "layers" ? { layers: input.layers } : {}),
-              ...(action === "expiration" ? { expiresAt: input.expiresAt } : {})
-            },
-            rule.id
-          ),
-          source: rule.source,
-          reason: rule.reason
-        }));
-  if (
-    (action === "layers" && !Array.isArray(input.layers)) ||
-    (action === "expiration" && input.expiresAt === undefined)
-  )
-    invalid();
-  const byId = new Map(after.map(rule => [rule.id, rule]));
-  const rules = current.rules.flatMap(rule =>
-    selected.has(rule.id) ? (byId.has(rule.id) ? [byId.get(rule.id)] : []) : [rule]
-  );
-  validate(rules, current.capacity);
-  const exclusions = new Set(current.exclusions || []);
-  const targets = new Map();
-  let requiresEdgeConfirmation = false;
-  for (const rule of [...before, ...after]) {
-    if (!rule.enabled) continue;
-    const settings = current.automation?.find(item => item.host === rule.host);
-    if (rule.layers.includes("nginx")) {
-      if (!settings?.nginx?.length) throw new AppError(409, "url_blocklist.configure_edge_first");
-      for (const target of settings.nginx) targets.set("nginx:" + target, { layer: "nginx", target });
-    }
-    if (rule.layers.includes("cloudflare") && !settings?.zone)
-      throw new AppError(409, "url_blocklist.configure_edge_first");
-  }
-  for (const rule of after) {
-    if (rule.enabled && !rule.layers.includes("system")) requiresEdgeConfirmation = true;
-  }
-  for (const rule of before) {
-    if (rule.source === "automatic" && !byId.get(rule.id)?.enabled) exclusions.add(automation.signature(rule));
-  }
-  if (exclusions.size > 1000) throw new AppError(409, "url_blocklist.exclusions_limit");
-  for (const target of targets.values()) await authorizeTarget(user, target);
-  const holds = automation.transitionHolds(current.rules, rules, current.holds, user._id);
-  for (const rule of automation.effectiveRules(rules, holds)) assertLayerCapability(rule);
-  return { rules, before, after, holds, exclusions: [...exclusions], requiresEdgeConfirmation, confirmedEdgeOnly };
-}
-
-async function batch(req, commit) {
-  const input = req.body || {};
-  const { revision } = input;
-  if (!Number.isSafeInteger(revision) || revision < 0) invalid();
-  const execute = async guard => {
-    const current = await head();
-    if (current._id !== revision) throw new AppError(409, "errors.conflict");
-    const plan = await prepareBatch(req.user, current, input);
-    if (!commit) {
-      await assertV2Write(current, { ...plan, whitelist: current.whitelist, capacity: current.capacity });
-      assertWhitelist(automation.effectiveRules(plan.rules, plan.holds), current.whitelist);
-      return {
-        revision,
-        items: plan.before.map(rule => ({ before: rule, after: plan.after.find(next => next.id === rule.id) || null })),
-        requiresEdgeConfirmation: plan.requiresEdgeConfirmation
-      };
-    }
-    if (input.confirmed !== true) invalid();
-    if (plan.requiresEdgeConfirmation && plan.confirmedEdgeOnly !== true)
-      throw new AppError(409, "url_blocklist.confirm_edge_only");
-    const action = "security.url_blocklist_bulk_" + input.action;
-    return snapshotCommit(
-      req,
-      current,
-      { rules: plan.rules, holds: plan.holds, exclusions: plan.exclusions, action, automation: current.automation },
-      {
-        action,
-        resource: "url-blocklist",
-        target: "batch",
-        before: plan.before,
-        after: plan.after,
-        metadata: { revision: revision + 1 }
-      },
-      guard
-    );
-  };
-  if (!commit) return execute();
-  const result = await systemTasks.observe(
-    {
-      kind: "security.url_blocklist.sync",
-      title: "URL Blocklist",
-      actor: req.user._id,
-      metadata: { operation: "bulk", revision }
-    },
-    () => withPublishLock(execute)
-  );
-  notify(result.revision);
-  void tickAutomation();
-  return result;
-}
-
-async function importRules(req, commit) {
-  ensureWriter(req.user);
-  const input = req.body || {};
-  const { revision } = input;
-  if (!Number.isSafeInteger(revision) || revision < 0 || (commit && input.confirmed !== true)) invalid();
-  const { rows, errors } = transfer.decode(input);
-  const execute = async guard => {
-    const current = await head();
-    if (current._id !== revision) throw new AppError(409, "errors.conflict");
-    const rules = [...current.rules];
-    const hosts = managedHosts();
-    const addToIndex = ruleIndex(hosts);
-    rules.forEach(addToIndex);
-    const limits = capacity.report(rules, current.capacity, hosts);
-    const byHost = new Map(limits.hosts.map(row => [row.host, row]));
-    const imported = [];
-    const invalidRows = new Set(errors.map(item => item.row));
-    const issues = [...errors];
-    for (const { row, value } of rows) {
-      if (invalidRows.has(row)) continue;
-      try {
-        const rule = ruleInput(value, commit ? crypto.randomUUID() : "import-" + row);
-        const quota = byHost.get(rule.host);
-        if (
-          (limits.total.limit !== null && limits.total.used >= limits.total.limit) ||
-          (quota.limit !== null && quota.used >= quota.limit)
-        )
-          throw new AppError(409, "url_blocklist.capacity_exhausted");
-        if (rule.enabled) {
-          const settings = current.automation?.find(item => item.host === rule.host);
-          if (
-            (rule.layers.includes("nginx") && !settings?.nginx?.length) ||
-            (rule.layers.includes("cloudflare") && !settings?.zone)
-          )
-            throw new AppError(409, "url_blocklist.configure_edge_first");
-          if (rule.layers.includes("nginx"))
-            for (const target of settings.nginx) await authorizeTarget(req.user, { layer: "nginx", target });
-        }
-        addToIndex(rule);
-        quota.used++;
-        limits.total.used++;
-        rules.push(rule);
-        imported.push({ row, rule });
-      } catch (error) {
-        if (!(error instanceof AppError)) throw error;
-        issues.push({ row, error: error.i18nKey });
-      }
-    }
-    const requiresEdgeConfirmation = imported.some(({ rule }) => rule.enabled && !rule.layers.includes("system"));
-    if (!commit) {
-      if (!issues.length) {
-        assertWhitelist(automation.effectiveRules(rules, current.holds), current.whitelist);
-        await assertV2Write(current, { rules, whitelist: current.whitelist, capacity: current.capacity });
-      }
-      return { revision, items: imported, errors: issues, requiresEdgeConfirmation };
-    }
-    if (issues.length) invalid();
-    if (requiresEdgeConfirmation && input.confirmedEdgeOnly !== true)
-      throw new AppError(409, "url_blocklist.confirm_edge_only");
-    const action = "security.url_blocklist_import";
-    return snapshotCommit(
-      req,
-      current,
-      { rules, action, holds: current.holds, exclusions: current.exclusions, automation: current.automation },
-      {
-        action,
-        resource: "url-blocklist",
-        target: "import",
-        after: imported.map(item => item.rule),
-        metadata: { revision: revision + 1 }
-      },
-      guard
-    );
-  };
-  if (!commit) return execute();
-  const result = await systemTasks.observe(
-    {
-      kind: "security.url_blocklist.sync",
-      title: "URL Blocklist",
-      actor: req.user._id,
-      metadata: { operation: "import", revision }
-    },
-    () => withPublishLock(execute)
-  );
-  notify(result.revision);
-  void tickAutomation();
-  return result;
-}
-
-async function exportRules(query) {
-  const current = await head();
-  if (query.revision !== undefined && query.revision !== String(current._id))
-    throw new AppError(409, "errors.conflict");
-  const filters = {
-    host: query.host,
-    layer: query.layer,
-    state: query.state,
-    q: query.q,
-    sort: query.sort,
-    direction: query.direction
-  };
-  const pages = [];
-  for (let start = 0; start < Math.max(1, current.rules.length); start += 100)
-    pages.push(...listing.list(current, { ...filters, start, limit: 100 }).data);
-  const ids = query.ids === undefined ? null : typeof query.ids === "string" ? new Set(query.ids.split(",")) : null;
-  if (query.ids !== undefined && !ids) invalid();
-  return {
-    revision: current._id,
-    ...transfer.encode(query.format || "json", ids ? pages.filter(rule => ids.has(rule.id)) : pages)
-  };
-}
-
-function assertWhitelist(rules, whitelist = []) {
-  for (const exception of whitelist) {
-    if (
-      rules.some(
-        rule =>
-          rule.host === exception.host &&
-          rule.path === exception.path &&
-          (rule.method === exception.method || rule.method === "*" || exception.method === "*") &&
-          rule.layers.some(layer => layer !== "system")
-      )
-    )
-      throw new AppError(409, "url_blocklist.unsupported_edge_rule");
-  }
-}
-
-async function prepareWhitelist(current, input, id, remove) {
-  if (!Number.isSafeInteger(input.revision) || input.revision < 0 || (remove && !id)) invalid();
-  if (current._id !== input.revision) throw new AppError(409, "errors.conflict");
-  const whitelist = [...(current.whitelist || [])];
-  const index = whitelist.findIndex(item => item.id === id);
-  if (id && index === -1) throw new AppError(404, "errors.not_found");
-  const before = whitelist[index];
-  let after;
-  if (remove) whitelist.splice(index, 1);
-  else {
-    const { host, path } = extract(input.path, input.host);
-    const method = input.method ?? "*";
-    if (!matcher.methods.includes(method)) invalid();
-    if (whitelist.some(item => item.id !== id && item.host === host && item.path === path && item.method === method))
-      throw new AppError(409, "url_blocklist.overlap");
-    after = { id: id || crypto.randomUUID(), host, path, method };
-    if (index === -1) whitelist.push(after);
-    else whitelist[index] = after;
-  }
-  if (whitelist.length > 250) invalid();
-  if (after && (await Delivery.exists({ site: after.host })))
-    throw new AppError(409, "url_blocklist.unsupported_edge_rule");
-  assertWhitelist(automation.effectiveRules(current.rules, current.holds), whitelist);
-  return { whitelist, before, after };
-}
-
-async function previewWhitelist(input) {
-  if (input.remove !== undefined && typeof input.remove !== "boolean") invalid();
-  const current = await head();
-  const { whitelist, before, after } = await prepareWhitelist(current, input, input.id, input.remove);
-  const rules = automation.effectiveRules(current.rules, current.holds);
-  const oldMatcher = matcher.compile(rules, current.whitelist);
-  const newMatcher = matcher.compile(rules, whitelist);
-  const now = Date.now();
-  const paths = [...new Map([before, after].filter(Boolean).map(item => [item.host + ":" + item.path, item])).values()];
-  return {
-    revision: current._id,
-    changes: paths.map(({ host, path }) => {
-      const methods = matcher.methods.filter(method => method !== "*");
-      const evaluated = methods.map(method => ({
-        method,
-        wasBlocked: Boolean(matcher.findMatch(host, method, path, oldMatcher, now)),
-        isBlocked: Boolean(matcher.findMatch(host, method, path, newMatcher, now))
-      }));
-      return {
-        host,
-        path,
-        startsBlocking: evaluated.filter(item => item.isBlocked && !item.wasBlocked).map(item => item.method),
-        stopsBlocking: evaluated.filter(item => item.wasBlocked && !item.isBlocked).map(item => item.method)
-      };
-    })
-  };
-}
-
-async function updateWhitelist(req, id, remove = false) {
-  ensureWriter(req.user);
-  const result = await withPublishLock(async guard => {
-    const current = await head();
-    const { whitelist, before, after } = await prepareWhitelist(current, req.body || {}, id, remove);
-    const action = "security.url_blocklist_whitelist";
-    return snapshotCommit(
-      req,
-      current,
-      {
-        rules: current.rules,
-        action,
-        holds: current.holds,
-        exclusions: current.exclusions,
-        automation: current.automation,
-        whitelist
-      },
-      {
-        action,
-        resource: "url-blocklist",
-        target: (after || before).id,
-        before,
-        after,
-        metadata: { revision: current._id + 1 }
-      },
-      guard
-    );
-  });
-  notify(result.revision);
-  return result;
-}
-
-async function updateCapacity(req) {
-  ensureWriter(req.user);
-  const input = req.body || {};
-  if (!Number.isSafeInteger(input.revision) || input.revision < 0) invalid();
-  const next = capacity.configure(input, managedHosts());
-  const result = await withPublishLock(async guard => {
-    const current = await head();
-    if (current._id !== input.revision) throw new AppError(409, "errors.conflict");
-    const action = "security.url_blocklist_capacity";
-    return snapshotCommit(
-      req,
-      current,
-      {
-        rules: current.rules,
-        action,
-        holds: current.holds,
-        exclusions: current.exclusions,
-        automation: current.automation,
-        capacity: next
-      },
-      {
-        action,
-        resource: "url-blocklist",
-        target: "capacity",
-        before: current.capacity,
-        after: next,
-        metadata: { revision: current._id + 1 }
-      },
-      guard
-    );
-  });
-  notify(result.revision);
-  return result;
-}
-
-async function retry(req) {
-  return audit.operation(req, { action: "security.url_blocklist_retry", resource: "url-blocklist" }, async () => {
-    return require("./systemTasks").run(
-      {
-        kind: "security.url_blocklist.sync",
-        title: "URL Blocklist sync",
-        actor: req.user._id,
-        metadata: { layer: "system" }
-      },
-      async task => {
-        await cache.rebuild(namespace);
-        const snapshot = await head();
-        const active = (snapshot.intents || []).filter(
-          intent => !snapshot.automation?.find(setting => setting.host === intent.host)?.paused
-        );
-        await enqueueDeliveries(snapshot);
-        const byKey = new Map(active.map(intent => [automation.jobKey(intent), intent]));
-        const failed = await CoreJob.find({
-          dedupeKey: { $in: [...byKey.keys()] },
-          status: { $in: ["failed", "cancelled"] },
-          archivedAt: null
-        })
-          .select("dedupeKey")
-          .lean();
-        for (const row of failed) {
-          task.assertLease();
-          await authorizeTarget(req.user, byKey.get(row.dedupeKey));
-          await jobs.retry(String(row._id)).catch(error => {
-            if (error.statusCode !== 409) throw error;
-          });
-        }
-        return { ...status(), taskId: task.id };
-      }
-    );
-  });
-}
-
-async function edgePreview(input) {
-  const host = input?.host;
-  if (
-    !host ||
-    matcher.hostname(host) !== host ||
-    (!managedHosts().includes(host) && !(await Delivery.exists({ site: host })))
-  )
-    throw new AppError(400, "url_blocklist.host_invalid");
-  const { _id, rules, holds } = await head();
-  const effective = input.drafts === "1" ? rules : automation.effectiveRules(rules, holds);
-  const active = layer =>
-    effective.filter(
-      rule => (rule.enabled || input.drafts === "1") && rule.host === input.host && rule.layers.includes(layer)
-    );
-  return {
-    revision: _id,
-    nginx: {
-      ...edge.managedNginx(input.host, active("nginx"), _id),
-      bootstrapHttp: edge.managedNginx(input.host, [], 0).http
-    },
-    cloudflare: edge.expressions(input.host, active("cloudflare"))
-  };
-}
-
-async function inspectEdge(host) {
-  if (!managedHosts().includes(host)) throw new AppError(400, "url_blocklist.host_invalid");
-  return edge.inspect(host);
-}
-
-async function ruleEdgeEvidence(id, revision) {
-  if (!/^(?:xmlrpc-example|[0-9a-f-]{36})$/i.test(id) || !/^(0|[1-9]\d*)$/.test(String(revision))) invalid();
-  const current = await head();
-  if (String(current._id) !== revision) throw new AppError(409, "errors.conflict");
-  const rule = current.rules.find(item => item.id === id && item.enabled && item.layers.includes("cloudflare"));
-  if (!rule) throw new AppError(404, "errors.not_found");
-  if (expiry.pendingForTarget([rule], rule.host, "cloudflare"))
-    return { revision: current._id, state: "awaiting_configuration", observedAt: null, checkedAt: new Date() };
-  const intent = current.intents?.find(item => item.host === rule.host && item.layer === "cloudflare");
-  const observed = intent
-    ? await cloudflareDelivery.evidence(intent, rule, intent.createdAt || current.createdAt)
-    : { state: "awaiting_configuration", observedAt: null, checkedAt: new Date() };
-  return { revision: current._id, desired: intent?.revision ?? null, ...observed };
-}
-
-async function nginxTargets(req) {
-  const items = await require("./nginxManager").hosts(req.user);
-  return items
-    .filter(item => item.configured !== false)
-    .map(item => ({ id: item.id, name: item.name || item.label || item.id }));
-}
-
-async function syncDelivery(req, apply) {
-  const { site, layer, target, revision, confirmed } = req.body || {};
-  if (!site || matcher.hostname(site) !== site) throw new AppError(400, "url_blocklist.host_invalid");
-  if (
-    !["nginx", "cloudflare"].includes(layer) ||
-    (layer === "nginx" && target !== "primary" && (typeof target !== "string" || !/^[a-f0-9]{24}$/i.test(target))) ||
-    !Number.isSafeInteger(revision) ||
-    (apply && confirmed !== true)
-  )
-    invalid();
-  return lock.run(
-    "security.url_blocklist_delivery",
-    async guard => {
-      const saved = await head();
-      const intent = saved.intents?.find(
-        item => item.host === site && item.layer === layer && (layer === "cloudflare" || item.target === target)
-      );
-      const snapshot = {
-        ...saved,
-        _id: intent?.revision ?? saved._id,
-        rules: automation.effectiveRules(saved.rules, saved.holds)
-      };
-      if (saved._id !== revision) throw new AppError(409, "errors.conflict");
-      const details = {
-        action: apply ? "security.url_blocklist_edge_apply" : "security.url_blocklist_edge_check",
-        resource: "url-blocklist",
-        target: site,
-        metadata: { revision, layer }
-      };
-      const perform = async task => {
-        guard.assert();
-        const result =
-          layer === "nginx"
-            ? await nginxDelivery.sync(req, site, target, snapshot, apply, guard)
-            : await cloudflareDelivery.observe(site, snapshot, apply, task, intent?.target);
-        if (apply && (!result || ["failed", "drift", "unknown", "rolled_back"].includes(result.state))) {
-          const error = result?.error || "edge_outcome_unknown";
-          throw new AppError(error === "zone_rate_limited" ? 429 : 409, "url_blocklist." + error);
-        }
-        const evidence =
-          layer === "nginx" && !apply && result ? await edgeStatistics.nginxVerifications([result]) : null;
-        return publicDelivery(result, snapshot._id, {
-          zoneId: result?.layer === "cloudflare" ? cfConnection.settings().zoneId : null,
-          nginxVerification: evidence?.get(result?._id)
-        });
-      };
-      try {
-        if (!apply) return await perform();
-        return await audit.operation(req, details, () =>
-          layer === "cloudflare"
-            ? require("./systemTasks").run(
-                {
-                  kind: "security.url_blocklist.sync",
-                  title: "URL Blocklist Cloudflare",
-                  actor: req.user._id,
-                  metadata: { layer, revision }
-                },
-                perform
-              )
-            : perform()
-        );
-      } finally {
-        require("./realtime").emitLocalPermission("security.read", "security:url-blocklist", { revision });
-      }
-    },
-    { key: "security:url-blocklist", busyMessage: "errors.conflict" }
-  );
 }
 
 function ensureWriter(user) {
@@ -2161,6 +1530,31 @@ async function settleTransitions(snapshot, schedulerGuard) {
     { key: automation.lockKey, busyMessage: "errors.conflict" }
   );
 }
+
+const { batch, exportRules, importRules } = createBulk({
+  assertV2Write,
+  authorizeTarget,
+  ensureWriter,
+  head,
+  notify,
+  snapshotCommit,
+  tickAutomation,
+  withPublishLock
+});
+const { previewWhitelist, updateWhitelist, updateCapacity } = createPolicy({
+  ensureWriter,
+  head,
+  notify,
+  snapshotCommit,
+  withPublishLock
+});
+const { edgePreview, inspectEdge, ruleEdgeEvidence, nginxTargets, retry, syncDelivery } = createProviderActions({
+  authorizeTarget,
+  enqueueDeliveries,
+  head,
+  namespace,
+  status
+});
 
 module.exports = {
   batch,

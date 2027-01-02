@@ -225,6 +225,13 @@ router.post("/preview", async (req, res) => {
     !permissions.can(req.user, "layout.code")
   )
     throw new AppError(403, "errors.forbidden");
+  const contactPreview = req.body.slot === "contact";
+  if (contactPreview) {
+    if (req.body.edit) throw new AppError(400, "layout.invalid");
+    if (req.body.runScripts === true && !permissions.can(req.user, "layout.code"))
+      throw new AppError(403, "errors.forbidden");
+    if (req.body.runScripts === true) await require("../services/contactPage").validateCode(draft.contact);
+  }
   const systemPreview = String(req.body.slot || "").startsWith("system:");
   const legalPreview = /^legal:(about|terms|privacy):(vi|en)$/.test(String(req.body.slot || ""));
   if (systemPreview) {
@@ -237,8 +244,8 @@ router.post("/preview", async (req, res) => {
     req.body.renderMode === "metronic" &&
     req.body.runScripts !== true &&
     req.body.edit !== true;
-  const simulation = metronic ? req.body.simulation : null;
-  const slug = simulation?.slug ?? "";
+  const simulation = metronic || contactPreview ? req.body.simulation : null;
+  const slug = contactPreview ? "" : (simulation?.slug ?? "");
   if (typeof slug !== "string" || (slug && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)))
     throw new AppError(400, "layout.invalid");
   const key = String(req.authSessionId);
@@ -256,7 +263,7 @@ router.post("/preview", async (req, res) => {
     throw new AppError(409, "layout.version_missing");
   const token = crypto.randomUUID();
   previews.set(key, {
-    metronic,
+    metronic: metronic || (contactPreview && req.body.runScripts !== true),
     slug,
     viewer: simulation?.viewer === "member" ? "member" : "guest",
     lang: ["vi", "en"].includes(simulation?.lang) ? simulation.lang : req.lang === "en" ? "en" : "vi",
@@ -288,7 +295,7 @@ router.get("/preview-document/:token", async (req, res) => {
     ? ' data-bs-theme="' + item.theme + '" data-bs-theme-mode="' + item.themePreference + '"'
     : "";
   const extras = draft.design.csp;
-  const systemPreview = String(item.slot).startsWith("system:");
+  const systemPreview = String(item.slot).startsWith("system:") || item.slot === "contact";
   const policy = [
     "default-src 'none'",
     "sandbox " + (scripts ? "allow-scripts" : "allow-same-origin"),
@@ -308,7 +315,7 @@ router.get("/preview-document/:token", async (req, res) => {
     "form-action 'none'"
   ];
   res.set({ "Content-Security-Policy": policy.join("; "), "X-Frame-Options": "SAMEORIGIN" });
-  if (item.metronic) {
+  if (item.metronic || item.slot === "contact") {
     const html = await require("../services/studioPreview").render(item);
     return res.type("html").send(html);
   }

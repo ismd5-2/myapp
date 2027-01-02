@@ -116,6 +116,7 @@ async function setup(request, settings = {}) {
     },
     clearInterval() {},
     App: {
+      formatDateTime: require("../../services/siteTime").formatDateTime,
       confirm: async message => settings.confirm?.(message),
       actionNotice() {},
       toast() {},
@@ -427,6 +428,7 @@ test("order cards append 10 per scroll and preserve earlier cards", async () => 
   const infinite = ui.infiniteHandles.at(-1);
   assert.equal(infinite.threshold, 0.8);
   assert.equal(infinite.target.children.length, 10);
+  assert.ok(find(infinite.target, e => e.textContent === "FO-1-0 · 18/10/2026 07:00:00"));
   assert.equal(infinite.hasMore(), true);
   await infinite.loadMore();
   assert.equal(infinite.target.children.length, 20);

@@ -1,5 +1,8 @@
 <link rel="stylesheet" href="/api/admin/assets/css/admin-navigation.css?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0,12)%>">
 <section data-admin-root data-reauth-scope="admin" data-release="<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>" data-admin-user-id="<%=String(typeof user !== 'undefined' ? user._id : '')%>" data-admin-role="<%=(typeof user !== 'undefined' ? user.role : 'admin')%>" data-admin-grants="<%=JSON.stringify(typeof adminGrants !== 'undefined' ? adminGrants : [])%>" data-lang="<%=lang%>">
+  <% if (typeof pusherAccess !== "undefined" && pusherAccess) { %>
+    <template data-pusher-admin><%-include('../realtime/panel', {staff: true, ...pusherAccess})%></template>
+  <% } %>
   <div data-admin-access role="status" class="py-8 text-center"><%=t("common.loading")%></div>
   <div data-admin-content class="d-none">
   <div class="admin-workspace-header d-flex flex-wrap align-items-center gap-3 mb-5">

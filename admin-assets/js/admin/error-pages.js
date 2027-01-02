@@ -283,6 +283,14 @@
     );
     actions.append(sync);
     function syncStatus() {
+      if (current?.static) {
+        const warning = storageWarning(current);
+        callout.textContent = warning
+          ? warning + ". " + w("static_draft_only")
+          : App.t(
+              "frontend.error_page_manager.gateway_pages_remain_available_when_node_is_down_publishing_requires_a_configured_shared_static_directory_and_system_write_permission"
+            );
+      }
       sync.hidden =
         !canEdit || !canStatic || !current?.static || !current.staticSyncPending || !current.staticPublishConfigured;
       sync.disabled = busy || sync.hidden;
@@ -415,6 +423,10 @@
       refreshSourceMeters();
       layoutMode.value = formDraft.layout || "common";
     }
+    function storageWarning(item) {
+      if (!item?.static || item.staticPublishConfigured !== false) return "";
+      return w(item.staticStorageIssue ? "static_" + item.staticStorageIssue : "static_off");
+    }
     function renderRows() {
       const items = codes
         .map(code => ({ code, item: rows.find(value => value.code === code) }))
@@ -453,10 +465,9 @@
             tr.children[2].append(
               el("span", state, "badge badge-light-" + (item?.published ? "success" : "secondary"))
             );
-            if (item?.staticSyncPending || item?.staticPublishConfigured === false)
-              tr.children[2].append(
-                el("small", w(item.staticSyncPending ? "pending" : "static_off"), "d-block text-warning fw-semibold")
-              );
+            for (const message of [item?.staticSyncPending && w("pending"), storageWarning(item)]) {
+              if (message) tr.children[2].append(el("small", message, "d-block text-warning fw-semibold text-break"));
+            }
             target.append(tr);
           }
         }
@@ -471,11 +482,7 @@
         const row = el("div", "", "d-flex justify-content-between align-items-center border-bottom py-3 gap-2");
         const info = el("div");
         info.append(
-          el(
-            "div",
-            "#" + item.revision + " · " + new Date(item.at).toLocaleString(vi ? "vi-VN" : "en-US"),
-            "fw-semibold fs-7"
-          ),
+          el("div", "#" + item.revision + " · " + App.formatDateTime(item.at), "fw-semibold fs-7"),
           el("div", item.note || App.t("frontend.error_page_manager.previous_publication"), "text-muted fs-8")
         );
         const restore = btn(
@@ -513,19 +520,17 @@
         dirty = false;
         publicationReason.value = "";
         current = details;
+        rows = rows.map(item => (item.code === code ? details : item));
         formDraft = JSON.parse(JSON.stringify(current.draft));
         heading.textContent = "HTTP " + String(code).split("-")[0] + " — " + names[code];
         kindBadge.textContent = current.static
           ? App.t("frontend.error_page_manager.nginx_offline")
           : App.t("frontend.error_page_manager.node_js_template");
         revision.textContent = "Revision " + current.revision;
-        callout.textContent = current.static
-          ? App.t(
-              "frontend.error_page_manager.gateway_pages_remain_available_when_node_is_down_publishing_requires_a_configured_shared_static_directory_and_system_write_permission"
-            )
-          : App.t(
-              "frontend.error_page_manager.published_changes_apply_to_the_express_error_page_after_cache_refresh_up_to_12_seconds"
-            );
+        if (!current.static)
+          callout.textContent = App.t(
+            "frontend.error_page_manager.published_changes_apply_to_the_express_error_page_after_cache_refresh_up_to_12_seconds"
+          );
         publicationNote.textContent = current.staticSyncPending
           ? App.t(
               "frontend.error_page_manager.static_publication_requires_resynchronization_the_live_nginx_file_may_be_older"

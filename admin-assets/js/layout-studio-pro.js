@@ -246,7 +246,7 @@
       [...oldPages.keys()].filter(k => newPages.has(k)),
       [...newPages.keys()].filter(k => oldPages.has(k))
     );
-    for (const key of ["systemPages", "legalPages"]) localized(key, published[key] || {}, draft[key] || {});
+    for (const key of ["systemPages", "legalPages", "contact"]) localized(key, published[key] || {}, draft[key] || {});
     return changes;
   }
   function createPreviewTracker(read) {
@@ -287,6 +287,132 @@
     createPreviewTracker
   };
   // Keep document editors on their shared inline layout.
+  function studioIcon(name) {
+    const glyph = document.createElement("i");
+    glyph.className = "fa-solid fa-" + name;
+    glyph.setAttribute("aria-hidden", "true");
+    return glyph;
+  }
+
+  // Keep the real tabs and their existing permission and unsaved-change checks.
+  function createStudioNavigator(side, navigation, make, iconButton, signal, close) {
+    const text = key => App.t(["studio_pro", key].join("."));
+    const groups = [
+      [
+        "structure",
+        {
+          homepage: "house",
+          header: "window-maximize",
+          footer: "window-minimize",
+          navigation: "bars",
+          pages: "file-lines"
+        }
+      ],
+      ["brand", { design: "palette", themes: "swatchbook", assets: "images" }],
+      ["code", { css: "paintbrush", js: "code", head: "magnifying-glass" }],
+      ["manage", { approvals: "clipboard-check", workspaces: "folder-open" }],
+      [
+        "pages",
+        { systemPages: "gear", contact: "envelope", legalPages: "scale-balanced", errorPages: "triangle-exclamation" }
+      ]
+    ];
+    const searchBox = make("div", "studio-search");
+    const search = make("input", "form-control form-control-sm");
+    search.type = "search";
+    search.autocomplete = "off";
+    search.dataset.studioSearch = "1";
+    search.placeholder = text("search_panel");
+    search.setAttribute("aria-label", search.placeholder);
+    navigation.id = "studio-page-list";
+    search.setAttribute("aria-controls", navigation.id);
+    const clear = iconButton(text("clear_search"), "xmark");
+    const empty = make("p", "text-muted fs-7 mt-3");
+    empty.setAttribute("role", "status");
+    empty.textContent = text("no_matches");
+    searchBox.append(studioIcon("magnifying-glass"), search, clear);
+    side.append(searchBox, navigation, empty);
+    const fold = value => value.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replaceAll("\u0111", "d").trim();
+    let sections = [];
+    function filter() {
+      const query = fold(search.value);
+      clear.hidden = !search.value;
+      let first, selected;
+      for (const { heading, rows } of sections) {
+        let matches = false;
+        for (const { tab, index } of rows) {
+          tab.hidden = !index.includes(query);
+          tab.tabIndex = -1;
+          if (tab.hidden) continue;
+          matches = true;
+          first ||= tab;
+          if (tab.getAttribute("aria-selected") === "true") selected = tab;
+        }
+        heading.hidden = !matches;
+      }
+      empty.hidden = !first;
+      const target = selected || first;
+      if (target) target.tabIndex = 0;
+      return first;
+    }
+    const reset = () => {
+      search.value = "";
+      filter();
+      search.focus();
+    };
+    clear.addEventListener("click", reset, { signal });
+    search.addEventListener("input", filter, { signal });
+    search.addEventListener(
+      "keydown",
+      event => {
+        if (event.isComposing) return;
+        if (event.key === "Escape" && search.value) {
+          event.preventDefault();
+          reset();
+        } else if (event.key === "Enter" || event.key === "ArrowDown") {
+          event.preventDefault();
+          const first = filter();
+          if (!first) return;
+          first.focus();
+          if (event.key === "Enter") {
+            first.click();
+            close();
+          }
+        }
+      },
+      { signal }
+    );
+    return () => {
+      const tabs = [...navigation.children];
+      const pending = new Set(tabs);
+      const fragment = document.createDocumentFragment();
+      sections = [];
+      for (const [group, icons] of groups) {
+        const heading = make("div", "studio-nav-heading");
+        heading.setAttribute("aria-hidden", "true");
+        heading.textContent = text("group_" + group);
+        const rows = [];
+        for (const tab of pending) {
+          const id = tab.dataset.studioSlot;
+          const page = id.startsWith("page:");
+          if (group !== "pages" && !Object.hasOwn(icons, id) && !(group === "structure" && page)) continue;
+          tab.prepend(studioIcon(page ? "file" : icons[id] || "file-lines"));
+          if (page) {
+            tab.classList.add("studio-custom-page");
+            tab.title = "/p/" + id.slice(5);
+          }
+          rows.push({ tab, index: fold([tab.textContent, page ? tab.title : id, heading.textContent].join(" ")) });
+          pending.delete(tab);
+        }
+        if (!rows.length) continue;
+        sections.push({ heading, rows });
+        fragment.append(heading, ...rows.map(row => row.tab));
+      }
+      navigation.replaceChildren(fragment);
+      search.value = "";
+      filter();
+    };
+  }
+
   window.LayoutStudioProfessional.workspace = ctx => {
     const { host, header, navigation, content, actions, previewControls, contextControls, preview, history } = ctx;
     const compact = window.matchMedia("(max-width: 1199.98px)");
@@ -302,13 +428,11 @@
       b.type = "button";
       b.setAttribute("aria-label", label);
       b.title = label;
-      const glyph = make("i", "ki-solid ki-" + icon + " fs-3");
-      glyph.setAttribute("aria-hidden", "true");
-      b.append(glyph);
+      b.append(studioIcon(icon));
       return b;
     };
     const grid = make("div", "studio-grid");
-    const center = make("div", "min-w-0");
+    const center = make("div", "studio-center min-w-0");
     const expand = iconButton(App.t("studio_pro.workspace_expand"), "maximize");
     expand.dataset.studioExpand = "1";
     expand.setAttribute("aria-pressed", "false");
@@ -319,15 +443,21 @@
       expand.setAttribute("aria-pressed", String(value));
       expand.title = value ? App.t("studio_pro.workspace_exit") : App.t("studio_pro.workspace_expand");
       expand.setAttribute("aria-label", expand.title);
-      expand.firstChild.className = value ? "ki-solid ki-minimize fs-3" : "ki-solid ki-maximize fs-3";
+      expand.replaceChildren(studioIcon(value ? "minimize" : "maximize"));
     };
     expand.addEventListener("click", () => setExpanded(!host.classList.contains("studio-expanded")), { signal });
     let active = null;
+    const setPanel = (entry, visible) => {
+      entry.visible = visible;
+      if (compact.matches) return;
+      entry.node.hidden = !visible;
+      entry.toggle.setAttribute("aria-expanded", String(visible));
+    };
     const close = () => active?.drawer.hide();
     const panel = (side, label, icon) => {
       const node = make("aside", "studio-side bg-body rounded p-3");
       const toggle = iconButton(label, icon);
-      const dismiss = iconButton(App.t("studio_pro.close"), "cross");
+      const dismiss = iconButton(App.t("studio_pro.close"), "xmark");
       const heading = make("div", "d-flex align-items-center justify-content-between mb-3 gap-2");
       const title = make("h3", "fs-6 mb-0");
       title.textContent = label;
@@ -340,11 +470,11 @@
       toggle.setAttribute("aria-controls", node.id);
       toggle.setAttribute("aria-expanded", "false");
       header.insertBefore(toggle, expand);
-      const entry = { node, toggle, dismiss, drawer: null, hiddenId: null };
+      const entry = { node, toggle, dismiss, visible: side === "start", drawer: null, hiddenId: null };
       toggle.addEventListener(
         "click",
         () => {
-          if (!entry.drawer) return;
+          if (!entry.drawer) return setPanel(entry, !entry.visible);
           close();
           active = entry;
           node.inert = false;
@@ -357,11 +487,12 @@
       dismiss.addEventListener("click", close, { signal });
       return entry;
     };
-    const start = panel("start", App.t("studio_pro.workspace_pages"), "element-11");
-    const end = panel("end", App.t("studio_pro.workspace_tools"), "setting-2");
+    const start = panel("start", App.t("studio_pro.workspace_pages"), "list-ul");
+    const end = panel("end", App.t("studio_pro.workspace_tools"), "sliders");
     const sides = [start, end];
     navigation.classList.remove("flex-nowrap", "text-nowrap");
-    navigation.classList.add("flex-column");
+    navigation.classList.remove("nav-tabs", "overflow-auto", "gap-2", "mb-5");
+    navigation.classList.add("flex-column", "studio-page-list");
     navigation.setAttribute("aria-orientation", "vertical");
     navigation.addEventListener(
       "click",
@@ -370,8 +501,14 @@
       },
       { signal }
     );
-    start.node.append(navigation);
-    center.append(actions, content, preview, history);
+    const renderNavigation = createStudioNavigator(start.node, navigation, make, iconButton, signal, close);
+    const versions = make("details", "studio-versions");
+    const versionHeading = make("summary", "fw-semibold cursor-pointer");
+    versionHeading.textContent = App.t("frontend.layout_editor.version_history");
+    versionHeading.prepend(studioIcon("clock-rotate-left"));
+    versions.append(versionHeading, history);
+    actions.className = "studio-draft-tools";
+    center.append(actions, content, preview, versions);
     previewControls.setAttribute("role", "group");
     previewControls.setAttribute("aria-label", App.t("studio_pro.workspace_devices"));
     previewControls.dataset.studioDevices = "1";
@@ -395,7 +532,9 @@
       for (const entry of sides) {
         const { node, toggle, dismiss } = entry;
         if (!compact.matches) destroy(entry);
-        toggle.hidden = dismiss.hidden = !compact.matches;
+        dismiss.hidden = !compact.matches;
+        node.hidden = !compact.matches && !entry.visible;
+        toggle.setAttribute("aria-expanded", String(compact.matches ? active === entry : entry.visible));
         node.inert = compact.matches && active !== entry;
         if (!compact.matches || entry.drawer) continue;
         node.dataset.ktDrawerName = "studio-" + node.dataset.studioPanel;
@@ -423,7 +562,10 @@
         return;
       if (event.key === "Escape") {
         if (active) close();
-        else if (host.classList.contains("studio-expanded")) {
+        else if (!compact.matches && end.node.contains(event.target)) {
+          setPanel(end, false);
+          end.toggle.focus();
+        } else if (host.classList.contains("studio-expanded")) {
           setExpanded(false);
           expand.focus();
         } else return;
@@ -450,6 +592,10 @@
       start: start.node,
       end: end.node,
       devices: previewControls,
+      renderNavigation,
+      showInspector() {
+        if (!compact.matches) setPanel(end, true);
+      },
       close,
       cleanup() {
         controller.abort();
@@ -519,6 +665,7 @@
     const owned = n("section", "", "studio-professional mb-5");
     owned.dataset.studioProfessional = "1";
     content.before(owned);
+    const compactTools = !!ctx.workspace || !!host.closest("[data-studio-document]");
     const toolbar = n("div", "", "d-flex flex-wrap gap-2 align-items-center mb-4"),
       status = n("span", "", "text-muted fs-8 text-break");
     const modes = n("nav", "", "nav nav-tabs flex-nowrap overflow-auto mb-4"),
@@ -597,6 +744,11 @@
         state.redo +
         (state.limited ? " · " + t("history_budget") : "") +
         (richDirty ? " · " + t("rich_unsaved") : "");
+      if (compactTools) {
+        status.classList.toggle("visually-hidden", !richDirty && !state.limited);
+        undo.title = t("undo") + " (" + state.undo + ")";
+        redo.title = t("redo") + " (" + state.redo + ")";
+      }
       undo.disabled = !ctx.canWrite() || !state.undo;
       redo.disabled = !ctx.canWrite() || !state.redo;
     };
@@ -750,6 +902,64 @@
         setMode(value).catch(error => App.toast(error.message, true));
       };
       modes.append(tab);
+    }
+    if (compactTools) {
+      const strip = n("div", "", "studio-edit-strip");
+      const bar = n("div", "", "studio-edit-actions");
+      toolbar.setAttribute("role", "group");
+      toolbar.setAttribute("aria-label", t("editor_tools"));
+      toolbar.className = "studio-icon-tools";
+      const glyphs = {
+        undo: "rotate-left",
+        redo: "rotate-right",
+        compare_published: "code-compare",
+        audit: "list-check",
+        library: "cubes"
+      };
+      for (const tool of toolbar.children) {
+        const action = tool.dataset.studioAction;
+        tool.title = tool.textContent;
+        tool.setAttribute("aria-label", tool.title);
+        tool.className = "btn btn-sm btn-icon btn-active-light-primary";
+        tool.replaceChildren(studioIcon(glyphs[action]));
+        if (action === "library") {
+          tool.className = "btn btn-sm btn-light-primary studio-blocks-button";
+          tool.append(n("span", t("short_blocks")));
+        }
+      }
+      modes.className = "studio-modes";
+      modes.setAttribute("role", "tablist");
+      modes.setAttribute("aria-label", t("editor_modes"));
+      for (const tab of modes.children) {
+        const value = tab.dataset.studioMode;
+        tab.title = tab.textContent;
+        if (value !== "rich") tab.textContent = t("short_" + value);
+        tab.prepend(studioIcon({ code: "code", rich: "pen", canvas: "object-group" }[value]));
+      }
+      modes.onkeydown = event => {
+        const keys = ["ArrowLeft", "ArrowRight", "Home", "End"];
+        if (!keys.includes(event.key)) return;
+        const tabs = [...modes.children].filter(tab => !tab.hidden);
+        const current = tabs.indexOf(event.target);
+        if (current < 0) return;
+        event.preventDefault();
+        const position =
+          event.key === "Home"
+            ? 0
+            : event.key === "End"
+              ? tabs.length - 1
+              : (current + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
+        tabs[position].focus();
+      };
+      const guide = help.querySelector("summary");
+      help.className = "studio-guide";
+      guide.title = guide.textContent;
+      guide.setAttribute("aria-label", guide.title);
+      guide.replaceChildren(studioIcon("circle-question"));
+      // The toolbar is outside the editor buffer so changes never rebuild the editing surface.
+      bar.append(toolbar, help);
+      strip.append(modes, bar);
+      owned.prepend(strip);
     }
     function select(node) {
       if (selected && marks.has(selected)) {
@@ -960,6 +1170,7 @@
         tab.classList.toggle("active", selected);
         tab.setAttribute("aria-selected", String(selected));
       }
+      owned.dataset.editorMode = next;
       const sourceField = source.parentElement;
       if (sourceField) sourceField.hidden = next !== "code";
       ctx.codeMode?.(next === "code");
@@ -973,7 +1184,10 @@
         if (treeRoot) treeRoot.contentEditable = "false";
         await openRich();
       }
-      if (next === "canvas") await ctx.showPreview(true);
+      if (next === "canvas") {
+        ctx.workspace?.showInspector();
+        await ctx.showPreview(true);
+      }
     }
     async function openRich() {
       const generation = ++richGeneration;
@@ -1252,6 +1466,11 @@
     const setWidth = width => {
       ctx.clearVisual?.();
       frame.style.width = width;
+      for (const button of previewTools.querySelectorAll("[data-studio-action^=device_]"))
+        button.setAttribute(
+          "aria-pressed",
+          String(button.dataset.studioAction === "device_" + (width === "100%" ? "fit" : width.slice(0, -2)))
+        );
       const custom = previewTools.querySelector('input[type="number"]');
       if (custom) custom.value = "";
     };
@@ -1294,6 +1513,14 @@
     };
     previewTools.append(theme, zoom);
     if (!ctx.workspace) preview.before(previewTools);
+    else {
+      const sizes = n("div", "", "studio-device-sizes");
+      const other = n("div", "", "studio-display-options");
+      sizes.append(...previewTools.querySelectorAll("[data-studio-action^=device_]"));
+      other.append(previewTools.querySelector("input[type=number]"), theme, zoom);
+      previewTools.prepend(sizes, other);
+      sizes.firstElementChild.setAttribute("aria-pressed", "true");
+    }
     function onRender() {
       closeComparison();
       flushHistory();
@@ -1305,6 +1532,11 @@
       richHost.replaceChildren();
       richHost.hidden = true;
       mode = "code";
+      owned.dataset.editorMode = "code";
+      if (compactTools) {
+        modes.hidden = !ctx.isHtml() || !!ctx.treeActive?.();
+        toolbar.querySelector('[data-studio-action="library"]').hidden = modes.hidden;
+      }
       for (const tab of modes.children) {
         const isCode = tab.dataset.studioMode === "code";
         tab.classList.toggle("active", isCode);

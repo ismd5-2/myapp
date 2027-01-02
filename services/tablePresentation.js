@@ -1,5 +1,6 @@
 "use strict";
 
+const siteTime = require("./siteTime");
 const Config = require("../models/Config");
 const config = require("./config");
 const AppError = require("./appError");
@@ -25,11 +26,18 @@ const definitions = {
   "admin.cron-runs": ["operations", "cron.read"],
   "admin.email-logs": ["operations", "email.read"],
   "admin.wallets": ["users", "wallets.read"],
+  "admin.packages": ["operations", "updates.read"],
+  "admin.egress-profiles": ["operations", "secrets.read"],
+  "admin.egress-events": ["operations", "secrets.read"],
+  "admin.egress-groups": ["operations", "secrets.read"],
+  "admin.egress-rules": ["operations", "secrets.read"],
   "admin.credentials": ["operations", "secrets.read"],
   "admin.local-backups": ["operations", "backups.read"],
   "admin.backup-recovery": ["operations", "backups.read"],
   "admin.wallet-history": ["users", "wallets.read"],
   "account.wallet-history": ["account", null],
+  "account.realtime-apps": ["account", null],
+  "admin.realtime-apps": ["operations", "api.read"],
   "admin.analytics-visitors": ["operations", "analytics.read"],
   "admin.analytics-visits": ["operations", "analytics.read"],
   "admin.support-tickets": ["operations", "support.write"],
@@ -55,6 +63,10 @@ const definitions = {
   "admin.storage-provider-files": ["operations", "storage.read"],
   "admin.storage-local-files": ["operations", "storage.read"],
   "admin.core-cache-namespaces": ["operations", "cache.read"],
+  "admin.redis-inventory": ["operations", "redis.read"],
+  "admin.redis-audit": ["operations", "redis.read"],
+  "admin.redis-backups": ["operations", "redis.inspect"],
+  "admin.redis-jobs": ["operations", "jobs.read"],
   "admin.redis-keys": ["operations", "cache.read"],
   "admin.redis-value": ["operations", "cache.inspect"],
   "admin.redis-metric-history": ["operations", "cache.read"],
@@ -297,10 +309,11 @@ function offset(query, limit) {
 
 function dateRange(value) {
   if (value === undefined || value === "") return null;
-  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) throw invalid();
-  const day = new Date(value + "T00:00:00.000Z");
-  if (!Number.isFinite(+day) || day.toISOString().slice(0, 10) !== value) throw invalid();
-  return { $gte: day, $lt: new Date(+day + 86400000) };
+  const start = siteTime.dayStart(value);
+  if (!Number.isFinite(start)) throw invalid();
+  const end = siteTime.dayStart(siteTime.addDays(value, 1));
+  if (!(end > start)) throw invalid();
+  return { $gte: new Date(start), $lt: new Date(end) };
 }
 
 function pattern(value) {

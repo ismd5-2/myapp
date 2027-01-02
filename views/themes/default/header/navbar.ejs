@@ -1,7 +1,7 @@
 <div class="menu menu-rounded menu-column menu-lg-row my-5 my-lg-0 align-items-stretch fw-semibold px-2 px-lg-0" id="kt_app_header_menu" data-kt-menu="true">
   <% if (!systemData.loggedin) {
     // Home has a dedicated footer outside the shared page layout. Load the matching shell on each public route.
-    const publicLinks = [["/", "nav.home"], ["/about", "public_home.about"], ["/support/guides", "help_center.guides"], ["/support/contact", "legal.public_contact"]];
+    const publicLinks = [["/", "nav.home"], ["/about", "public_home.about"], ["/support/guides", "help_center.guides"], ["/contact", "legal.public_contact"]];
     for (const [href, key] of publicLinks) { %>
     <div class="menu-item">
       <a class="menu-link" data-kt-drawer-dismiss="true" data-native-navigation href="<%=href%>" <% if (typeof currentPath !== "undefined" && currentPath.split("?")[0] === href) { %>aria-current="page"<% } %>><span class="menu-title"><%=t(key)%></span></a>
@@ -12,6 +12,9 @@
   <div class="menu-item me-0 me-lg-2"><a class="menu-link" href="/wallet"><span class="menu-title"><%=t("wallet.my_wallet")%></span></a></div>
   <div class="menu-item me-0 me-lg-2"><a class="menu-link" href="/shop"><span class="menu-title"><%=t("shop.title")%></span></a></div>
   <div class="menu-item me-0 me-lg-2"><a class="menu-link" href="/affiliate"><span class="menu-title"><%=t("affiliate.title")%></span></a></div>
+<% if (typeof realtimeAppsVisible !== "undefined" && realtimeAppsVisible) { %>
+  <div class="menu-item me-0 me-lg-2"><a class="menu-link" href="/realtime"><span class="menu-title"><%=t("rt.title")%></span></a></div>
+<% } %>
   <% if (systemData.dataUser && systemData.canAdmin === true) { %>
   <div class="menu-item me-0 me-lg-2"><a class="menu-link" href="/admin"><span class="menu-title"><%=t("nav.admin")%></span></a></div>
   <% } %>

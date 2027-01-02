@@ -1,0 +1,35 @@
+<resources>
+    <string name="ac_keys">Khóa API</string>
+    <string name="ac_routes">Tuyến API</string>
+    <string name="ac_journey">Kiểm tra luồng người dùng</string>
+    <string name="ac_expired">Hết hạn</string>
+    <string name="ac_revoked">Đã thu hồi</string>
+    <string name="ac_enabled">Đang bật</string>
+    <string name="ac_disabled">Đang tắt</string>
+    <string name="ac_protected">Tuyến được bảo vệ</string>
+    <string name="ac_record">Ghi nhật ký API · %1$s</string>
+    <string name="ac_counters">Tiến trình hiện tại · %1$d đang xử lý · %2$d yêu cầu · %3$d lỗi</string>
+    <string name="ac_record_on">Bật ghi nhật ký API</string>
+    <string name="ac_record_off">Tắt ghi nhật ký API</string>
+    <string name="ac_schedule">Mỗi %2$d phút · %1$s</string>
+    <string name="ac_read">Kiểm tra đọc trang đăng nhập và API</string>
+    <string name="ac_test">Chế độ thử nghiệm đăng nhập bằng tài khoản thử và kiểm tra truyền tệp</string>
+    <string name="ac_running">Đang kiểm tra</string>
+    <string name="ac_cleanup">Đang chờ dọn dữ liệu thử</string>
+    <string name="ac_schedule_on">Bật lịch kiểm tra</string>
+    <string name="ac_schedule_off">Tắt lịch kiểm tra</string>
+    <string name="ac_record_note">Thay đổi ghi nhật ký yêu cầu API cho toàn hệ thống. Nhật ký cũ vẫn được giữ.</string>
+    <string name="ac_stop_note">Các lần kiểm tra theo lịch tiếp theo sẽ dừng. Lần đang chạy vẫn tiếp tục.</string>
+    <string name="ac_start_note">Kiểm tra tự động có thể mở hoặc đóng sự cố. Cần xác thực gần đây.</string>
+    <string name="ac_expiry">Hết hạn · %1$s</string>
+    <string name="ac_quota">%1$d yêu cầu trong %2$d phút</string>
+    <string name="ac_scopes">Phạm vi quyền · %1$s</string>
+    <string name="ac_volume">24 giờ · %1$d yêu cầu · %2$d lỗi · %3$d bị giới hạn</string>
+    <string name="ac_duration">Trung bình · %1$d ms</string>
+    <string name="ac_failed">Bước lỗi đầu tiên · %1$s</string>
+    <string name="ac_recovered">Đã hoạt động lại</string>
+    <string name="ac_ok">Kiểm tra thành công</string>
+    <string name="ac_auto">Theo lịch · %1$s</string>
+    <string name="ac_manual">Thủ công · %1$s</string>
+    <string name="ac_step">%1$s · %2$d ms · %3$s</string>
+</resources>

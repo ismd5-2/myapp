@@ -234,6 +234,7 @@ test(
             await page.waitForSelector('[data-nginx-tab="history"]', { timeout: 45000 });
             await page.waitForSelector("[data-nginx-content] dl");
             assert.equal(await page.$$eval("[data-nginx-tab]", rows => rows.length), 6);
+            assert.equal(await page.$$eval("[data-nginx-metrics] > div", tiles => tiles.length), 4);
             if (lang === "vi" && width === 320 && theme === "light") {
               snapshotUnavailable = true;
               await click("refresh");
@@ -392,6 +393,23 @@ test(
             await page.waitForFunction(() =>
               document.querySelector("[data-nginx-content] pre")?.textContent.includes('\n  "status"')
             );
+            const search = '[data-nginx-content] input.form-control[type="search"]';
+            const follow = '[data-nginx-content] input[type="checkbox"]';
+            const previous = serial;
+            await page.type(search, "test");
+            await page.keyboard.press("Enter");
+            await page.waitForFunction(
+              marker => document.querySelector("[data-nginx-content] pre")?.textContent.includes(marker),
+              {},
+              "line-" + (previous + 1)
+            );
+            await page.click(follow);
+            await click("reset_filters");
+            await page.waitForFunction(() =>
+              document.querySelector("[data-nginx-content] pre")?.textContent.includes("[redacted]")
+            );
+            assert.equal(await page.$eval(search, input => input.value), "");
+            assert.equal(await page.$eval(follow, input => input.checked), false);
             await page.select("select[data-nginx-log-format]", "raw");
             await page.waitForFunction(
               () => !document.querySelector("[data-nginx-content] pre")?.textContent.includes('\n  "status"')

@@ -38,11 +38,16 @@
     "cache_header": "CF-Cache-Status",
     "verify_cache": "Check ETag",
     "cache_verified": "Expected ETag observed",
-    "cache_mismatch": "Observed ETag differs"
+    "cache_mismatch": "Observed ETag differs",
+    "records": "DNS records",
+    "edit_row": "Edit",
+    "automatic": "Auto",
+    "ttl_hint": "60–86,400 seconds or blank",
+    "files": "Import / export"
   },
   "help": {
-    "controls": "Overview selects a zone, checks connectivity and opens the connection modal.\nDNS has add, edit and subdomain modals.\nCheck DNS opens hostname diagnostics. Import and export use zone JSON.\nHistory provides filters, reconciliation, restoration and task links.\nCache queues URL purges.",
+    "controls": "Overview selects a zone, checks connectivity and opens the connection modal.\nFull administrators can choose Edit on a DNS row when writes are enabled for the zone. Actions includes DNS checks, proxy controls where supported and deletion. Adding a record or subdomain opens a dialog.\nCheck DNS opens hostname diagnostics. Import and export use zone JSON.\nHistory provides filters, reconciliation, restoration and task links.\nCache queues URL purges.",
     "states": "Saved means Cloudflare accepted the configuration.\nWrite capabilities need operational evidence.\nDNS and HTTPS diagnostics show the observation point.\nPurge acceptance and content verification are separate results.\nUse Reconcile for uncertain changes.",
-    "steps": "Select the zone and check connectivity.\nOpen the add, edit or subdomain editor.\nEnter the values and choose Preview.\nReview the proposed changes and apply.\nCheck public DNS and HTTPS from the DNS table.\nSelect up to 25 JSON records to import.\nTo delete, set change to delete and enter the zone name when confirming.\nIn History, select an accepted purge URL and enter the expected ETag to verify content."
+    "steps": "Select the zone and check connectivity.\nChoose Edit on a record. Change the hostname, value, TTL and any MX or CAA fields. Leave TTL blank for automatic mode. Proxied records always use automatic TTL.\nEnter the values and choose Preview.\nCompare Before and After in the table. Choose Back to editing to keep the draft, Cancel or Esc to discard it, or Apply to write after authentication. On conflict, check the current values and preview again.\nCheck public DNS and HTTPS from the DNS table.\nSelect up to 25 JSON records to import.\nTo delete, set change to delete and enter the zone name when confirming.\nIn History, select an accepted purge URL and enter the expected ETag to verify content."
   }
 }

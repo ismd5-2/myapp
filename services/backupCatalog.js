@@ -41,6 +41,8 @@ async function size(dir, id, { measure = false, readOnly = false } = {}) {
   const name = path.basename(dir);
   const existing = summaries.get(name);
   if (existing?.key === key) return existing.bytes;
+  // A replacement directory must not inherit its predecessor's fingerprint.
+  if (existing) summaries.delete(name);
   try {
     const data = JSON.parse(await fs.readFile(file, "utf8"));
     if (data.key === key && Number.isSafeInteger(data.bytes) && data.bytes >= 0 && data.digest !== undefined) {
@@ -59,6 +61,22 @@ async function size(dir, id, { measure = false, readOnly = false } = {}) {
     summaries.set(name, data);
   }
   return total;
+}
+// Count every member of a matching group. The dashboard and the duplicate
+// filter must agree even when two matches are on different pages.
+function duplicateIds(ids) {
+  const first = new Map(),
+    duplicates = new Set();
+  for (const id of ids) {
+    const digest = summaries.get(id)?.digest;
+    if (!digest) continue;
+    if (!first.has(digest)) first.set(digest, id);
+    else {
+      duplicates.add(first.get(digest));
+      duplicates.add(id);
+    }
+  }
+  return duplicates;
 }
 let backfillOffset = 0;
 async function backfill() {
@@ -125,6 +143,7 @@ function archiveCommand(args) {
 module.exports = {
   archiveCommand,
   summary: id => summaries.get(id),
+  duplicateIds,
   size,
   entries,
   backfill,

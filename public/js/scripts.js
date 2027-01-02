@@ -302,6 +302,7 @@
         } catch (error) {
           throw connectionError(error);
         }
+        window.App?.productionUpdate?.observeResponse?.(response);
         return await parse(response);
       } catch (error) {
         if (studioUpload)
@@ -347,6 +348,7 @@
     "/js/ui-feedback.js",
     "/js/ui-components.js",
     "/js/ui-forms.js",
+    "/js/ui-otp.js",
     "/js/ui-clipboard.js",
     "/js/ui-media.js",
     "/js/ui-editors.js",
@@ -660,6 +662,7 @@
     "/login",
     "/register",
     "/forgot-password",
+    "/contact",
     "/support/access",
     "/reset-password",
     "/verify-email"
@@ -695,6 +698,7 @@
   }
 
   function canLoadPage(value) {
+    if (documentNavigationPolicy.scope === "contact") return false;
     const url = routeUrl(value);
     if (!url || !["http:", "https:"].includes(url.protocol) || url.origin !== location.origin) return false;
     const path = url.pathname.toLowerCase();
@@ -986,8 +990,17 @@
     return formDrafts.get(form)?.checkpoint();
   }
 
+  let scrollTimer = null;
+  function cancelScrollSave() {
+    if (scrollTimer !== null) window.clearTimeout(scrollTimer);
+    scrollTimer = null;
+  }
+
   function rememberPageScroll() {
+    cancelScrollSave();
     const state = history.state || {};
+    const saved = state.appNavigation?.scroll;
+    if (saved?.[0] === scrollX && saved[1] === scrollY) return;
     history.replaceState({ ...state, appNavigation: { scroll: [scrollX, scrollY] } }, "", location.href);
   }
 
@@ -1030,18 +1043,23 @@
   syncNavigationLinks(location);
   if ("scrollRestoration" in history) history.scrollRestoration = "manual";
   rememberPageScroll();
-  let scrollFrame = null;
+  // History writes cross the renderer boundary. Save once after a gesture,
+  // and flush before leaving the current entry. AJAX commits already save synchronously.
+  function flushScrollSave() {
+    if (scrollTimer === null) return;
+    cancelScrollSave();
+    if (!hydrating && location.pathname + location.search + location.hash === renderedUrl) rememberPageScroll();
+  }
   window.addEventListener(
     "scroll",
     () => {
-      if (scrollFrame !== null) return;
-      scrollFrame = requestAnimationFrame(() => {
-        scrollFrame = null;
-        if (!hydrating && location.pathname + location.search + location.hash === renderedUrl) rememberPageScroll();
-      });
+      cancelScrollSave();
+      scrollTimer = window.setTimeout(flushScrollSave, 180);
     },
     { passive: true }
   );
+  window.addEventListener("pagehide", flushScrollSave);
+  window.addEventListener("popstate", cancelScrollSave);
 
   function loadPage(url, push = true, replace = false, restoreScroll = null) {
     if (updating()) return Promise.resolve(false);
@@ -1111,7 +1129,7 @@
       });
       if (loaderToken !== ajaxLoadToken || controller.signal.aborted) return false;
       // The update can win the race against the socket notification.
-      if (response.status === 503 && response.headers.get("X-Production-Update") === "1") return false;
+      if (window.App?.productionUpdate?.observeResponse?.(response)) return false;
       const type = response.headers.get("content-type") || "";
       if (
         response.redirected ||
@@ -1272,72 +1290,8 @@
     navigate(location.href, { push: false, scroll: event.state?.appNavigation?.scroll }).catch(() => location.reload());
   });
 
-  function actionMenu(items = [], options = {}) {
-    const wrap = document.createElement("div");
-    wrap.className = "dropdown d-inline-block";
-
-    const toggle = document.createElement("button");
-    toggle.type = "button";
-    toggle.className = options.toggleClass || "btn btn-sm btn-light-primary dropdown-toggle";
-    toggle.textContent = options.label || App.t("frontend.scripts.thao_t_c");
-    toggle.setAttribute("data-bs-toggle", "dropdown");
-    toggle.setAttribute("aria-expanded", "false");
-
-    const menu = document.createElement("div");
-    menu.className = "dropdown-menu dropdown-menu-end shadow-sm";
-
-    for (const item of items) {
-      if (!item) continue;
-      if (item.divider) {
-        menu.append(document.createElement("div"));
-        menu.lastElementChild.className = "dropdown-divider";
-        continue;
-      }
-      const entry = document.createElement(item.href ? "a" : "button");
-      entry.className = "dropdown-item" + (item.danger ? " text-danger" : "");
-      entry.textContent = item.label || "";
-      if (item.href) {
-        entry.href = item.href;
-        if (item.download) entry.setAttribute("download", item.download === true ? "" : item.download);
-        if (item.target) {
-          entry.target = item.target;
-          if (item.target === "_blank") entry.rel = "noopener";
-        }
-      } else {
-        entry.type = "button";
-        entry.addEventListener("click", event => item.action?.(event, entry));
-      }
-      if (item.disabled) entry.classList.add("disabled");
-      menu.append(entry);
-    }
-
-    if (options.fixed) {
-      const initialize = () =>
-        window.bootstrap?.Dropdown.getOrCreateInstance(toggle, {
-          popperConfig: defaults => ({ ...defaults, strategy: "fixed" })
-        });
-      toggle.addEventListener("pointerdown", initialize);
-      toggle.addEventListener("focus", initialize);
-      toggle.addEventListener("hidden.bs.dropdown", () => window.bootstrap?.Dropdown.getInstance(toggle)?.dispose());
-    }
-    wrap.append(toggle, menu);
-    return wrap;
-  }
-
-  function formatDateTime(value, locale = document.documentElement.lang === "vi" ? "vi-VN" : "en-US") {
-    if (value == null || value === "") return "";
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return "";
-    return new Intl.DateTimeFormat(locale, {
-      day: "2-digit",
-      month: "2-digit",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-      hour12: false
-    }).format(date);
-  }
+  // Keep the menu in its DOM tree for delegated events and Bootstrap keyboard handling.
+  document.addEventListener("shown.bs.dropdown", event => App.positionActionMenu(event));
 
   window.App = Object.assign(window.App || {}, {
     adminEditorUnlimited: document.body?.dataset?.appFullAdmin === "true",
@@ -1384,8 +1338,6 @@
       }
       return fallback;
     },
-    actionMenu,
-    formatDateTime,
     getData: url => request(url),
     postData: (url, body) => request(url, { method: "POST", body }),
     loadHtml: loadPage,
@@ -1617,222 +1569,6 @@ document.addEventListener("click", async event => {
   }
 });
 
-function safeAuthRedirect(value) {
-  if (typeof value !== "string" || !value.startsWith("/") || value.startsWith("//") || /[\\\x00-\x1f\x7f]/.test(value))
-    return "/";
-  try {
-    const url = new URL(value, location.origin);
-    return url.origin === location.origin ? url.pathname + url.search + url.hash : "/";
-  } catch {
-    return "/";
-  }
-}
-
-function postLoginRedirect(result, fallback) {
-  if (result?.data?.user && result.data.user.emailVerification?.verified !== true) return "/auth/verify-email";
-  return result?.data?.user?.accountControl?.forcePasswordChange === true
-    ? "/profile?tab=security&forcePassword=1"
-    : safeAuthRedirect(fallback);
-}
-
-function continueLogin(result) {
-  const redirect = safeAuthRedirect(result?.data?.redirect || new URLSearchParams(location.search).get("redirect"));
-  if (result?.data?.requiresLoginApproval) {
-    sessionStorage.setItem("auth_approval_challenge", result.data.challenge);
-    sessionStorage.setItem("auth_approval_redirect", redirect);
-    location.href = "/auth/login?approval=1";
-  } else if (result?.data?.requiresTwoFactor) {
-    sessionStorage.setItem("auth_2fa_challenge", result.data.challenge);
-    sessionStorage.setItem("auth_2fa_redirect", redirect);
-    location.href = "/auth/login?2fa=1";
-  } else {
-    sessionStorage.removeItem("auth_login_remember");
-    location.href = postLoginRedirect(result, redirect);
-  }
-}
-
-// Manual email-code entry and automatic approval checks share one in-flight request.
-let loginApprovalInFlight = null;
-let loginApprovalComplete = false;
-const rememberedLogin = () => sessionStorage.getItem("auth_login_remember") === "1";
-
-async function completeLoginApproval(code) {
-  if (loginApprovalComplete) return null;
-  if (loginApprovalInFlight) {
-    await loginApprovalInFlight;
-    return code ? completeLoginApproval(code) : null;
-  }
-  const challenge = sessionStorage.getItem("auth_approval_challenge");
-  if (!challenge) {
-    location.href = "/auth/login";
-    return null;
-  }
-  loginApprovalInFlight = (async () => {
-    try {
-      const result = await App.request("/api/auth/login/approval", {
-        method: "POST",
-        body: { challenge, code: code || undefined, remember: rememberedLogin() }
-      });
-      if (!result?.data?.requiresLoginApproval) {
-        loginApprovalComplete = true;
-        const redirect = sessionStorage.getItem("auth_approval_redirect");
-        sessionStorage.removeItem("auth_approval_challenge");
-        sessionStorage.removeItem("auth_approval_redirect");
-        sessionStorage.removeItem("auth_login_remember");
-        location.replace(postLoginRedirect(result, redirect));
-      }
-      return result;
-    } finally {
-      loginApprovalInFlight = null;
-    }
-  })();
-  return loginApprovalInFlight;
-}
-
-document.addEventListener("submit", async event => {
-  const form = event.target;
-  if (!(form instanceof HTMLFormElement)) return;
-  const path = location.pathname;
-  const isLogin = form.id === "kt_sign_in_form" && path === "/auth/login";
-  const isRegister = form.id === "kt_sign_up_form" && path === "/auth/register";
-  const isPassword =
-    form.id === "kt_sign_in_form" && (path === "/auth/forgot-password" || path === "/auth/reset-password");
-  if (!isLogin && !isRegister && !isPassword) return;
-  event.preventDefault();
-  if (form.dataset.authBusy === "1") return;
-  form.dataset.authBusy = "1";
-  const data = Object.fromEntries(new FormData(form).entries());
-  const twoFactorMode = isLogin && new URLSearchParams(location.search).get("2fa") === "1";
-  if (twoFactorMode) {
-    form.querySelector("[data-2fa-login]")?.classList.remove("d-none");
-    for (const input of form.querySelectorAll('input[name="username"], input[name="password"]')) {
-      input.closest(".fv-row")?.classList.add("d-none");
-    }
-  }
-  const button = form.querySelector('[type="submit"]');
-  if (button) button.disabled = true;
-  const passkeyButton = form.querySelector("[data-passkey-login]");
-  if (passkeyButton) passkeyButton.disabled = true;
-  try {
-    if (form.hasAttribute("data-auth-validation") && App.forms && !(await App.forms.validate(form))) return;
-    if (isLogin) {
-      if (new URLSearchParams(location.search).get("approval") === "1") {
-        const result = await completeLoginApproval(data.approvalCode);
-        if (result?.data?.requiresLoginApproval)
-          App.toast(form.querySelector("[data-login-approval]")?.dataset.waiting);
-        return;
-      }
-      if (twoFactorMode) {
-        const challenge = sessionStorage.getItem("auth_2fa_challenge");
-        if (!challenge) {
-          location.href = "/auth/login";
-          return;
-        }
-        const result = await App.request("/api/auth/login/2fa", {
-          method: "POST",
-          body: { challenge, code: data.twoFactorCode, remember: rememberedLogin() }
-        });
-        if (result?.data?.requiresLoginApproval) {
-          sessionStorage.setItem("auth_approval_challenge", result.data.challenge);
-          sessionStorage.setItem(
-            "auth_approval_redirect",
-            safeAuthRedirect(sessionStorage.getItem("auth_2fa_redirect"))
-          );
-          sessionStorage.removeItem("auth_2fa_challenge");
-          sessionStorage.removeItem("auth_2fa_redirect");
-          location.href = "/auth/login?approval=1";
-          return;
-        }
-        sessionStorage.removeItem("auth_2fa_challenge");
-        const redirect = sessionStorage.getItem("auth_2fa_redirect");
-        sessionStorage.removeItem("auth_2fa_redirect");
-        sessionStorage.removeItem("auth_login_remember");
-        location.href = postLoginRedirect(result, redirect);
-        return;
-      }
-      if (await window.AuthMethods?.submitTelegram(data)) return;
-      const captchaToken = (await window.AuthMethods?.captchaToken()) || "";
-      const remember = data.remember === "on";
-      sessionStorage.setItem("auth_login_remember", remember ? "1" : "0");
-      const result = await App.request("/api/auth/login", {
-        method: "POST",
-        body: { identifier: data.username, password: data.password, captchaToken, remember }
-      });
-      continueLogin(result);
-    } else if (isRegister) {
-      const consent = form.querySelector('[name="privacyConsent"]');
-      if (consent?.checked !== true) {
-        consent?.focus();
-        throw new Error(App.t("auth.registration_consent_required"));
-      }
-      const captchaToken = (await window.AuthMethods?.captchaToken()) || "";
-      const result = await App.request("/api/auth/register", {
-        method: "POST",
-        body: {
-          name: data.username,
-          username: data.username,
-          email: data.email,
-          password: data.password,
-          confirmPassword: data["confirm-password"],
-          privacyConsent: consent.checked === true,
-          captchaToken
-        }
-      });
-      location.href = result?.data?.requiresEmailVerification ? "/auth/verify-email?sent=1" : "/auth/login";
-    } else if (path === "/auth/forgot-password") {
-      const captchaToken = await window.AuthMethods.captchaToken();
-      await App.request("/api/auth/password/forgot", {
-        method: "POST",
-        body: { identifier: data.username, captchaToken }
-      });
-      window.AuthMethods.resetCaptcha();
-      App.toast(form.dataset.successMessage);
-    } else {
-      await App.request("/api/auth/password/reset", {
-        method: "POST",
-        body: {
-          token: new URLSearchParams(location.search).get("token"),
-          password: data.password,
-          confirmPassword: data.confirmPassword
-        }
-      });
-      location.href = "/auth/login";
-    }
-  } catch (error) {
-    App.toast(error.message, true);
-    window.AuthMethods?.resetCaptcha(error);
-    if ((isLogin && !twoFactorMode && !new URLSearchParams(location.search).has("approval")) || isRegister)
-      await window.AuthMethods?.refresh(data.username).catch(() => {});
-  } finally {
-    delete form.dataset.authBusy;
-    if (button) button.disabled = isRegister && form.dataset.registrationClosed === "1";
-    if (passkeyButton) passkeyButton.disabled = !window.App?.passkeys?.supported();
-  }
-});
-
-// Show why a previously signed-in browser was returned to login.
-if (location.pathname === "/auth/login" && sessionStorage.getItem("auth_session_replaced") === "1") {
-  sessionStorage.removeItem("auth_session_replaced");
-  const form = document.querySelector("#kt_sign_in_form");
-  if (form) {
-    App.toast(App.t("frontend.scripts.your_login_session_has_ended_please_sign_in_again"), true);
-  }
-}
-
-// Reveal the 2FA challenge UI before submit when returning from the password step.
-if (location.pathname === "/auth/login" && new URLSearchParams(location.search).get("2fa") === "1") {
-  const form = document.querySelector("#kt_sign_in_form");
-  form?.querySelector("[data-2fa-login]")?.classList.remove("d-none");
-  for (const input of form?.querySelectorAll('input[name="username"], input[name="password"]') || []) {
-    input.closest(".fv-row")?.classList.add("d-none");
-  }
-  for (const element of document.querySelectorAll("[data-hide-in-2fa]")) {
-    element.classList.add("d-none");
-  }
-  const title = form?.querySelector("[data-login-title]");
-  if (title) title.textContent = title.dataset.loginTitle2fa || title.textContent;
-}
-
 // Shared live connection for presence and authenticated notifications.
 (() => {
   const isAuthenticated = document.body?.dataset.appAuthenticated === "true";
@@ -1841,7 +1577,28 @@ if (location.pathname === "/auth/login" && new URLSearchParams(location.search).
   let activeVisitId = String(config?.analytics?.visitId || "");
   let activePath = location.pathname;
   let heartbeat = null;
+  let combinedActivity = false;
+  let initialClient = null;
+  const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
 
+  // Request only the two device fields on a consented visit. Older browsers and
+  // privacy settings can omit either one. Never hold up the socket handshake.
+  let deviceHints = null;
+  async function readDeviceHints() {
+    if (!trackingEnabled || !activeVisitId || !navigator.userAgentData?.getHighEntropyValues || deviceHints) return;
+    const current = (deviceHints = {});
+    try {
+      const { model, platformVersion } = await navigator.userAgentData.getHighEntropyValues([
+        "model",
+        "platformVersion"
+      ]);
+      if (current !== deviceHints || !trackingEnabled || !consented() || (!model && !platformVersion)) return;
+      Object.assign(current, { model, platformVersion });
+      if (socket.connected && activeVisitId) sendActivity("analytics:heartbeat");
+    } catch {
+      // Client Hints may be denied by the browser's permissions policy.
+    }
+  }
   const clientInfo = () => {
     const connection = navigator.connection || navigator.mozConnection || navigator.webkitConnection || {};
     return {
@@ -1851,10 +1608,11 @@ if (location.pathname === "/auth/login" && new URLSearchParams(location.search).
       viewportHeight: window.innerHeight,
       pixelRatio: window.devicePixelRatio,
       colorDepth: screen?.colorDepth,
-      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "",
+      timezone,
       language: navigator.language || "",
       timezoneOffset: new Date().getTimezoneOffset(),
       platform: navigator.userAgentData?.platform || navigator.platform || "",
+      ...(trackingEnabled && activeVisitId && deviceHints),
       vendor: navigator.vendor || "",
       cookieEnabled: navigator.cookieEnabled === true,
       online: navigator.onLine !== false,
@@ -1878,29 +1636,53 @@ if (location.pathname === "/auth/login" && new URLSearchParams(location.search).
     client: clientInfo()
   });
 
-  const refreshNotifications = async () => {
-    if (!isAuthenticated) return;
-    try {
-      const result = await App.request("/api/notifications?limit=20");
-      window.dispatchEvent(new CustomEvent("notifications:refresh", { detail: result?.data || result }));
-    } catch (_) {}
-  };
-
-  if (typeof window.io !== "function") {
-    refreshNotifications();
-    return;
-  }
+  // notifications.js owns the initial inbox request even when the live connection is unavailable.
+  if (typeof window.io !== "function") return App.productionUpdate?.attach(null);
 
   const approvalMode =
     location.pathname === "/auth/login" && new URLSearchParams(location.search).get("approval") === "1";
   const socket = window.io({
     auth: {
+      scopedAdminFeeds: true,
       loginApproval: approvalMode,
       maintenanceLogin: /^\/(?:auth\/)?(?:login|forgot-password|reset-password)$/.test(location.pathname)
     },
     ...(approvalMode ? { transports: ["websocket"] } : {})
   });
   window.App.socket = socket;
+  void readDeviceHints();
+  // Only one admin view owns the panel. Discard stale cleanup and never queue
+  // intermediate selections while offline. User presence consists of deltas,
+  // so keep those while the Users screen is mounted even in a hidden tab.
+  let feedRevision = 0;
+  let currentFeed = null;
+  function syncAdminFeed() {
+    if (!socket.connected) return;
+    const feed = currentFeed && (!document.hidden || currentFeed.name === "users") ? currentFeed.name : null;
+    socket.emit("admin:feed", { feed, revision: ++feedRevision });
+  }
+  App.watchAdminFeed = (name, resume) => {
+    const owner = { name };
+    currentFeed = owner;
+    const visible = () => {
+      if (currentFeed !== owner || name === "users") return;
+      syncAdminFeed();
+      if (!document.hidden && socket.connected) resume?.();
+    };
+    const reconnect = () => {
+      if (currentFeed === owner) syncAdminFeed();
+    };
+    socket.on("connect", reconnect);
+    document.addEventListener("visibilitychange", visible);
+    syncAdminFeed();
+    return () => {
+      socket.off("connect", reconnect);
+      document.removeEventListener("visibilitychange", visible);
+      if (currentFeed !== owner) return;
+      currentFeed = null;
+      syncAdminFeed();
+    };
+  };
   App.productionUpdate?.attach(socket);
   let maintenanceClock;
   const maintenance = document.createElement("div");
@@ -1923,15 +1705,26 @@ if (location.pathname === "/auth/login" && new URLSearchParams(location.search).
     if (maintenance.isConnected) maintenanceClock = setInterval(tick, 1000);
   });
   let addonCatalogGeneration = 0;
-  async function refreshAddonRegistry() {
+  async function refreshAddonRegistry(onConnect = false) {
     if (!isAuthenticated) return;
     const generation = ++addonCatalogGeneration;
     const root = document.querySelector("[data-addon-page]");
-    window.dispatchEvent(new Event("addons:changed"));
-    if (!root) return;
+    if (
+      !root &&
+      !document.querySelector(
+        "[data-user-addons-submenu], [data-addon-catalog], [data-addon-manage], [data-mobile-dashboard]"
+      )
+    )
+      return;
     try {
-      const response = await App.request("/api/addons");
+      // Share one authorized read for shortcuts, directory and the active revision.
+      const catalog =
+        App.addonCatalog?.(!onConnect || addonsConnected) ??
+        App.request("/api/addons", { signal: App.pageLifecycle().signal });
+      window.dispatchEvent(new CustomEvent("addons:changed", { detail: { catalog, onConnect } }));
+      const response = await catalog;
       if (
+        !root ||
         generation !== addonCatalogGeneration ||
         !root.isConnected ||
         root !== document.querySelector("[data-addon-page]")
@@ -1949,7 +1742,7 @@ if (location.pathname === "/auth/login" && new URLSearchParams(location.search).
   }
   let limitsPending = false,
     limitsAgain = false,
-    limitsConnected = false;
+    addonsConnected = false;
   async function refreshAddonLimits(message = {}) {
     if (!isAuthenticated) return;
     const root = document.querySelector("[data-addon-page]");
@@ -1992,15 +1785,16 @@ if (location.pathname === "/auth/login" && new URLSearchParams(location.search).
   }
   socket.on("addons:limits-changed", refreshAddonLimits);
   socket.on("connect", () => {
-    if (limitsConnected) refreshAddonLimits();
-    limitsConnected = true;
+    if (addonsConnected) refreshAddonLimits();
+    refreshAddonRegistry(true);
+    addonsConnected = true;
   });
-  socket.on("addons:registry-changed", refreshAddonRegistry);
-  socket.on("connect", refreshAddonRegistry);
+  socket.on("addons:registry-changed", () => refreshAddonRegistry());
   const syncConsent = () => {
     const enabled = config?.analytics?.enabled !== false && consented();
     if (enabled === trackingEnabled) return;
     trackingEnabled = enabled;
+    deviceHints = null;
     activeVisitId = "";
     if (!enabled && socket.connected) socket.emit("analytics:revoke");
     // Renew handshake cookies without changing the authentication session.
@@ -2015,35 +1809,67 @@ if (location.pathname === "/auth/login" && new URLSearchParams(location.search).
   window.addEventListener("storage", event => {
     if (event.key === "qit-consent-revision") syncConsent();
   });
+  function sendActivity(event) {
+    if (!socket.connected) return;
+    const track = trackingEnabled && Boolean(activeVisitId);
+    if (!isAuthenticated && !track) return;
+    const payload = track ? analyticsPayload() : { path: activePath, client: clientInfo() };
+    if (isAuthenticated) {
+      if (event === "analytics:hello" && typeof socket.timeout === "function") {
+        // An older node can ignore the acknowledgement. Until it answers,
+        // send both legacy events, including on the first frame after a reconnect.
+        const id = socket.id;
+        socket.timeout(5000).emit("auth:activity", payload, (error, capabilities) => {
+          if (error || !socket.connected || socket.id !== id) return;
+          combinedActivity = capabilities?.combined === true;
+          if (capabilities?.initialClient) initialClient = JSON.stringify(payload.client);
+        });
+      } else {
+        const compact = initialClient && initialClient === JSON.stringify(payload.client);
+        const activity = compact ? { ...payload, client: undefined, useInitialClient: true } : payload;
+        if (track && combinedActivity) {
+          socket.emit("auth:activity", { ...activity, trackVisit: true });
+          return;
+        }
+        socket.emit("auth:activity", activity);
+      }
+    }
+    if (track) socket.emit(event, payload);
+  }
+
   window.App.setAnalyticsVisitId = (visitId, path = location.pathname) => {
-    if (trackingEnabled && socket.connected && activeVisitId) socket.emit("analytics:leave", analyticsPayload());
+    const leaving = trackingEnabled && socket.connected && activeVisitId;
+    if (leaving) socket.emit("analytics:leave", analyticsPayload());
     const reconnect = trackingEnabled && !activeVisitId && visitId;
     activeVisitId = String(visitId || "");
-    if (reconnect) socket.disconnect().connect();
+    void readDeviceHints();
     try {
       activePath = new URL(String(path || location.pathname), location.origin).pathname;
     } catch {
       activePath = location.pathname;
     }
-    if (isAuthenticated && socket.connected) socket.emit("auth:activity", analyticsPayload());
-    if (trackingEnabled && socket.connected) socket.emit("analytics:page", analyticsPayload());
+    if (reconnect) return socket.disconnect().connect();
+    if (leaving && !activeVisitId) socket.emit("analytics:page", {});
+    sendActivity("analytics:page");
   };
 
   socket.on("connect", () => {
     if (isAuthenticated) window.dispatchEvent(new Event("notifications:refresh"));
-    if (isAuthenticated) socket.emit("auth:activity", analyticsPayload());
-    if (trackingEnabled) socket.emit("analytics:hello", analyticsPayload());
-    if (heartbeat) clearInterval(heartbeat);
-    if (isAuthenticated || trackingEnabled)
+    combinedActivity = false;
+    initialClient = null;
+    sendActivity("analytics:hello");
+    clearInterval(heartbeat);
+    if (isAuthenticated || (trackingEnabled && activeVisitId))
       heartbeat = setInterval(() => {
         syncConsent();
-        if (isAuthenticated) socket.emit("auth:activity", analyticsPayload());
-        if (trackingEnabled) socket.emit("analytics:heartbeat", analyticsPayload());
+        sendActivity("analytics:heartbeat");
       }, 15000);
   });
 
   socket.on("disconnect", () => {
-    if (heartbeat) clearInterval(heartbeat);
+    combinedActivity = false;
+    initialClient = null;
+    clearInterval(heartbeat);
     heartbeat = null;
   });
 
@@ -2066,13 +1892,13 @@ if (location.pathname === "/auth/login" && new URLSearchParams(location.search).
 
   document.addEventListener("visibilitychange", () => {
     syncConsent();
-    if (trackingEnabled && socket.connected) socket.emit("analytics:heartbeat", analyticsPayload());
+    if (trackingEnabled && activeVisitId && socket.connected) socket.emit("analytics:heartbeat", analyticsPayload());
   });
 
   let resumePageSocket = false;
   window.addEventListener("pagehide", () => {
-    if (!trackingEnabled || !activeVisitId) return;
-    if (socket.connected) socket.emit("analytics:leave", analyticsPayload());
+    clearTimeout(resizeTimer);
+    if (trackingEnabled && activeVisitId && socket.connected) socket.emit("analytics:leave", analyticsPayload());
     // A frozen document may keep its socket alive in the back/forward cache.
     // Release this page's transport without changing the sign-in session.
     resumePageSocket = true;
@@ -2087,13 +1913,12 @@ if (location.pathname === "/auth/login" && new URLSearchParams(location.search).
 
   let resizeTimer = null;
   window.addEventListener("resize", () => {
+    if (!trackingEnabled || !activeVisitId || !socket.connected) return;
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(() => {
-      if (trackingEnabled && socket.connected) socket.emit("analytics:heartbeat", analyticsPayload());
+      if (trackingEnabled && activeVisitId && socket.connected) socket.emit("analytics:heartbeat", analyticsPayload());
     }, 500);
   });
-
-  refreshNotifications();
 })();
 
 // Keep the Metronic theme switcher on-page and make System mode follow OS changes live.
@@ -2140,71 +1965,4 @@ if (location.pathname === "/auth/login" && new URLSearchParams(location.search).
   };
   if (typeof media.addEventListener === "function") media.addEventListener("change", syncSystem);
   else media.addListener?.(syncSystem);
-})();
-
-// Show the approval step on initial load without submitting password/2FA again.
-(() => {
-  if (location.pathname !== "/auth/login" || new URLSearchParams(location.search).get("approval") !== "1") return;
-  const form = document.querySelector("#kt_sign_in_form");
-  const panel = form?.querySelector("[data-login-approval]");
-  if (!panel) return;
-  if (!sessionStorage.getItem("auth_approval_challenge")) {
-    location.href = "/auth/login";
-    return;
-  }
-  panel.classList.remove("d-none");
-  form.querySelectorAll('input[name="username"], input[name="password"]').forEach(input => {
-    input.required = false;
-    input.closest(".fv-row")?.classList.add("d-none");
-  });
-  form.querySelectorAll("[data-hide-in-2fa], [data-2fa-login]").forEach(element => element.classList.add("d-none"));
-  const title = form.querySelector("[data-login-title]");
-  if (title) title.textContent = panel.dataset.waitTitle;
-  const socket = App.socket;
-  let timer;
-  let ended = false;
-  const fail = () => {
-    if (ended || loginApprovalComplete) return;
-    ended = true;
-    clearTimeout(timer);
-    sessionStorage.removeItem("auth_approval_challenge");
-    sessionStorage.removeItem("auth_approval_redirect");
-    App.toast(panel.dataset.invalid, true);
-    form.querySelector('[type="submit"]').disabled = true;
-  };
-  const receive = async result => {
-    if (ended || loginApprovalComplete || !result) return;
-    if (result.expiresAt) {
-      clearTimeout(timer);
-      timer = setTimeout(fail, Math.max(0, new Date(result.expiresAt).getTime() - Date.now()));
-    }
-    if (result.state === "approved") {
-      try {
-        await completeLoginApproval();
-      } catch (error) {
-        if ([401, 403].includes(error.status)) fail();
-        else App.toast(error.message, true);
-      }
-    } else if (["rejected", "expired", "invalid"].includes(result.state)) fail();
-  };
-  const watch = () => {
-    const challenge = sessionStorage.getItem("auth_approval_challenge");
-    if (!ended && !loginApprovalComplete && challenge && socket?.connected)
-      socket.emit("auth:approval-watch", { challenge }, receive);
-  };
-  socket?.on("connect", watch);
-  socket?.on("auth:approval-state", receive);
-  if (socket?.connected) watch();
-  document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) watch();
-  });
-  window.addEventListener("pageshow", event => {
-    if (event.persisted) watch();
-  });
-  panel.querySelector("[data-login-restart]")?.addEventListener("click", () => {
-    ended = true;
-    clearTimeout(timer);
-    sessionStorage.removeItem("auth_approval_challenge");
-    sessionStorage.removeItem("auth_approval_redirect");
-  });
 })();

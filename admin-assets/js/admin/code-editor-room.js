@@ -147,7 +147,7 @@ window.createCodeEditorRoom = ctx => {
     status.textContent = [
       t("room_" + message),
       t("room_" + s.role),
-      t("room_expires", { time: new Date(s.expiresAt).toLocaleTimeString() })
+      t("room_expires", { time: App.siteTime.formatTime(s.expiresAt) })
     ].join(" · ");
     status.dataset.roomState = message;
     shared.dataset.roomRole = s.role;

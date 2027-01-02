@@ -319,6 +319,27 @@ test(
       assert.match(output, /location \^~ \/api\/admin\//);
       assert.match(output, /upstream ismd5_control/);
       assert.match(output, /proxy_next_upstream off;/);
+      const events = "location = /api/core/v1/notifyvn/events { proxy_pass_header X-Accel-Buffering; ";
+      const route = "proxy_pass http://$qvf_http_pool; }";
+      assert.ok(output.includes(events + route));
+      assert.equal(output.split("proxy_pass_header X-Accel-Buffering;").length, 2);
+      assert.ok(output.includes("location / { " + route));
+      const draining = cp.execFileSync(
+        "php",
+        ["-r", header + "echo vpNginxConfig(['primary'=>['port'=>3000,'ready'=>false]]);"],
+        { encoding: "utf8" }
+      );
+      assert.ok(draining.includes(events + "return 503; " + route));
+      for (const channel of ["zalo", "telegram", "facebook"]) {
+        const waitPath = "location = /mcp/" + channel + "/events/wait { proxy_read_timeout 315s; ";
+        assert.ok(output.includes(waitPath + route));
+        assert.ok(draining.includes(waitPath + "return 503; " + route));
+      }
+      assert.equal(output.split("proxy_read_timeout 315s;").length, 4);
+      assert.ok(output.includes("mcp/(?:zalo|telegram|facebook)/assets|api/admin/core/mcp/facebook/agent"));
+      assert.ok(output.includes("client_max_body_size 14m; client_body_timeout 120s; proxy_request_buffering off;"));
+      assert.ok(output.includes("proxy_read_timeout 75s;"));
+      assert.ok(draining.includes("location / { return 503; " + route));
       assert.match(
         output,
         /proxy_max_temp_file_size 0;/,

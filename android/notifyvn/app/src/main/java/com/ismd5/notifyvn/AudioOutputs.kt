@@ -21,7 +21,18 @@ object AudioOutputs {
         }
     }
 
+    fun inCall(context: Context): Boolean {
+        val manager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        return when (manager.mode) {
+            AudioManager.MODE_RINGTONE, AudioManager.MODE_IN_CALL, AudioManager.MODE_IN_COMMUNICATION -> true
+            else -> false
+        }
+    }
+
+    fun blockReason(context: Context) = if (inCall(context))
+        "Đang có cuộc gọi. Hãy nghe thử sau khi kết thúc." else context.getString(R.string.preview_blocked)
+
     fun canSpeak(context: Context): Boolean =
-        !AppSettings.enabled(context, AppSettings.HEADPHONES_ONLY) ||
-                isExternalAudioConnected(context)
+        !inCall(context) && (!AppSettings.enabled(context, AppSettings.HEADPHONES_ONLY) ||
+                isExternalAudioConnected(context))
 }

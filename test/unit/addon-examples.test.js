@@ -61,3 +61,90 @@ test("bundled add-ons keep their package identities, component owners and declar
     }
   }
 });
+
+test("workspace styles ship privately in all 14 refreshed packages without affecting other bundles", async () => {
+  const example = require("../../services/addons/example");
+  const pkg = require("../../services/addons/package");
+  const scopes = new Set([
+    "ai-voice-studio",
+    "osint",
+    "personal-notes",
+    "url-shortener",
+    "telegram-bot",
+    "banking",
+    "domain-network",
+    "website-monitor",
+    "media-studio",
+    "api-tools",
+    "website-inspector",
+    "website-crawler",
+    "quick-share",
+    "internet-toolbox"
+  ]);
+  const asset = "assets/tool-space.css";
+  const style = fs.readFileSync(path.join(root, "examples/addons/_shared", asset));
+  for (const { id } of await example.list()) {
+    const definition = await example.manifest(id);
+    assert.equal(definition.display?.styles?.includes(asset) || false, scopes.has(id), id);
+    if (!scopes.has(id)) continue;
+    const parsed = await pkg.inspect(await example(id));
+    assert.equal(parsed.files.get(asset)?.equals(style), true, id);
+    assert.ok(!parsed.manifest.display.publicAssets.includes(asset), id);
+    assert.ok(parsed.manifest.display.assets.includes(asset), id);
+    scopes.delete(id);
+  }
+  assert.equal(scopes.size, 0);
+});
+
+test("both approval screens explain execution, MCP and removed capabilities in each language", async () => {
+  const governance = require("../../services/addons/governance");
+  const i18n = require("../../services/i18n");
+  const frontend = require("../../services/frontendI18n");
+  const current = await require("../../services/addons/example").manifest("process-probe");
+  const moved = { ...current, native: { ...current.native, execution: "in_process" } };
+  const mcp = { version: 1, tools: [{ name: "read_state", projection: "health" }] };
+  const withTool = { ...current, mcp };
+  const changedTool = { ...current, mcp: { version: 1, tools: [{ name: "read_state", projection: "release" }] } };
+  const library = [...read("views/themes/default/addons/examples.ejs").matchAll(/src="(\/js\/.+?\.js)\?/g)].map(
+    match => match[1]
+  );
+  for (const files of [library, ["/api/admin/assets/js/admin/addons.js", "/api/admin/assets/js/addon-manager.js"]]) {
+    const keys = frontend.select(files, [], [], true);
+    for (const lang of ["vi", "en"]) {
+      const window = {};
+      const t = (key, values) => {
+        assert.ok(keys.includes(key), key + " missing from " + files.join(", "));
+        return i18n.translate(lang, key, values);
+      };
+      vm.runInNewContext(read("public/js/addon-capabilities.js"), { window, App: { t } });
+      const line = (before, after) => {
+        const diff = governance.capabilityDiff(before, after);
+        assert.ok(diff.requiresApproval);
+        const changes = window.addonCapabilityChanges(diff);
+        assert.equal(changes.length, 1);
+        assert.doesNotMatch(changes[0], /\{\{|undefined|frontend\./);
+        return changes[0];
+      };
+      const previous = {
+        ...current,
+        permissions: [...current.permissions, "storage:shared"],
+        native: { ...current.native, routes: [...current.native.routes, { prefix: "/old", public: true }] }
+      };
+      const removed = governance.capabilityDiff(previous, current);
+      assert.equal(removed.requiresApproval, false);
+      assert.deepEqual(
+        [...window.addonCapabilityChanges(removed)],
+        [
+          t("frontend.addon_examples.removed_permission") + "storage:shared",
+          t("frontend.addon_examples.removed_route") + "public:/old"
+        ]
+      );
+      const execution = line(current, moved);
+      assert.ok(execution.includes(t("frontend.r6.mode_process")));
+      assert.ok(execution.includes(t("frontend.r6.mode_in_process")));
+      assert.match(line(current, withTool), /read_state \(health\)/);
+      assert.match(line(withTool, changedTool), /read_state \(health\).*read_state \(release\)/);
+      assert.ok(line(withTool, current).includes(t("frontend.addon_examples.no_tools")));
+    }
+  }
+});

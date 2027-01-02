@@ -28,7 +28,9 @@ async function start() {
   process.chdir(workspace);
   process.env.ADMIN_OPERATIONS_ENABLED = "false";
   const mongoose = require("/workspace/node_modules/mongoose");
-  await mongoose.connect(process.env.MONGO_URI, { serverSelectionTimeoutMS: 15000 });
+  // Leave room for MongoDB's own threads under the staging container's 128 PID limit
+  // when Mongoose creates collections and indexes concurrently on a cold start.
+  await mongoose.connect(process.env.MONGO_URI, { serverSelectionTimeoutMS: 15000, maxPoolSize: 10 });
   const fresh = !(await mongoose.connection.db.listCollections({}, { nameOnly: true }).toArray()).length;
   if (!/^staging_[a-f0-9]{32}$/.test(mongoose.connection.name) || (!preview && !fresh))
     throw new Error("staging_fresh_database_required");

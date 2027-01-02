@@ -37,6 +37,13 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && github.event.repository.id == github.repository_id && github.event.repository.fork == false && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+      id-token: write
+    env:
+      UPDATE_NOTICE_ORIGIN: ${{ vars.ISMD5_PUBLIC_ORIGIN || 'https://quangit.pro' }}
     outputs:
       deploy: ${{ steps.verify.outputs.deploy }}
       sha: ${{ steps.verify.outputs.sha }}
@@ -60,6 +67,7 @@ jobs:
         run: |
           set -Eeuo pipefail
           [[ "$TARGET_SHA" == "$GITHUB_SHA" ]] || { echo "Release gate denied: target_sha_mismatch" >&2; exit 1; }
+          node scripts/ci/deployment-notice.cjs start
           if [[ "$PRIVATE_REPOSITORY" == false ]]; then
             [[ "$PROFILE" =~ ^(ISMD5|QUANGIT)_PROD_PUBLIC_[A-F0-9]{16}_$ ]] || { echo "Release gate denied: invalid_public_profile" >&2; exit 1; }
             repo="repos/$GITHUB_REPOSITORY"
@@ -79,6 +87,9 @@ jobs:
           [[ "$PROFILE" =~ ^[A-Z0-9_]*$ ]] || { echo "Release gate denied: invalid_credential_profile" >&2; exit 1; }
           printf 'profile=%s\n' "$PROFILE" >> "$GITHUB_OUTPUT"
           bash scripts/ci-production-gate.sh
+      - name: Withdraw notice when the release gate does not proceed
+        if: always() && (steps.verify.outcome != 'success' || steps.verify.outputs.deploy != 'true')
+        run: node scripts/ci/deployment-notice.cjs finish
 
   deploy:
     name: Deploy to production
@@ -118,6 +129,8 @@ jobs:
       - name: Deploy verified commit
         env:
           ISMD5_CI_CREDENTIAL_PATH: ${{ steps.ci_credential.outputs.path }}
+          ISMD5_RELEASE_ENTRY: ${{ inputs.source == 'auto' && 'auto' || inputs.source == 'admin' && 'admin' || 'github' }}
+          ISMD5_RELEASE_OWNER: ${{ vars.ISMD5_RELEASE_OWNER == 'admin' && 'admin' || 'github' }}
           ISMD5_PRODUCTION_RUN_ID: ${{ github.run_id }}
           ISMD5_PRODUCTION_RUN_ATTEMPT: ${{ github.run_attempt }}
           ISMD5_PRODUCTION_REPOSITORY: ${{ github.repository }}
@@ -130,12 +143,14 @@ jobs:
           key: ${{ secrets[format('{0}SERVER_SSH_KEY', needs.release-gate.outputs.profile)] }}
           port: ${{ secrets[format('{0}SERVER_PORT', needs.release-gate.outputs.profile)] }}
           fingerprint: ${{ env.ISMD5_AWS_SSH_FINGERPRINT }}
-          envs: ISMD5_CI_VERIFIED_SHA,ISMD5_DEPLOY_WORKFLOW,ISMD5_EXPECTED_DEPLOY_HOSTNAME,ISMD5_PRODUCTION_APP_DIR,ISMD5_CI_CREDENTIAL_PATH,ISMD5_PRODUCTION_RUN_ID,ISMD5_PRODUCTION_RUN_ATTEMPT,ISMD5_PRODUCTION_REPOSITORY,ISMD5_CI_PUBLIC_SOURCE,UPDATE_GITHUB_REPOSITORY_ID
+          envs: ISMD5_CI_VERIFIED_SHA,ISMD5_DEPLOY_WORKFLOW,ISMD5_EXPECTED_DEPLOY_HOSTNAME,ISMD5_PRODUCTION_APP_DIR,ISMD5_CI_CREDENTIAL_PATH,ISMD5_PRODUCTION_RUN_ID,ISMD5_PRODUCTION_RUN_ATTEMPT,ISMD5_PRODUCTION_REPOSITORY,ISMD5_CI_PUBLIC_SOURCE,UPDATE_GITHUB_REPOSITORY_ID,ISMD5_RELEASE_ENTRY,ISMD5_RELEASE_OWNER
           command_timeout: 240m
           script: |
             set -Eeuo pipefail
-            sudo -n bash -s -- "$ISMD5_CI_VERIFIED_SHA" "$ISMD5_EXPECTED_DEPLOY_HOSTNAME" "$ISMD5_PRODUCTION_APP_DIR" "${ISMD5_CI_CREDENTIAL_PATH:-}" "$ISMD5_PRODUCTION_RUN_ID" "$ISMD5_PRODUCTION_RUN_ATTEMPT" "$ISMD5_PRODUCTION_REPOSITORY" "$ISMD5_CI_PUBLIC_SOURCE" "$UPDATE_GITHUB_REPOSITORY_ID" <<'DEPLOY_ROOT'
+            sudo -n bash -s -- "$ISMD5_CI_VERIFIED_SHA" "$ISMD5_EXPECTED_DEPLOY_HOSTNAME" "$ISMD5_PRODUCTION_APP_DIR" "${ISMD5_CI_CREDENTIAL_PATH:-}" "$ISMD5_PRODUCTION_RUN_ID" "$ISMD5_PRODUCTION_RUN_ATTEMPT" "$ISMD5_PRODUCTION_REPOSITORY" "$ISMD5_CI_PUBLIC_SOURCE" "$UPDATE_GITHUB_REPOSITORY_ID" "${ISMD5_RELEASE_ENTRY:-github}" "${ISMD5_RELEASE_OWNER:-github}" <<'DEPLOY_ROOT'
             set -Eeuo pipefail
+            [[ "${10}" =~ ^(auto|admin|github)$ && "${11}" =~ ^(admin|github)$ ]] || exit 1
+            export ISMD5_RELEASE_ENTRY="${10}" ISMD5_RELEASE_OWNER="${11}"
             export ISMD5_CI_VERIFIED_SHA="$1"
             export ISMD5_EXPECTED_DEPLOY_HOSTNAME="$2"
             export ISMD5_PRODUCTION_APP_DIR="$3"
@@ -272,14 +287,19 @@ jobs:
                   return 1
                 }
               done
-              local rc=0 reason
-              if python3 "$RECOVERY_INSTALL_DIR/scripts/backup-recovery-host.py" --install \
-                --expected-release "$ISMD5_CI_VERIFIED_SHA" --expected-source "$EXPECTED_SOURCE"; then
-                coordinator_progress synced
-                return
-              else
-                rc=$?
-              fi
+              local rc=0 reason pass
+              # Retry only lock contention. The installer revalidates the original source and active SHA.
+              for pass in 1 2; do
+                if python3 "$RECOVERY_INSTALL_DIR/scripts/backup-recovery-host.py" --install \
+                  --expected-release "$ISMD5_CI_VERIFIED_SHA" --expected-source "$EXPECTED_SOURCE"; then
+                  coordinator_progress synced
+                  return
+                else
+                  rc=$?
+                fi
+                if [[ "$rc" != 75 || "$pass" == 2 ]]; then break; fi
+                sleep 10
+              done
               case "$rc" in
                 75) reason=recovery_coordinator_lock_timeout ;;
                 76) reason=recovery_coordinator_release_changed ;;

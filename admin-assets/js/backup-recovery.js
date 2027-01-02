@@ -73,11 +73,7 @@
       }
       return t(code);
     };
-    const clock = new Intl.DateTimeFormat(document.documentElement.lang || "vi", {
-      dateStyle: "short",
-      timeStyle: "medium"
-    });
-    const date = value => (Number.isFinite(Date.parse(value)) ? clock.format(new Date(value)) : "");
+    const date = App.formatDateTime;
     const card = node("section", undefined, "card border border-gray-200 mb-6");
     const body = node("div", undefined, "card-body");
     body.append(node("h3", t("title"), "card-title"), node("p", t("description"), "text-muted"));
@@ -604,7 +600,7 @@
     App.socket?.on("connect", changed);
     void refresh();
     void refreshImports();
-    return () => {
+    const cleanup = () => {
       disposed = true;
       expanded?.loading?.abort();
       uploadCleanup?.();
@@ -612,6 +608,8 @@
       App.socket?.off("backup:changed", changed);
       App.socket?.off("connect", changed);
     };
+    cleanup.refresh = () => Promise.all([refresh(), refreshImports()]);
+    return cleanup;
   };
   async function prepareRestore(endpoint, id, selection, request, active, t) {
     const ui = window.AdminReleaseProgress;

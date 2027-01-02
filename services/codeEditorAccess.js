@@ -3,7 +3,7 @@ const User = require("../models/User");
 const permissions = require("./adminPermissions");
 const account = require("./accountControl");
 const trust = require("./adminDeviceTrust");
-const { fresh } = require("../middleware/adminAction");
+const { satisfiesAdminReauth } = require("../middleware/adminAction");
 const AppError = require("./appError");
 
 // Check the live grant even when the HTTP request or Socket.IO session
@@ -15,7 +15,7 @@ async function verify(req, { admin = false, recent = true } = {}) {
   account.assertAccess(user);
   const active = { user, authSessionId: req.authSessionId, cookies: req.cookies };
   if (!(await trust.authorize(active))) throw new AppError(403, "admin_device.required");
-  if (recent && !fresh(active)) throw new AppError(403, "auth.reauthentication_required");
+  if (recent && !satisfiesAdminReauth(active)) throw new AppError(403, "auth.reauthentication_required");
   return active;
 }
 module.exports = { verify };

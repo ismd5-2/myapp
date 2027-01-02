@@ -24,7 +24,7 @@ for (const lang of ["vi", "en"]) {
     const output = await decorate(example, { lang });
     assert.match(output, /<link href="\/css\/cookie-consent\.css\?v=[\w-]+" rel="stylesheet"/);
     assert.match(output, /<script src="\/js\/cookie-consent\.js\?v=[\w-]+" defer><\/script>/);
-    assert.match(output, /<script src="\/js\/i18n\.js\?v=3"><\/script>/);
+    assert.match(output, /<script src="\/js\/i18n\.js\?v=4"><\/script>/);
     assert.match(output, /<noscript>/);
     assert.match(output, /id="app-nojs-title"/);
     assert.doesNotMatch(output, /id="app-cookie-consent"|data-cookie-action/);

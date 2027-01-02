@@ -141,6 +141,9 @@ test(
             await page.goto(base + "/admin?tab=layout&studio=email", { waitUntil: "domcontentloaded" });
             await waitForStudioSelector(page, "#document-studio-studio_html", diagnostics);
             await waitForStudioSelector(page, "[data-studio-mode=canvas]", diagnostics);
+            assert.equal(await page.$eval(".studio-doc-bar", el => getComputedStyle(el).position), "sticky");
+            assert.equal(await page.$$eval(".studio-doc-bar .studio-commands button", els => els.length), 3);
+            assert.equal(await page.$eval("[data-studio-doc-field=studio_subject]", el => el.hidden), true);
             await page.evaluate(value => document.documentElement.setAttribute("data-bs-theme", value), mode);
             assert.equal(
               await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1),
@@ -161,6 +164,7 @@ test(
               await page.waitForFunction(
                 () => document.querySelector("#document-studio-studio_subject")?.hidden === false
               );
+              assert.equal(await page.$eval("[data-studio-doc-field=studio_subject]", el => el.hidden), false);
               await page.evaluate(() => {
                 const mode = document.querySelector("#document-studio-studio_mode"),
                   html = document.querySelector("#document-studio-studio_html");

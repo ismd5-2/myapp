@@ -8,6 +8,8 @@ const notifications = require("../services/notification");
 const preferences = require("../services/notificationPreferences");
 const router = express.Router();
 router.use(middleware.auth);
+router.use("/zalo", require("../services/zaloBot/admin").router(false));
+router.use("/telegram", require("../services/zaloBot/admin").telegram.router(false));
 const push = require("../services/push");
 const validation = require("../services/validation");
 const rateLimit = require("../middleware/rateLimit");

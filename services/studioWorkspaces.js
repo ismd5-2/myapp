@@ -55,8 +55,8 @@ async function read(owner, id, version) {
   return {
     ...meta(row, owner),
     comments: row.comments,
-    base: await snapshots.open(row.base),
-    draft: await snapshots.open(row.draft)
+    base: { contact: require("./contactPage").defaults(), ...(await snapshots.open(row.base)) },
+    draft: { contact: require("./contactPage").defaults(), ...(await snapshots.open(row.draft)) }
   };
 }
 async function create(owner, name, revision) {

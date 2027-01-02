@@ -22,7 +22,9 @@ import repository_fixture  # noqa: F401
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import install_session as session
 import https_ingress as ingress
+import nginx_update as njs
 import cloudflare_real_ip as real_ip
+import vpn_host
 
 SHA = "a" * 40
 
@@ -62,12 +64,13 @@ class SessionTest(unittest.TestCase):
             session, "ensure_docker"
         ) as docker, patch.object(
             session.apply_engine, "apply"
-        ) as apply:
+        ) as apply, patch.object(vpn_host, "provision") as vpn:
             with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(session.SessionError):
                 session.install(self.statement, self.archive, "lab.example.com", confirm=lambda _: "cancel")
         authorize.assert_not_called()
         docker.assert_not_called()
         apply.assert_not_called()
+        vpn.assert_not_called()
 
     def test_public_flow_rejects_fixture_environment_and_nonroot(self):
         with patch.object(session.os, "geteuid", return_value=1000), self.assertRaises(session.SessionError):
@@ -81,12 +84,18 @@ class SessionTest(unittest.TestCase):
         events = []
         with patch.object(session.os, "geteuid", return_value=0), patch.dict(
             os.environ, {}, clear=True
-        ), patch.object(session.workflow, "build_workflow", return_value={}), patch.object(
+        ), patch.object(session.workflow, "build_workflow", return_value={}) as workflow_mock, patch.object(
             session, "authorize_local_lab", side_effect=lambda: events.append("consent")
         ), patch.object(
             session, "ensure_docker", side_effect=lambda _: events.append("docker")
         ), patch.object(
             session.apply_engine, "apply", return_value={"appBinding": "127.0.0.1:39080"}
+        ) as apply_mock, patch.object(vpn_host, "current") as current, patch.object(
+            vpn_host, "install", side_effect=lambda _: events.append("vpn") or "managed"
+        ) as install_vpn, patch.object(vpn_host, "run"), patch(
+            "pusher_host.provision", return_value="ready"
+        ) as pusher, patch(
+            "pusher_host.hostname", return_value="rt.lab.example.com"
         ), patch.object(
             ingress, "install", side_effect=lambda *a: events.append("https") or {}
         ), contextlib.redirect_stdout(
@@ -99,12 +108,91 @@ class SessionTest(unittest.TestCase):
         self.assertFalse(hasattr(session, "admin_input"))
         self.assertFalse(hasattr(session, "create_admin"))
         self.assertEqual(prompts, ["Bạn xác nhận cài đặt? [y/n]: "])
+        pusher.assert_called_once_with(session.apply_engine.PROJECT, "rt.lab.example.com", False)
+        self.assertTrue(workflow_mock.call_args.args[0].static_pages)
+        self.assertTrue(apply_mock.call_args.args[0].static_pages)
+        self.assertEqual(result["pusher"], "ready")
+        current.assert_called_once_with(session.apply_engine.PROJECT)
+        install_vpn.assert_called_once_with(session.apply_engine.PROJECT)
+        self.assertEqual(result["vpn"], "managed")
+        self.assertLess(events.index("https"), events.index("vpn"))
+        self.assertIn("quangit-vpn.timer", output.getvalue())
         self.assertEqual(result["setupUrl"], "https://lab.example.com/setup")
         self.assertFalse(result["firstAdministratorCreated"])
         self.assertNotIn("INSTALL-STANDALONE:", output.getvalue())
         self.assertNotIn("{", output.getvalue())
         self.assertLess(events.index("consent"), events.index("docker"))
         self.assertIn("https", events)
+
+    def test_offline_installs_vpn_after_local_tls_and_respects_opt_out(self):
+        for env, expected in (({}, "managed"), ({"QUANGIT_VPN_ENABLED": "0"}, "disabled")):
+            offline = MagicMock()
+            with self.subTest(env=env), patch.object(session.os, "geteuid", return_value=0), patch.dict(
+                os.environ, env, clear=True
+            ), patch.object(session.workflow, "build_workflow"), patch.object(
+                session, "authorize_local_lab"
+            ), patch.object(session.apply_engine, "apply", return_value={"appBinding": "127.0.0.1:39080"}), patch.object(
+                ingress, "install", return_value={}
+            ) as https, patch("pusher_host.provision"), patch.object(vpn_host, "current") as current, patch.object(
+                vpn_host, "install", return_value="managed"
+            ) as install_vpn, patch.object(vpn_host, "run") as run, contextlib.redirect_stdout(io.StringIO()):
+                result = session.install(
+                    self.statement, self.archive, "lab.example.com", confirm=lambda _: "y", offline=offline
+                )
+            https.assert_called_once_with("lab.example.com", 39080, SHA, local_tls=offline.tls)
+            self.assertEqual(result["vpn"], expected)
+            if expected == "disabled":
+                current.assert_not_called()
+                install_vpn.assert_not_called()
+                run.assert_not_called()
+            else:
+                install_vpn.assert_called_once_with(session.apply_engine.PROJECT)
+
+    def test_vpn_incompatible_image_and_inactive_timer_are_pending_without_secret_output(self):
+        for incompatible in (False, True):
+            with self.subTest(incompatible=incompatible), patch.dict(
+                os.environ, {"QUANGIT_VPN_ENABLED": "1"}, clear=True
+            ), patch.object(vpn_host, "current", side_effect=ValueError("private") if incompatible else None), patch.object(
+                vpn_host, "install", return_value="managed"
+            ) as install_vpn, patch.object(
+                vpn_host, "run", side_effect=["", RuntimeError("private")]
+            ), contextlib.redirect_stderr(io.StringIO()) as output:
+                self.assertEqual(vpn_host.provision(session.apply_engine.PROJECT), "pending")
+            if incompatible:
+                install_vpn.assert_not_called()
+            else:
+                install_vpn.assert_called_once()
+            self.assertNotIn("private", output.getvalue())
+            self.assertIn("quangit-vpn.timer", output.getvalue())
+
+    def test_vpn_timer_reinstall_is_owned_and_reboot_safe(self):
+        home = self.root / "vpn"
+        units = self.root / "units"
+        units.mkdir()
+        stat = Path.stat
+
+        def fixture_stat(path, *args, **kwargs):
+            info = stat(path, *args, **kwargs)
+            if path == home:
+                return os.stat_result((*info[:4], 0, *info[5:]))
+            return info
+
+        with patch.object(vpn_host, "ROOT", home), patch.object(vpn_host, "UNITS", units), patch.object(
+            Path, "stat", fixture_stat
+        ), patch.object(vpn_host, "run") as run:
+            for _ in range(2):
+                self.assertEqual(vpn_host.install("ismd5-standalone"), "managed")
+                run.assert_any_call("systemctl", "enable", "--now", "quangit-vpn.timer")
+                run.assert_any_call("systemctl", "--no-block", "start", "quangit-vpn.service")
+                run.reset_mock()
+            with self.assertRaises(ValueError):
+                vpn_host.install("other-project")
+            run.assert_not_called()
+        self.assertEqual((home / "owner").read_text(), "ismd5-standalone")
+        self.assertEqual((home / "host.py").read_bytes(), Path(vpn_host.__file__).read_bytes())
+        timer = (units / "quangit-vpn.timer").read_text()
+        self.assertIn("OnUnitInactiveSec=45s", timer)
+        self.assertIn("WantedBy=timers.target", timer)
 
     def test_no_empty_and_unknown_answer_never_authorize_or_install(self):
         for answer in ("n", "", "yes", "INSTALL-STANDALONE:lab.example.com:" + SHA):
@@ -211,7 +299,8 @@ class IngressTest(unittest.TestCase):
         self.original.write_bytes(b"existing website must not change")
         self.state = self.root / "state"
 
-    def test_only_new_system_nginx_is_enabled_for_reboot(self):
+    @patch.object(ingress.nginx_update, "ensure")
+    def test_only_new_system_nginx_is_enabled_for_reboot(self, njs):
         host = self.root / "host"
         apt = host / "usr/bin/apt-get"
         apt.parent.mkdir(parents=True)
@@ -229,6 +318,8 @@ class IngressTest(unittest.TestCase):
         ), patch.object(ingress, "run") as run:
             ingress.ensure_packages()
         run.assert_not_called()
+        self.assertEqual(njs.call_count, 2)
+        njs.assert_called_with(ingress.nginx_update.SYSTEM)
 
     def test_http_challenge_config_never_exposes_application(self):
         initial = ingress.nginx_config("lab.example.com", 39080, self.root / "acme", tls=False)
@@ -236,7 +327,24 @@ class IngressTest(unittest.TestCase):
         self.assertNotIn(b"proxy_pass", initial)
         final = ingress.nginx_config("lab.example.com", 39080, self.root / "acme", tls=True)
         self.assertIn(b"listen 443 ssl", final)
+        self.assertNotIn(b"notifyvn", initial)
+        self.assertEqual(final.count(b"proxy_buffering off;"), 1)
+        self.assertEqual(final.count(b"proxy_pass_header X-Accel-Buffering;"), 1)
+        route = final.split(b"location = /api/core/v1/notifyvn/events {", 1)[1].split(b"}", 1)[0]
+        self.assertIn(b"proxy_buffering off;", route)
+        self.assertIn(b"proxy_pass_header X-Accel-Buffering;", route)
+        self.assertIn(b"proxy_pass http://127.0.0.1:39080;", route)
         self.assertIn(b"proxy_pass http://127.0.0.1:39080", final)
+
+    def test_gateway_html_is_internal_and_keeps_api_and_notifyvn_routes(self):
+        final = ingress.nginx_config("lab.example.com", 39080, self.root / "acme", tls=True, static_pages=True)
+        self.assertNotIn(b"proxy_intercept_errors on", final)
+        for code in (502, 503, 504):
+            self.assertEqual(final.count(f"error_page {code} /_error/{code}.html;".encode()), 1)
+            self.assertIn(f"try_files /{code}.html ={code};".encode(), final)
+        self.assertEqual(final.count(b"internal; root /var/lib/"), 3)
+        self.assertNotIn(b"error_page ", final.split(b"location ^~ /api/ {")[1])
+        self.assertEqual(final.count(b"proxy_buffering off;"), 1)
 
     def test_existing_wildcard_sites_keep_their_domains(self):
         for names in ["lab.example.com", "*.example.com", ".example.com", "lab.*"]:
@@ -598,6 +706,142 @@ class ReloadWaitTest(unittest.TestCase):
                     timeout=0.05,
                 )
             self.assertEqual(requests, ["/challenge"])
+
+
+class NjsSetup(unittest.TestCase):
+    def setUp(self):
+        home = tempfile.TemporaryDirectory()
+        self.addCleanup(home.cleanup)
+        self.root = Path(home.name)
+        self.target = self.root / "conf" / "selector.mjs"
+        self.module = self.root / njs.MODULE
+        self.original_trusted = njs.trusted
+        for name, value in (("TARGET", self.target), ("trusted", lambda path: path)):
+            mock = patch.object(njs, name, value)
+            mock.start()
+            self.addCleanup(mock.stop)
+
+    @patch.object(njs, "probe")
+    @patch.object(njs, "install_deb")
+    @patch.object(njs, "run")
+    def test_missing_installs_once_then_probes_existing_module(self, run, install, probe):
+        with patch.object(njs, "module_for", side_effect=[None, self.module, self.module]), \
+                patch.object(njs, "APT", sys.executable):
+            self.assertEqual(njs.provision(njs.SYSTEM), "ready")
+            before = self.target.stat()
+            self.assertEqual(njs.provision(njs.SYSTEM), "ready")
+        install.assert_called_once()
+        self.assertEqual(probe.call_count, 2)
+        self.assertEqual(self.target.stat().st_ino, before.st_ino)
+        self.assertEqual(self.target.read_bytes(), njs.SELECTOR.read_bytes())
+        self.assertEqual(before.st_mode & 0o777, 0o644)
+        self.assertEqual(run.call_count, 4)
+
+    @patch.object(njs, "run")
+    @patch.object(njs, "module_for", return_value=None)
+    def test_no_foreign_module_on_panel_or_network_in_offline_mode(self, modules, run):
+        for binary, online in [(njs.PANEL, True), (njs.SYSTEM, False)]:
+            self.assertEqual(njs.provision(binary, online=online), "custom-or-offline")
+        self.assertFalse(self.target.exists())
+        self.assertEqual(run.call_count, 2)
+
+    @patch.object(njs, "run")
+    @patch.object(njs, "module_for", return_value=Path("/module"))
+    def test_mismatched_abi_and_unowned_script(self, modules, run):
+        with patch.object(njs, "probe", side_effect=njs.SetupError("bad ABI")), self.assertRaises(njs.SetupError):
+            njs.provision(njs.SYSTEM)
+        self.assertEqual(list(self.target.parent.iterdir()), [])
+        self.target.write_text("other")
+        with self.assertRaisesRegex(njs.SetupError, "existing selector"):
+            njs.provision(njs.SYSTEM)
+        self.assertEqual(self.target.read_text(), "other")
+
+    @patch.object(njs, "module_for", return_value=Path("/module"))
+    @patch.object(njs, "probe")
+    @patch.object(njs, "run")
+    def test_restored_vhost_recovers_only_its_missing_selector(self, run, probe, modules):
+        def check(args):
+            if not self.target.exists():
+                cause = subprocess.CalledProcessError(1, args, stderr=f"Cannot find module {self.target}")
+                raise njs.SetupError("nginx -t failed") from cause
+            self.assertEqual(self.target.read_bytes(), njs.SELECTOR.read_bytes())
+        run.side_effect = check
+        self.assertEqual(njs.provision(njs.SYSTEM), "ready")
+        self.assertEqual(run.call_count, 2)
+
+    @patch.object(njs, "module_for", return_value=Path("/module"))
+    @patch.object(njs, "probe")
+    @patch.object(njs, "run")
+    def test_final_config_error_removes_only_a_new_selector(self, run, probe, modules):
+        for previous in [False, True]:
+            if previous:
+                self.target.write_bytes(njs.SELECTOR.read_bytes())
+            run.side_effect = ["", njs.SetupError("bad config")]
+            with self.assertRaises(njs.SetupError):
+                njs.provision(njs.SYSTEM)
+            self.assertEqual(self.target.exists(), previous)
+
+    @patch.object(njs, "module_for", return_value=None)
+    @patch.object(njs, "install_deb")
+    @patch.object(njs, "run", side_effect=njs.SetupError("bad TLS"))
+    def test_unrelated_config_failure_blocks_install(self, run, install, modules):
+        with self.assertRaises(njs.SetupError):
+            njs.provision(njs.SYSTEM)
+        install.assert_not_called()
+
+    def test_reject_symlink(self):
+        self.module.symlink_to(njs.SELECTOR)
+        with self.assertRaises(njs.SetupError):
+            self.original_trusted(self.module)
+
+    @patch.object(njs, "run")
+    def test_repository_without_module_does_not_replace_nginx(self, run):
+        run.side_effect = [njs.SetupError("no candidate"), "", njs.SetupError("no candidate"), ""]
+        self.assertFalse(njs.install_deb(njs.SYSTEM, njs.SELECTOR))
+        self.assertFalse(any("-y" in call.args[0] for call in run.call_args_list))
+
+    @patch.object(njs, "run")
+    def test_no_nginx_upgrade_or_replacement(self, run):
+        run.return_value = "Inst nginx [1] (2 Ubuntu)\nInst libnginx-mod-http-js (1 Ubuntu)"
+        with self.assertRaisesRegex(njs.SetupError, "other host software"):
+            njs.install_deb(njs.SYSTEM, njs.SELECTOR)
+        run.assert_called_once()
+
+    @patch.object(njs, "run")
+    def test_preflight_precedes_install_and_candidate_is_pinned(self, run):
+        def command(args, cwd=None):
+            if "-s" in args:
+                return "Inst libnginx-mod-stream (1 Ubuntu)\nInst libnginx-mod-http-js (0.8.2-1 Ubuntu)"
+            if "download" in args:
+                (Path(cwd) / "module.deb").touch()
+            return ""
+        run.side_effect = command
+        with patch.object(njs, "probe", side_effect=njs.SetupError("bad ABI")), self.assertRaises(njs.SetupError):
+            njs.install_deb(njs.SYSTEM, njs.SELECTOR)
+        self.assertFalse(any("-y" in call.args[0] for call in run.call_args_list))
+        with patch.object(njs, "probe"):
+            njs.install_deb(njs.SYSTEM, njs.SELECTOR)
+        self.assertEqual(run.call_args.args[0][-1], "libnginx-mod-http-js=0.8.2-1")
+        self.assertIn("--no-remove", run.call_args.args[0])
+
+    @patch.object(njs, "run")
+    def test_minimal_host_installs_only_missing_libraries_before_probe(self, run):
+        def command(args, cwd=None):
+            if "-s" in args:
+                return "Inst libicu74 (74.2 Ubuntu)\nInst libxml2 (2.9 Ubuntu)\nInst libnginx-mod-http-js (0.8 Ubuntu)"
+            if "download" in args:
+                (Path(cwd) / "module.deb").touch()
+            return ""
+        run.side_effect = command
+        with patch.object(njs, "probe", side_effect=njs.SetupError("bad ABI")), self.assertRaises(njs.SetupError):
+            njs.install_deb(njs.SYSTEM, njs.SELECTOR)
+        self.assertEqual(run.call_args.args[0][-2:], ["libicu74=74.2", "libxml2=2.9"])
+
+    @patch.object(njs.os, "geteuid", return_value=1000)
+    @patch.object(njs, "run")
+    def test_unprivileged_does_not_install(self, run, uid):
+        self.assertEqual(njs.ensure(), "requires-root")
+        run.assert_not_called()
 
 
 if __name__ == "__main__":

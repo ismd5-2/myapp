@@ -435,7 +435,9 @@ class OnlineInstallerTest(unittest.TestCase):
             "url": "https://app.example.com",
             "setupUrl": "https://app.example.com/setup",
         }
-        with patch.object(client, "verified_release", return_value=({}, self.root)), patch.object(
+        with patch.object(client, "verified_release", return_value=(
+            {"repository": client.CHANNEL_REPOSITORY, "repositoryId": client.CHANNEL_ID,
+             "provenanceProfile": client.SIGSTORE_PROFILE}, self.root)), patch.object(
             client, "execute", return_value=result
         ), patch.object(client, "installation_lock"), patch.object(client.sys, "stdout", output):
             self.assertEqual(client.main([]), 0)
@@ -447,7 +449,9 @@ class OnlineInstallerTest(unittest.TestCase):
     def test_json_output_requires_explicit_option(self):
         output = io.StringIO()
         result = {"status": "signed-release-verified", "changesApplied": False}
-        with patch.object(client, "verified_release", return_value=({}, self.root)), patch.object(
+        with patch.object(client, "verified_release", return_value=(
+            {"repository": client.CHANNEL_REPOSITORY, "repositoryId": client.CHANNEL_ID,
+             "provenanceProfile": client.SIGSTORE_PROFILE}, self.root)), patch.object(
             client, "execute", return_value=result
         ), patch.object(client.sys, "stdout", output):
             self.assertEqual(client.main(["--check", "--json"]), 0)

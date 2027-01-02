@@ -30,6 +30,20 @@ const RELEASE_SCOPE_INDEPENDENT_PIPELINE = [
 ];
 // The Docker build files are part of the reviewed docs/test exclusion contract.
 const RELEASE_SCOPE_DOCKER_CONTRACT = [
+    // Shared VPN gateway changes only the capability label. Build exclusions are unchanged.
+    ['0fbc3f39af05402dbd7d2ab72bc3155ee4f67473', 'c90be925de66ec6bb4d2ded193ab38cbb36a761c'],
+    // The verified Messenger Go binary adds no documentation or test inputs.
+    ['db3572e7e75ae04bdb3bd2e82c51a5bd6d30d9d4', 'c90be925de66ec6bb4d2ded193ab38cbb36a761c'],
+    // Messenger installs the pinned Python runtime. Test and docs exclusions and shipped runbooks are unchanged.
+    ['83a1273ed54f1393c1e215fe25b101933f8cac66', 'c90be925de66ec6bb4d2ded193ab38cbb36a761c'],
+    // Only exclude generated gateway files at the root. Packaged defaults in deploy/ are retained.
+    ['e3f578344e863c0730a7b56bbc41e6ef5dfb215a', 'c90be925de66ec6bb4d2ded193ab38cbb36a761c'],
+    // VPN adds runtime packages and a capability label without changing docs or test exclusions.
+    ['e3f578344e863c0730a7b56bbc41e6ef5dfb215a', 'efeb333b71b8ef4524a9488595d56825268c1545'],
+    // Embedded Soketi adds only ops/soketi runtime inputs. The docs and test exclusions stay identical.
+    ['5780c5b028c7951d1c02ba459f080c427d055cc2', 'efeb333b71b8ef4524a9488595d56825268c1545'],
+    // Realtime adds a node-owned socket directory, excluding local state and nested dependencies.
+    ['29ce2d60f468b6cd50c9764d2c1d00a4a2d36794', 'efeb333b71b8ef4524a9488595d56825268c1545'],
     // Separate install inputs and exclude local tooling. Runtime runbooks stay unchanged.
     ['91ec37b41842a81c8a5870febc09ecf1d48fd314', 'a799a06549bff0f926d95f124619dc752c44845a'],
     // The assistant image also ships the recovery and queue review runbook.
@@ -186,6 +200,7 @@ function releaseScopeAnalyze(string $root, string $baseline, string $target, int
     $matched = 0;
     $groups = [];
     $dockerContract = null;
+    $result['applicationFixInputs'] = 0;
     for ($i = 0; $i < count($entries); $i += 2) {
         if (!preg_match('/^:([0-7]{6}) ([0-7]{6}) ([a-f0-9]{40}) ([a-f0-9]{40}) ([ADMT])$/D',
             $entries[$i], $match) || $entries[$i + 1] === '') return $result;
@@ -208,6 +223,11 @@ function releaseScopeAnalyze(string $root, string $baseline, string $target, int
             preg_match('~^(admin-assets|public|locales|views)/~', $path) === 1 => 'frontend',
             default => 'backend',
         };
+        // Conservative retry signal only. Never use this subset to skip release admission.
+        if (in_array($group, ['migration', 'dependencies', 'frontend', 'backend'], true) &&
+            !preg_match('~^(?:android/|docs/|test/|\.github/|[^/]+\.md$)~i', $path)) {
+            $result['applicationFixInputs']++;
+        }
         $groups[$group] = ($groups[$group] ?? 0) + 1;
         $counts[$scope] = ($counts[$scope] ?? 0) + 1;
         $path = preg_replace('/[\x01-\x1f\x7f]/', '?', substr($path, 0, 200));
@@ -296,6 +316,10 @@ function releaseScopeRuntime(string $baseline, string $hostHelpers): array
         if (!$allReady || ($activeFleet && count($probes) > 30)) {
             return array_replace($evidence, ['state' => 'DRIFT', 'reason' => 'fleet_runtime_drift']);
         }
+        // A healthy but drained primary is insufficient proof of restored routing.
+        $evidence['recoveryRouted'] = !$profile || (empty($profile['primaryExcluded']) &&
+            empty($profile['traffic']) && empty($profile['promotedSha']) &&
+            ($profile['primarySha'] ?? null) === $sha && (!$activeFleet || !empty($profile['proxyStarted'])));
         // Fence observations that overlap replacement of the primary container or profile.
         if ($profile !== vpProfile() || ($app['Id'] ?? '') !== (vpApp()['Id'] ?? null)) return $evidence;
         return array_replace($evidence, ['state' => 'VERIFIED', 'reason' => null, 'verifiedAt' => gmdate('c')]);

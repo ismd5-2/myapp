@@ -8,6 +8,38 @@ const read = file => fs.readFileSync(path.join(root, file), "utf8");
 const recovery = require("../../services/moduleAutoRecovery");
 const repair = require("../../services/repairTools");
 
+test("delegated Redis jobs report disabled and never start a repair when recovery is off", async t => {
+  const rules = require("../../services/automationRules");
+  const identity = require("../../services/runtimeIdentity");
+  const Run = require("../../models/AutomationRun");
+  const previous = process.env.MODULE_AUTO_RECOVERY_ENABLED;
+  t.after(() => {
+    if (previous === undefined) delete process.env.MODULE_AUTO_RECOVERY_ENABLED;
+    else process.env.MODULE_AUTO_RECOVERY_ENABLED = previous;
+  });
+  process.env.MODULE_AUTO_RECOVERY_ENABLED = "false";
+  const sourceSha = "a".repeat(40);
+  const node = { sourceSha, revision: 1, cache: { configured: true, connected: false }, lastSeenAt: new Date() };
+  const rule = { ruleId: "redis_unavailable", targetNode: "local", nodeRevision: 1, version: 1 };
+  t.mock.method(identity, "nodeId", () => rule.targetNode);
+  t.mock.method(require("../../services/releaseIdentity"), "current", () => ({ releaseSha: sourceSha }));
+  t.mock.method(require("../../services/audit"), "record", async () => ({}));
+  const allowed = t.mock.method(require("../../services/incidentCenter"), "automaticAllowed", async () => false);
+  const find = (Model, value) => t.mock.method(Model, "findById", () => ({ lean: async () => value }));
+  find(require("../../models/AutomationPolicy"), { enabled: true });
+  find(require("../../models/User"), { role: "admin" });
+  find(require("../../models/ManagementNode"), node);
+  let row;
+  t.mock.method(Run, "findById", () => ({ lean: async () => row }));
+  t.mock.method(Run, "create", async data => (row = data));
+  t.mock.method(Run, "updateOne", async (_, update) => Object.assign(row, update.$set));
+
+  const outcome = await rules.execute({ rule }, { id: "job", assertLease() {} });
+  assert.equal(outcome.status, "blocked");
+  assert.deepEqual(outcome.result, { moduleId: "cache", status: "disabled", action: "none" });
+  assert.equal(allowed.mock.callCount(), 0);
+});
+
 test("auto-recovery allowlist contains only low-risk non-destructive Repair Tools", () => {
   assert.deepEqual(
     recovery.POLICIES.map(item => [item.moduleId, item.reason, item.tool]),
@@ -86,7 +118,7 @@ test("Module Registry API and Metronic UI expose recovery state without a second
   const services = read("services/index.js");
   const server = read("server.js");
   const router = read("routers/coreAdmin.js");
-  const ui = read("admin-assets/js/core-platform.js");
+  const ui = read("admin-assets/js/core-platform-modules.js");
 
   assert.match(services, /const moduleAutoRecovery = require\("\.\/moduleAutoRecovery"\)/);
   assert.match(services, /moduleAutoRecovery,/);

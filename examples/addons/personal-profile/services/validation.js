@@ -80,8 +80,10 @@ function rows(values, limit, read) {
 }
 const maxTracks = 5;
 function audio(value) {
-  if (value === undefined) return { tracks: [], autoplay: true, loop: true };
+  if (value === undefined) return { tracks: [], autoplay: true, loop: true, player: "full" };
   if (!value || !Array.isArray(value.tracks)) fail();
+  const player = value.player === undefined ? "full" : value.player;
+  if (!["full", "mini", "hidden"].includes(player)) fail();
   const ids = new Set();
   const tracks = rows(value.tracks, maxTracks, row => {
     const id = text(row.id, 24, true);
@@ -89,7 +91,7 @@ function audio(value) {
     ids.add(id);
     return { id, title: text(row.title, 150, true) };
   });
-  return { tracks, autoplay: value.autoplay === true, loop: value.loop === true };
+  return { tracks, autoplay: value.autoplay === true, loop: value.loop === true, player };
 }
 function videoMode(video) {
   const mode = video.mode === undefined ? (video.autoplay === true ? "muted" : "manual") : video.mode;

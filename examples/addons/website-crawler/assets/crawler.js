@@ -126,7 +126,7 @@
         parts[3].textContent =
           t("expires") +
           ": " +
-          new Date(row.expiresAt).toLocaleString(App.lang || "vi") +
+          App.formatDateTime(row.expiresAt) +
           (chromiumRow && explanation && explanation !== "reason." + row.stopCode ? " · " + explanation : "");
         const active = ["queued", "running", "cancel_requested"].includes(row.status);
         const signature = active + ":" + row.archive + ":" + row.status;
@@ -306,5 +306,5 @@
     }
     await load();
   }
-  window.QuangWebsiteCrawler = { init, version: "1.3.0" };
+  window.QuangWebsiteCrawler = { init, version: "1.4.0" };
 })();

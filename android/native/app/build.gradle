@@ -3,6 +3,11 @@ plugins {
     id 'org.jetbrains.kotlin.android'
     id 'org.jetbrains.kotlin.plugin.compose'
 }
+def reviewCertificate = new groovy.json.JsonSlurper().parse(rootProject.file("review-certificate.json"))
+def reviewFingerprint = reviewCertificate.nativeSha256.replace(":", "").toLowerCase(Locale.ROOT)
+if (reviewCertificate.packageName != 'com.ismd5.app' || !(reviewFingerprint ==~ /[0-9a-f]{64}/)) {
+    throw new GradleException("Invalid native passkey certificate")
+}
 android {
     namespace 'com.ismd5.app'
     compileSdk 36
@@ -10,9 +15,12 @@ android {
         applicationId 'com.ismd5.app'
         minSdk 24
         targetSdk 36
-        versionCode 16
-        versionName '0.6.1-Morphe'
+        versionCode 21
+        versionName '0.11.0'
         manifestPlaceholders = [siteHost: rootProject.siteHost]
+        def statements = groovy.json.JsonOutput.toJson([[include: "https://${rootProject.siteHost}/.well-known/assetlinks.json"]])
+        resValue 'string', 'asset_statements', statements.replace('"', '\\"')
+        buildConfigField 'String', 'PASSKEY_CERT_SHA256', '"' + reviewFingerprint + '"'
         buildConfigField 'String', 'SITE_HOST', '"' + rootProject.siteHost + '"'
         buildConfigField 'String', 'UPDATE_ORIGIN', '"https://' + rootProject.updateHost + '"'
     }
@@ -45,10 +53,13 @@ dependencies {
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.robolectric:robolectric:4.14.1'
     testImplementation 'androidx.compose.ui:ui-test-junit4'
+    testImplementation 'org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0'
 
     implementation(project(':core')) { exclude group: 'org.json', module: 'json' }
     implementation platform('androidx.compose:compose-bom:2025.10.01')
     implementation 'androidx.activity:activity-compose:1.11.0'
+    implementation 'androidx.exifinterface:exifinterface:1.4.1'
+    implementation 'com.google.zxing:core:3.5.3'
     implementation 'androidx.credentials:credentials:1.6.0'
     implementation 'androidx.credentials:credentials-play-services-auth:1.6.0'
     implementation 'androidx.compose.material3:material3'

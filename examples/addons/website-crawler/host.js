@@ -205,6 +205,7 @@ module.exports = host => {
     }
     try {
       const config = JSON.parse(secrets.decrypt(row.secret));
+      config.outboundAgent = host.services.outboundAgent;
       await check();
       const settings = chromium.settings(host.nodeId);
       if (dynamic && (!settings.local || !row.chromiumSlot)) throw stoppedReason("browser_unavailable");
