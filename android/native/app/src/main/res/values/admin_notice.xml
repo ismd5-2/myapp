@@ -1,0 +1,20 @@
+<resources>
+    <string name="notice_compose">Notify this user</string>
+    <string name="notice_title">Title</string>
+    <string name="notice_body">Message</string>
+    <string name="notice_system">System</string>
+    <string name="notice_message">Messages</string>
+    <string name="notice_info">Information</string>
+    <string name="notice_success">Success</string>
+    <string name="notice_warning">Warning</string>
+    <string name="notice_danger">Danger</string>
+    <string name="notice_now">Now</string>
+    <string name="notice_quarter">In 15 minutes</string>
+    <string name="notice_hour">In 1 hour</string>
+    <string name="notice_day">In 24 hours</string>
+    <string name="notice_preview">Review notification</string>
+    <string name="notice_schedule">Schedule</string>
+    <string name="notice_send">Send now</string>
+    <string name="notice_edit">Edit</string>
+    <string name="notice_check">Check the account and time. If the result is unclear, check delivery history before trying again.</string>
+</resources>

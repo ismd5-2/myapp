@@ -659,6 +659,8 @@ internal fun metricLabel(key: String) = when (key) {
                             UsersPanel(data.users, userQuery, selectedUser, userActivity, userActivityError,
                                 busy, searchUsers, selectUser, backToUsers, retryUserActivity,
                                 canWriteUsers, currentUserId, updateUser)
+                            if (selectedUser != null && data.users.contains(selectedUser))
+                                PersonalNoticeButton(selectedUser, access, page, userQuery, busy, drill)
                             if (selectedUser != null && com.ismd5.core.ReviewArea.entries.any { access.can(it.grant) })
                                 OutlinedButton({ drill(AdminDrill.UserReview(selectedUser)) },enabled=!busy) {
                                     Text(stringResource(R.string.ur_open))

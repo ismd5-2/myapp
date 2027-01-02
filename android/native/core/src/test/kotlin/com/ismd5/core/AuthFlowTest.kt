@@ -2584,4 +2584,40 @@ class AuthFlowTest {
         server.enqueue(response(data=data.replace("2027-01-02","2027-02-30")))
         assertThrows(ProtocolFailure::class.java) { load("1") }
     }
+
+    @Test fun notifyOnlyVerifiedSingleUserAndBindIdempotencyToPreview() {
+        guest()
+        val target = AdminUser(sku,"Demo","demo@example.org","user","active",true)
+        val content = AdminContent(emptyList(),emptyList(),users=listOf(target))
+        val access = AdminAccess(true,setOf("users.read","notifications.write"))
+        val section = AdminSection.USERS
+        val notice = PersonalNotice("Test","private text",false,NoticeKind.SUCCESS,NoticeDelay.HOUR)
+        val cmd = AdminDrill.NotifyUser(target,1,"",notice)
+        val users = """{"items":[{"_id":"$sku","name":"Demo","email":"demo@example.org",
+            "role":"user","status":"active","active":true}]}"""
+        assertFalse(target.copy(active=false).canReceiveNotice(access))
+        assertFalse(PersonalNotice("","Test",true,NoticeKind.INFO,NoticeDelay.NOW).valid())
+        assertFalse(cmd.toString().contains("private text"))
+        assertThrows(IllegalArgumentException::class.java) {
+            api.drill(section,AdminAccess(true,setOf("users.read")),customer,content,cmd)
+        }
+        server.enqueue(response(data=users.replace("Demo","Changed")))
+        assertThrows(DeskChanged::class.java) { api.drill(section,access,customer,content,cmd) }
+        assertEquals("GET",server.takeRequest().method)
+        val expected = notice.payload(target)
+        assertEquals(expected,notice.payload(target))
+        assertFalse("role" in expected)
+        assertTrue("runAt" in expected)
+        server.enqueue(response(data=users))
+        val id = "a".repeat(64)
+        val at = expected["runAt"]
+        server.enqueue(response(202,"""{"id":"$id","title":"Test","role":"","total":1,"status":"pending","runAt":$at}"""))
+        assertEquals(DrillResult.Updated,api.drill(section,access,customer,content,cmd))
+        assertEquals("GET",server.takeRequest().method)
+        val sent = server.takeRequest()
+        assertEquals("/api/admin/notifications",sent.path)
+        assertEquals("POST",sent.method)
+        assertEquals("csrf-one",sent.getHeader("X-CSRF-Token"))
+        assertEquals(expected.toString(),sent.body.readUtf8())
+    }
 }

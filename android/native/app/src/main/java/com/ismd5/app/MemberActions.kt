@@ -169,6 +169,8 @@ internal class MemberActions(
         val ui = read()
         val user = ui.session as? SessionSnapshot.Verified ?: return
         val content = ui.adminContent ?: return
+        if (command is AdminDrill.NotifyUser && (ui.userSelection != command.target ||
+            ui.adminPage != command.page || ui.userQuery != command.search)) return
         if (command is AdminDrill.UserReview && ui.userSelection != command.target) return
         if (!foreground() || ui.busy || ui.inboxOpen || ui.screen != Screen.DASHBOARD ||
             !ui.adminSection.permitted(user.admin)) return

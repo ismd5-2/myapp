@@ -260,3 +260,9 @@ Xem số người nhận được chọn, số bị bỏ qua và số lượt th
 ## Quản trị → Website → Thống kê truy cập
 
 Với quyền `analytics.read`, chọn hôm nay hoặc 7, 15, 30 ngày. Mặc định là 7 ngày. Số khách trực tuyến và kết nối được ghi nhận tại lần làm mới gần nhất. Một người có thể mở nhiều kết nối. Mục Theo ngày hiển thị ngày mới nhất trước, theo lịch của máy chủ. Đổi giữa thiết bị, trình duyệt và hệ điều hành để so sánh lượt xem. Thanh dài nhất biểu thị giá trị lớn nhất trong từng danh sách. Máy chủ chỉ trả tối đa 10 nhóm trình duyệt và 10 nhóm hệ điều hành. Nhãn ngoài danh sách nhận diện được gộp vào Khác. Ứng dụng bỏ qua chi tiết cá nhân, địa chỉ IP và đường dẫn truy cập.
+
+## Quản trị → Người dùng → Thông báo cho tài khoản này
+
+Cần quyền `users.read` và `notifications.write`. Chọn tài khoản đang hoạt động, nhập tiêu đề tối đa 160 ký tự và nội dung tối đa 2.000 ký tự. Chọn Tin nhắn hoặc Hệ thống, chọn mức độ rồi gửi ngay hoặc hẹn sau 15 phút, 1 giờ hay 24 giờ. Thời điểm được tính khi mở bản xem trước và hiện theo múi giờ điện thoại. Đối chiếu mã tài khoản, nội dung và thời điểm trước khi xác nhận. Khi thông tin người nhận thay đổi, hãy tải lại danh sách.
+
+Máy chủ xử lý qua hàng đợi và áp dụng tùy chọn thông báo của người nhận. Nếu mất kết nối lúc gửi, kiểm tra Quản trị → Website → Lịch gửi thông báo trước khi soạn lại. Mỗi lần xem trước mới có mã yêu cầu riêng. Chỉ hủy được lượt còn chờ, chưa xử lý. Màn hình này chỉ gửi cho một tài khoản.

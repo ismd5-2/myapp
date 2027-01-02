@@ -66,6 +66,7 @@ sealed interface AdminDrill {
     data class Zone(val query: ZoneQuery) : AdminDrill
     data class StreamHistory(val app: StreamApp, val hours: Int = 24) : AdminDrill
     data class EditStream(val change: StreamChange) : AdminDrill
+    class NotifyUser(val target: AdminUser, val page: Int, val search: String, val notice: PersonalNotice) : AdminDrill
     data class UserReview(val target: AdminUser, val revoke: AccountReport? = null) : AdminDrill
     data class Clock(val before: SiteClock, val zone: String, val format: String) : AdminDrill
     data class ToggleApi(val expected: ApiControl) : AdminDrill
@@ -124,6 +125,7 @@ fun NativeApi.drill(section: AdminSection, access: AdminAccess, viewer: String,
         is AdminDrill.Catalog -> readLanguage(section,content,command)
         is AdminDrill.ChangeLanguage -> controlLanguage(section,access,content,command)
         is AdminDrill.ToggleApi -> changeApiControl(section, access, content, command.expected)
+        is AdminDrill.NotifyUser -> submitNotice(section, access, content, command)
         is AdminDrill.UserReview -> reviewUser(section, access, viewer, content, command)
         is AdminDrill.StreamHistory -> streamHistory(section,content,command)
         is AdminDrill.EditStream -> updateStream(section,access,content,command.change)

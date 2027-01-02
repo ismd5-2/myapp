@@ -910,4 +910,20 @@ class MorpheComposeTest {
         compose.onNodeWithText(activity.getString(R.string.traffic_systems)).performScrollTo().performClick()
         compose.onNodeWithText(activity.getString(R.string.admin_empty)).assertExists()
     }
+
+    @Test fun personalNoticeRequiresExplicitConfirmation() {
+        val user = AdminUser("a".repeat(24),"Demo","demo@example.org","user","active",true)
+        var action: AdminDrill? = null
+        activity.setContent { NativeTheme {
+            PersonalNoticeButton(user,AdminAccess(true,setOf("users.read","notifications.write")),1,"",false) { action=it }
+        } }
+        compose.onNodeWithText(activity.getString(R.string.notice_compose)).performClick()
+        compose.onAllNodes(hasSetTextAction())[0].performTextInput("Demo title")
+        compose.onAllNodes(hasSetTextAction())[1].performTextInput("Demo body")
+        compose.onNodeWithText(activity.getString(R.string.notice_preview)).performClick()
+        compose.onNodeWithText("Demo body").assertExists()
+        compose.runOnIdle { Assert.assertNull(action) }
+        compose.onNodeWithText(activity.getString(R.string.notice_send)).performClick()
+        compose.runOnIdle { Assert.assertEquals(user,(action as AdminDrill.NotifyUser).target) }
+    }
 }

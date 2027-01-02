@@ -1,0 +1,20 @@
+<resources>
+    <string name="notice_compose">Thông báo cho tài khoản này</string>
+    <string name="notice_title">Tiêu đề</string>
+    <string name="notice_body">Nội dung</string>
+    <string name="notice_system">Hệ thống</string>
+    <string name="notice_message">Tin nhắn</string>
+    <string name="notice_info">Thông tin</string>
+    <string name="notice_success">Thành công</string>
+    <string name="notice_warning">Cảnh báo</string>
+    <string name="notice_danger">Nguy hiểm</string>
+    <string name="notice_now">Ngay bây giờ</string>
+    <string name="notice_quarter">Sau 15 phút</string>
+    <string name="notice_hour">Sau 1 giờ</string>
+    <string name="notice_day">Sau 24 giờ</string>
+    <string name="notice_preview">Xem trước thông báo</string>
+    <string name="notice_schedule">Hẹn giờ gửi</string>
+    <string name="notice_send">Gửi ngay</string>
+    <string name="notice_edit">Chỉnh sửa</string>
+    <string name="notice_check">Kiểm tra tài khoản và thời gian. Nếu chưa rõ kết quả, hãy xem lịch sử gửi trước khi thử lại.</string>
+</resources>
