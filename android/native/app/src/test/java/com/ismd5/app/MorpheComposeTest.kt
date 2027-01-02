@@ -527,6 +527,16 @@ class MorpheComposeTest {
         compose.runOnIdle { Assert.assertEquals(50000L, price) }
     }
 
+    @Test fun webhookPeriodKeepsExistingFilters() {
+        val filter = DeskFilter("order","failed",hookTarget=HookTarget("b".repeat(24),"Store"))
+        var submitted: DeskFilter? = null
+        activity.setContent { NativeTheme { MorphePanel {
+            HookPanel(filter,false,{ submitted=it },{})
+        } } }
+        compose.onNodeWithText(activity.getString(R.string.hook_recent)).performClick()
+        compose.runOnIdle { Assert.assertEquals(filter.copy(hookDay=true),submitted) }
+    }
+
     @Test fun staleTranslationDraftCannotBePublished() {
         val language = SettingEntry.Language("fr","French",true,false,1,1,0,"builtin",3,"review")
         val line = DraftLine("app.title","Trang chính","Accueil","Page principale")

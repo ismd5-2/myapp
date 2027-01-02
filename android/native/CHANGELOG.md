@@ -2,6 +2,7 @@
 
 ## Chưa phát hành
 
+- Xem tổng hợp webhook trong 24 giờ, xu hướng trong 7 hoặc 30 ngày, lọc lượt gửi theo 24 giờ hoặc điểm nhận và kiểm tra từng lần thử. Giới hạn thông tin lịch sử ở thời gian và mã HTTP. Không hiển thị URL, nội dung, lỗi thô hoặc phản hồi từ điểm nhận.
 - Soạn một bản dịch hoặc chọn gợi ý trên cùng trang để tạo nháp riêng. Xem lại, xuất bản hoặc hủy bản nháp sau khi xác nhận. Không ghi đè nháp có sẵn. Chặn xuất bản khi nguồn, mã nháp hoặc phiên bản đã đổi.
 - Tra cứu bản dịch theo bộ lọc, đối chiếu nguồn và gợi ý, ẩn hoặc hiện ngôn ngữ, chọn chế độ dịch, tạm dừng hoặc tiếp tục dịch. Chặn ẩn ngôn ngữ mặc định hoặc cuối cùng và xác nhận các thao tác có thể phát sinh phí.
 - Xem thống kê Cron, lọc theo tác vụ và trạng thái, xem chi tiết lịch, dự báo 5 mốc chạy tiếp theo và tìm lịch sử theo nguồn hoặc từ khóa. Chỉ gửi thiết lập thời gian cho API dự báo. Không chạy tác vụ hoặc gửi cấu hình HTTP.
