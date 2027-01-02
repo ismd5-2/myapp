@@ -47,7 +47,7 @@ data class DeskFilter(val query: String = "", val state: String = "", val assign
         val eventFields = listOf("", "source", "name", "requestId", "correlationId")
         val logLevels = listOf("", "warn", "error")
         val httpGroups = listOf("", "5xx", "4xx", "3xx", "2xx", "none")
-        val resources = listOf("", "core.products", "core.cron-jobs", "core.webhooks", "core.incidents")
+        val resources = listOf("", "core.products", "core.product-categories", "core.cron-jobs", "core.webhooks", "core.incidents")
         fun infraStates(section: AdminSection) = when (section) {
             AdminSection.STUCK -> listOf("", "expired", "noHeartbeat")
             AdminSection.LOCKS -> listOf("", "activeLock", "expired")

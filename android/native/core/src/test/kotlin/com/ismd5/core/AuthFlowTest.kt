@@ -1107,22 +1107,23 @@ class AuthFlowTest {
         val id = "003d3949-872c-45b7-8705-f6945cb059d4"
         val section = AdminSection.TRASH
         val all = AdminAccess(true,setOf("trash.write","commerce.write"))
-        for (writable in listOf(false,true)) {
-            server.enqueue(response(data="""{"resources":[{"resource":"core.products","available":true,"writable":$writable}],
-                "items":[{"resource":"core.products","id":"$id","snapshot":{"name":"Tea","secret":"hidden"}}],"total":1}"""))
-            val page = api.adminContent(section)
-            server.takeRequest()
-            val row = page.rows.single().activity!!
-            assertFalse(row.toString().contains("hidden"))
-            assertTrue(row.choices(AdminAccess(true,setOf("trash.write"))).isEmpty())
-            assertTrue(row.copy(source="core.users").choices(all).isEmpty())
-            assertTrue(row.copy(id="../").choices(all).isEmpty())
-            assertEquals(writable,row.choices(all).isNotEmpty())
-            if (!writable) continue
-            server.enqueue(response())
-            api.drill(section,all,customer,page,AdminDrill.Change(row,ActivityChange.RESTORE))
-            assertEquals("/api/admin/core/trash/core.products/$id/restore",server.takeRequest().path)
-        }
+        for (resource in listOf("core.products","core.product-categories"))
+            for (writable in listOf(false,true)) {
+                server.enqueue(response(data="""{"resources":[{"resource":"$resource","available":true,"writable":$writable}],
+                    "items":[{"resource":"$resource","id":"$id","snapshot":{"name":"Tea","secret":"hidden"}}],"total":1}"""))
+                val page = api.adminContent(section)
+                server.takeRequest()
+                val row = page.rows.single().activity!!
+                assertFalse(row.toString().contains("hidden"))
+                assertTrue(row.choices(AdminAccess(true,setOf("trash.write"))).isEmpty())
+                assertTrue(row.copy(source="core.users").choices(all).isEmpty())
+                assertTrue(row.copy(id="../").choices(all).isEmpty())
+                assertEquals(writable,row.choices(all).isNotEmpty())
+                if (!writable) continue
+                server.enqueue(response())
+                api.drill(section,all,customer,page,AdminDrill.Change(row,ActivityChange.RESTORE))
+                assertEquals("/api/admin/core/trash/$resource/$id/restore",server.takeRequest().path)
+            }
     }
 
     @Test fun logAndEventFiltersAreDistinctAndNeverRetainRawDetails() {
@@ -2183,5 +2184,74 @@ class AuthFlowTest {
         assertTrue(body.contains("\"category\":\"$id\""))
         assertTrue(body.contains("\"delivery\":\"fixture\""))
         assertFalse(body.contains("imageUpload"))
+    }
+
+    @Test fun createsHiddenProductsAndProtectsDeliveryDuringEdits() {
+        guest()
+        val section = AdminSection.PRODUCTS
+        val item = CatalogItem(sku,"demo","Demo","digital",500,false,1,0,"Example")
+        val content = AdminContent(emptyList(),listOf(AdminRow("","",product=item)))
+        val draft = CatalogDraft("demo","Demo","digital",500,"Example","first-value",0)
+        assertFalse(draft.toString().contains("first-value"))
+        assertFalse(CatalogDraft("demo","Demo","digital",500,"","example",2).valid())
+        assertFalse(CatalogDraft("demo","Demo","service",500,"","",2).valid())
+        val command = AdminDrill.CreateDraft(draft)
+        assertThrows(IllegalArgumentException::class.java) { api.drill(section,commerceRead,customer,content,command) }
+        val row = """{"id":"$sku","sku":"demo","name":"Demo","description":"Example","price":500,
+            "kind":"digital","active":false,"revision":1,"sales":0,"currency":"VND","delivery":"first-value",
+            "days":0,"requirePurchase":false,"addon":""}"""
+        server.enqueue(response(data=row))
+        assertEquals(DrillResult.Updated,api.drill(section,commerceWrite,customer,content,command))
+        val post = server.takeRequest()
+        assertEquals("POST",post.method)
+        assertTrue(post.body.readUtf8().contains("\"active\":false"))
+        for (delivery in listOf(false,true)) {
+            val change = AdminDrill.EditCopy(item,"replacement",delivery)
+            val changed = row.replace(if (delivery) "first-value" else "Example","replacement")
+                .replace("\"revision\":1","\"revision\":2")
+            server.enqueue(response(data=changed))
+            assertThrows(DeskChanged::class.java) { api.drill(section,commerceWrite,customer,content,change) }
+            assertEquals("GET",server.takeRequest().method)
+            server.enqueue(response(data=row))
+            server.enqueue(response(data=changed))
+            assertEquals(DrillResult.Updated,api.drill(section,commerceWrite,customer,content,change))
+            assertEquals("GET",server.takeRequest().method)
+            val put = server.takeRequest()
+            assertEquals("PUT",put.method)
+            val body = put.body.readUtf8()
+            assertTrue(body.contains("replacement"))
+            assertTrue(body.contains(if (delivery) "Example" else "first-value"))
+            assertFalse(body.contains("imageUpload"))
+        }
+    }
+
+    @Test fun archiveChecksBothGrantsResourceRevisionAndReceipt() {
+        guest()
+        val all = AdminAccess(true,setOf("commerce.read","commerce.write","trash.write"))
+        val item = CatalogItem(sku,"demo","Demo","digital",500,false,2,0,"")
+        assertFalse(item.copy(active=true).canArchive())
+        assertFalse(item.copy(sales=1).canArchive())
+        assertFalse(item.copy(kind="addon").canArchive())
+        val category = ShopCategory(sku,"tools","Tools","",2)
+        val empty = AdminContent(emptyList(),emptyList())
+        for (product in listOf(false,true)) {
+            val section = if (product) AdminSection.PRODUCTS else AdminSection.CATEGORIES
+            val resource = if (product) "core.products" else "core.product-categories"
+            val command = if (product) AdminDrill.ArchiveListing(item=item) else AdminDrill.ArchiveListing(category=category)
+            val content = empty.copy(rows=listOf(AdminRow("","",product=command.item,category=command.category)))
+            assertThrows(IllegalArgumentException::class.java) { api.drill(section,commerceWrite,customer,content,command) }
+            assertThrows(IllegalArgumentException::class.java) { api.drill(section,all,customer,empty,command) }
+            val receipt = """{"resource":"$resource","actor":"$customer","id":"003d3949-872c-45b7-8705-f6945cb059d4","deletedAt":"now"}"""
+            server.enqueue(response(data=receipt.replace(resource,"core.users")))
+            assertThrows(ProtocolFailure::class.java) { api.drill(section,all,customer,content,command) }
+            server.takeRequest()
+            server.enqueue(response(data=receipt))
+            assertEquals(DrillResult.Updated,api.drill(section,all,customer,content,command))
+            val request = server.takeRequest()
+            assertEquals("DELETE",request.method)
+            assertEquals(section.path+"/"+sku,request.path)
+            assertEquals("csrf-one",request.getHeader("X-CSRF-Token"))
+            assertEquals("""{"revision":2}""", request.body.readUtf8())
+        }
     }
 }

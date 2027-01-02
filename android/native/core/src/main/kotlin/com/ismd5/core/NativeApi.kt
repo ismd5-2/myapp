@@ -34,7 +34,9 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
         val builder = Request.Builder().url(url).header("Accept", "application/json").header("Cache-Control", "no-store")
         if (data != null) {
             val csrf = cookies.csrf() ?: throw ProtocolFailure()
-            if (method == "DELETE") require(Regex("/api/auth/(sessions|passkeys)/[a-f0-9]{24}").matches(path))
+            if (method == "DELETE") require(Regex("/api/auth/(sessions|passkeys)/[a-f0-9]{24}").matches(path) ||
+                (Regex("/api/admin/commerce/(products|categories)/[a-f0-9]{24}").matches(path) &&
+                    data.keys == setOf("revision") && data.number("revision",1) > 0))
             else require(method in setOf("POST", "PUT", "PATCH"))
             builder.header("X-CSRF-Token", csrf)
                 .method(method, data.toString().toRequestBody("application/json".toMediaType()))
