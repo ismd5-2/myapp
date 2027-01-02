@@ -10,7 +10,7 @@ const puppeteer = require("puppeteer-core");
 const update = require("../../services/productionUpdate");
 
 test(
-  "production switch keeps the active document and draft through socket loss and blocks reload",
+  "production switch preserves user drafts through socket loss and lets admins keep monitoring",
   { timeout: 60000 },
   async t => {
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), "production-browser-"));
@@ -26,6 +26,10 @@ test(
       statusReads++;
       res.apiSuccess({ maintenance: update.active(), productionUpdate: update.active() });
     });
+    app.use((req, _res, next) => {
+      if (req.get("X-Test-Role") === "admin") req.user = { role: "admin" };
+      next();
+    });
     app.use(require("../../middleware/maintenance"));
     app.use("/api/system", require("../../routers/system"));
     app.get("/standalone", async (req, res) => {
@@ -40,7 +44,7 @@ test(
       res.send(`<!doctype html><html lang="${req.lang}" data-bs-theme-mode="${req.lang === "en" ? "dark" : "light"}">
       <meta name="viewport" content="width=device-width, initial-scale=1">
       <link rel="stylesheet" href="/css/style.bundle.css"><link rel="stylesheet" href="/css/ui-feedback.css">
-      <body><textarea id="draft"></textarea><button id="save">Save</button>
+      <body data-app-full-admin="${req.user?.role === "admin"}"><textarea id="draft"></textarea><button id="save">Save</button>
       <script>
         window.config={analytics:{enabled:false}};
         const labels=${JSON.stringify({ "frontend.production_update_title": title, "frontend.production_update_message": message })};
@@ -63,7 +67,7 @@ test(
       globalThis.configs = before;
     });
     io.on("connection", socket => {
-      if (!socket.handshake.auth.updateOnly) socket.data.role = "admin";
+      if (!socket.handshake.auth.updateOnly) socket.data.role = socket.handshake.headers["x-test-role"] || "user";
       update.connected(socket);
     });
     await update.start(io, directory);
@@ -97,6 +101,15 @@ test(
       });
       pages.push(page);
     }
+    const admin = await browser.newPage();
+    admin.setDefaultTimeout(8000);
+    admin.on("pageerror", error => errors.push(error.message));
+    await admin.setViewport({ width: 390, height: 760 });
+    await admin.setExtraHTTPHeaders({ "x-test-role": "admin", "accept-language": "vi" });
+    await admin.goto(base + "/draft");
+    await admin.waitForFunction(() => App.socket?.connected);
+    const adminSocket = await admin.evaluate(() => App.socket.id);
+    assert.equal(io.sockets.sockets.get(adminSocket).data.role, "admin");
     const standalone = await browser.newPage();
     standalone.setDefaultTimeout(8000);
     standalone.on("pageerror", error => errors.push(error.message));
@@ -128,6 +141,11 @@ test(
         await page.screenshot({ path: path.join(process.env.UPDATE_SCREENSHOTS, page.viewport().width + ".png") });
     }
     assert.equal(statusReads, 0, "connected tabs receive updates entirely via Socket.IO");
+    await admin.bringToFront();
+    assert.equal(await admin.$(dialog), null);
+    await admin.click("#save");
+    assert.equal(await admin.evaluate(() => window.saves), 1);
+    assert.deepEqual(await admin.evaluate(() => App.request("/read")), { reads: 1 });
     const reload = pages.pop();
     const response = await reload.reload({ waitUntil: "domcontentloaded" });
     assert.equal(response.status(), 503);
@@ -140,6 +158,10 @@ test(
     update.stop();
     await update.start(io, directory);
     for (const socket of io.sockets.sockets.values()) socket.conn.close();
+    await admin.bringToFront();
+    await admin.waitForFunction(id => App.socket.connected && App.socket.id !== id, {}, adminSocket);
+    assert.equal(await admin.$(dialog), null);
+    assert.deepEqual(await admin.evaluate(() => App.request("/read")), { reads: 2 });
     for (const page of pages) {
       await page.bringToFront();
       await page.waitForFunction(() => App.socket.connected && App.socket.id !== window.firstSocket);
@@ -148,7 +170,7 @@ test(
     await pages[0].evaluate(() => {
       window.backgroundRead = App.request("/read");
     });
-    assert.equal(reads, 0);
+    assert.equal(reads, 2, "the user tab defers its read during the switch");
     // Simulate a controller killed during the switch. The stale file survives.
     const stale = new Date(Date.now() - 120000);
     fs.utimesSync(marker, stale, stale);
@@ -172,7 +194,7 @@ test(
     await standalone.bringToFront();
     await standalone.waitForSelector(dialog, { hidden: true });
     await pages[1].bringToFront();
-    assert.deepEqual(await pages[0].evaluate(() => window.backgroundRead), { reads: 1 });
+    assert.deepEqual(await pages[0].evaluate(() => window.backgroundRead), { reads: 3 });
     // A delayed gateway response must not leave the connected tab locked.
     const beforeRetry = statusReads;
     const locked = await pages[1].evaluate(() => {

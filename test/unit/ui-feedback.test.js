@@ -215,10 +215,10 @@ test("toast lifecycle keeps safe text, pauses timers, dismisses and follows nati
   assert.equal(body.firstElementChild.childElementCount, 5);
 });
 
-function updateClient(t, fetch) {
+function updateClient(t, fetch, dataset = {}) {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const window = Object.assign(new EventTarget(), { App: { pauseForUpdate: t.mock.fn() }, fetch });
-  const document = Object.assign(new EventTarget(), { hidden: false });
+  const document = Object.assign(new EventTarget(), { hidden: false, body: { dataset } });
   vm.runInNewContext(source, { window, App: window.App, document, setTimeout, clearTimeout, fetch, AbortController });
   const socket = new EventEmitter();
   socket.connected = false;
@@ -300,6 +300,22 @@ test("reconnect cancels pending HTTP and ignores a stale update even after anoth
   assert.equal(app.pauseForUpdate.mock.callCount(), 0);
   await tick(500);
   assert.equal(fetch.mock.callCount(), 2);
+});
+
+test("admin pages ignore update headers, anonymous socket notices and disconnected status checks", async t => {
+  const fetch = t.mock.fn();
+  const { socket, tick, app } = updateClient(t, fetch, { appFullAdmin: "true" });
+  const response = new Response(null, { status: 503, headers: { "X-Production-Update": "1" } });
+  assert.equal(app.productionUpdate.observeResponse(response), true);
+  app.productionUpdate.attach(socket);
+  socket.emit("connect_error");
+  await tick(60000);
+  socket.emit("release:update", true);
+  socket.emit("disconnect");
+  await tick(60000);
+  assert.equal(fetch.mock.callCount(), 0);
+  assert.equal(app.pauseForUpdate.mock.callCount(), 0);
+  assert.equal(app.productionUpdate.active(), false);
 });
 
 test("emergency admin login stays exempt from disconnected status requests", async t => {
