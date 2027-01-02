@@ -1578,7 +1578,7 @@ Passkey cần HTTPS và `APP_URL` đúng origin (scheme/host/port). HTTPS qua Ng
 
 ### 7.1. GitHub Actions triển khai tự động
 
-Workflow [CI](.github/workflows/ci.yml) chạy kiểm tra nhanh: PR kiểm tra cú pháp/static và unit test liên quan tới file thay đổi; commit trên `main` chạy `check:deploy` và static. CI của commit mới nhất trong PR phải thành công trước khi merge. Workflow [Auto Merge](.github/workflows/auto-merge.yml) tự merge PR ứng dụng đủ điều kiện; thay đổi hạ tầng CI/deploy cần được merge qua quy trình quản trị repository.
+[CI](.github/workflows/ci.yml) kiểm tra vòng phụ thuộc trên cây hợp nhất thử và trên `main`. Sau khi CI và Lab đạt đúng SHA, [Auto Merge](.github/workflows/auto-merge.yml) quét lại với `main` hiện tại rồi đối chiếu commit cha và cây Git sau khi squash. Nếu báo `Cannot verify the squash`, [xác minh kết quả](docs/CI_POLICY.md#đối-chiếu-sau-khi-squash) trước khi gọi CI.
 
 Workflow [Deploy Production](.github/workflows/deploy.yml) đợi CI nhanh trên commit vừa push vào `main` thành công, triển khai đúng SHA và bỏ qua lượt chạy cũ nếu `main` đã tiến thêm. Trên VPS, script chạy `npm run check:deploy`, sau đó kiểm tra MongoDB, health và readiness; khi khởi động/health lỗi, script thử rollback code/app.
 
