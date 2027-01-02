@@ -18,13 +18,17 @@ PR nháp cùng repository chạy kiểm tra theo phạm vi dưới tên `Draft F
 
 **Điều kiện chặn.** Bộ kiểm tra đọc cú pháp từ hai cây Git mà không chạy mã của chúng. Nếu một liên kết mới từ A sang B có đường quay về A trong cây kết quả, Fast CI trả mã lỗi. Dòng báo lỗi chỉ đến A và liệt kê đường ngắn nhất tìm được từ B về A. Mỗi liên kết mới chỉ tính một lần, tối đa 10 đường đi được in. Vòng chỉ có liên kết cũ vẫn được giữ. Khi Git nhận diện đổi tên, các đường dẫn cũ được quy về tên mới trước khi so sánh.
 
-**Auto Merge và main.** Sau các check bắt buộc, Auto Merge đọc SHA hiện tại của main, tải cây hợp nhất thử và kiểm lại bằng bộ dò từ checkout tin cậy. Cây có vòng mới, thiếu ref hoặc sai một trong hai SHA cha đều dừng lượt merge. Nếu main hoặc thông tin đủ điều kiện của PR đổi trong lúc quét, chạy lại Auto Merge với trạng thái mới. Dùng bảo vệ nhánh yêu cầu PR cập nhật theo main để GitHub chặn thay đổi nhánh đích giữa lần đọc cuối và lệnh merge.
-
-Sau khi squash, Auto Merge chỉ gọi CI khi commit mới có đúng một cha là SHA `main` đã kiểm tra và cây Git trùng với cây hợp nhất thử. Nếu kết quả khác hoặc GitHub không trả đủ dữ liệu, commit đã nằm trên `main` nhưng Auto Merge dừng trước khi gọi CI. Xem [cách xử lý](../DEPLOYMENT.md#đối-chiếu-sau-khi-squash). Trên main, CI dùng SHA trước push hoặc commit cha thứ nhất khi dispatch để kiểm cây đã hợp nhất trước bước đưa bản dựng vào luồng phát hành.
+**Auto Merge và main.** Sau các check bắt buộc, Auto Merge đọc SHA hiện tại của main, tải cây hợp nhất thử và kiểm lại bằng bộ dò từ checkout tin cậy. Cây có vòng mới, thiếu ref hoặc sai một trong hai SHA cha đều dừng lượt merge. Nếu main hoặc thông tin đủ điều kiện của PR đổi trong lúc quét, chạy lại Auto Merge với trạng thái mới. Dùng bảo vệ nhánh yêu cầu PR cập nhật theo main để GitHub chặn thay đổi nhánh đích giữa lần đọc cuối và lệnh merge. Trên main, CI dùng SHA trước push hoặc commit cha thứ nhất khi dispatch để kiểm cây đã hợp nhất trước bước đưa bản dựng vào luồng phát hành.
 
 **Phạm vi.** Kiểm tra tệp nguồn ở gốc, services, models, routers, middleware, config, locales, scripts, admin-assets/js, public/js và examples/addons. Phân tích import, export có đường dẫn tương đối và require trực tiếp ở cấp mô-đun. Bỏ qua khai báo chỉ có kiểu, nạp động, lời gọi trong thân hàm, bộ thử, thư mục vendor, tệp minify và liên kết tượng trưng. Không suy diễn alias, nội dung gói bên ngoài, đường dẫn tính lúc chạy hoặc các ánh xạ tùy chỉnh của trình đóng gói. Đây là kiểm tra tĩnh, không chứng minh một vòng sẽ gây lỗi khi chạy.
 
 **Cách kiểm tra lại.** Với Node 22 và phụ thuộc từ lockfile, dùng `node scripts/ci-module-cycles.js <base-sha> <merge-candidate-sha> <pr-head-sha>` cho cây hợp nhất thử. Dùng hai SHA để quét từ tổ tiên chung đến SHA thứ hai, chẳng hạn SHA trước và sau khi squash trên main. Chạy `node --test test/unit/ci-module-cycles.test.js` để thử trường hợp hai PR độc lập, sửa vòng và đổi tên. Lỗi đọc Git hoặc thiếu bộ phân tích làm bước kiểm tra thất bại. Cảnh báo kích thước, đồng hồ trong kiểm thử và kết quả riêng của deslop-please không chặn PR.
+
+### Đối chiếu sau khi squash
+
+Auto Merge chỉ gọi CI nếu commit mới có đúng một cha là SHA `main` đã kiểm tra và cây Git trùng với cây hợp nhất thử. Khi báo `Cannot verify the squash`, PR đã hợp nhất nhưng Auto Merge dừng trước khi gọi CI.
+
+Đối chiếu commit cha và cây Git của SHA đã squash với SHA nền và cây đã quét. Nếu nội dung thay đổi, kiểm tra phần chênh lệch và sửa qua PR khi cần. Sau khi xác minh, kiểm tra các lượt CI đang có và chạy CI trên `main` hiện tại nếu thiếu. Giữ nguyên các điều kiện Lab và triển khai.
 
 ## Giai đoạn 4 · Cảnh báo chất lượng trên PR
 

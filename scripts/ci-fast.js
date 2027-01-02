@@ -130,6 +130,9 @@ const add = (...files) => {
   }
 };
 
+// The built-in assistant indexes the deployment runbook within a fixed size limit.
+if (changed.includes("DEPLOYMENT.md")) add("test/unit/aws-source-release.test.js");
+
 if (
   changed.some(
     file =>
