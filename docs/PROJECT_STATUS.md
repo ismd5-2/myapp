@@ -1,3 +1,7 @@
+## [Gateway VPN dùng chung · 1.216.0](OUTBOUND_PROXY_VPN.md)
+
+Bộ điều phối tạo một gateway khi có VPN đang bật. Mỗi đường hầm có tiến trình và vùng mạng riêng. Kiểm thử trên mạng Docker cô lập với hai máy chủ OpenVPN cấp trùng IP nội bộ đã xác minh định tuyến, chặn sai thông tin xác thực và phục hồi từng tiến trình. Kiểm thử WireGuard dùng dữ liệu bắt tay mô phỏng. Cần đối chiếu kernel và IP nhà cung cấp trên máy đích.
+
 ## [Trang Liên hệ · 1.215.0](CORE_STUDIO.md#trang-liên-hệ)
 
 Trang chủ, menu khách và chân trang dẫn đến `/contact`. Studio có mục Liên hệ riêng. HTML dùng hai bản Việt và Anh, CSS và JavaScript dùng chung cho trang. Bản cũ tự dùng mẫu mặc định. Giữ nguyên `/support/contact`, xác minh email và xử lý phiếu hỗ trợ.

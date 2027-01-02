@@ -63,7 +63,7 @@ async function tunnel(p, target, signal) {
   }
   let gateway;
   if (vpn(p)) {
-    const records = await withSignal(dns.lookup("qit-vpn-" + p.id, { all: true, family: 4 }), signal);
+    const records = await withSignal(dns.lookup("qit-vpn-gateway", { all: true, family: 4 }), signal);
     if (
       records.length !== 1 ||
       !net.isIPv4(records[0].address) ||
@@ -73,7 +73,7 @@ async function tunnel(p, target, signal) {
     gateway = records[0].address;
   }
   const proxy = vpn(p)
-    ? { type: "http", ip: gateway, host: gateway, port: 8181, username: "gateway", password: p.token }
+    ? { type: "http", ip: gateway, host: gateway, port: 8181, username: p.id + "." + p.generation, password: p.token }
     : p.type === "tmproxy"
       ? await tm.resolve(p, "use", signal)
       : p;

@@ -1,3 +1,7 @@
+## [Nghiệm thu gateway VPN dùng chung · 1.216.0](OUTBOUND_PROXY_VPN.md)
+
+Trên VPS thử có hỗ trợ WireGuard, chạy đồng thời WireGuard và OpenVPN với hồ sơ được phép sử dụng. Đối chiếu IP từng tuyến, thử mất bắt tay, tắt một hồ sơ và khởi động lại toàn bộ gateway. Kiểm tra số container sau chuyển đổi và đo RAM, CPU dưới cùng tải.
+
 ## Kiểm tra hồi quy Liên hệ · 1.215.0
 
 Mở `/contact` bằng phiên khách và thành viên, có và không có email công khai. Kiểm tra tạo và tra cứu yêu cầu, chuyển ngôn ngữ, chỉnh bốn trường mã, xem trước an toàn và có JavaScript, quyền xuất bản, khôi phục và chuyển sang trang khác.

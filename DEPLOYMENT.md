@@ -2,9 +2,11 @@
 
 Dùng [quy trình GitHub Actions và GitHub Releases](docs/ANDROID_AGENT_OTA.md) cho APK Agent. Kênh OTA tại `quangit.pro` dùng chứng chỉ mới từ versionCode 29. Thiết bị dùng khóa cũ cần xuất dữ liệu trước khi gỡ và cài lại.
 
-## [Proxy & VPN · 1.197.0–1.207.0](docs/OUTBOUND_PROXY_VPN.md)
+## [Proxy & VPN · 1.216.0 · 02/01/2027](docs/OUTBOUND_PROXY_VPN.md)
 
-Sao lưu MongoDB và khóa. Cập nhật đồng bộ web/worker.
+Sao lưu MongoDB và khóa. Tạm dừng tác vụ bắt buộc đi VPN khi nâng cấp. Cập nhật web, worker và bộ điều phối VPN cùng bản. Dự án đã cài bộ điều phối được cập nhật qua bước `refresh` của deploy từ mã nguồn. Khi cài hoặc cập nhật thủ công, làm theo [hướng dẫn cài đặt và quay lui](docs/OUTBOUND_PROXY_VPN.md#cài-đặt-vpn-tách-biệt).
+
+Docker Linux cần hỗ trợ vùng mạng riêng, veth, chuyển tiếp IPv4 và NAT trong container. Chỉ gateway cần thêm `SYS_ADMIN` để tạo vùng mạng và `NET_ADMIN` để thiết lập đường hầm. Không cấp quyền này cho web hay worker ứng dụng. Không công khai cổng 8181. Kiểm tra timer, đúng một container khi có VPN bật và IP từng tuyến trước khi mở lại tác vụ. Khi quay về bản cũ, thu hồi gateway dùng chung trước khi chạy lại bộ điều phối cũ.
 
 ## [Sao lưu · 1.196.1](docs/BACKUP_LIBRARY.md)
 

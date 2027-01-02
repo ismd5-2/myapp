@@ -44,7 +44,7 @@ RUN npm run build:editor && npm run build:studio
 COPY ops/soketi/package*.json ops/soketi/*.js ops/soketi/prepare.sh /opt/quangit-soketi/
 RUN cd /opt/quangit-soketi && sh prepare.sh && npm cache clean --force
 LABEL pro.quangit.pusher="1"
-LABEL pro.quangit.vpn="1"
+LABEL pro.quangit.vpn="2"
 
 COPY --from=facebook-deps /opt/fbchat /opt/fbchat
 COPY --chown=node:node . .
