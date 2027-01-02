@@ -1,0 +1,14 @@
+<resources>
+    <string name="mb_summary">Batch progress</string>
+    <string name="mb_selected">Initially selected %1$d</string>
+    <string name="mb_wait">The recipient list is not ready yet.</string>
+    <string name="mb_total">Recipients %1$d · Skipped %2$d</string>
+    <string name="mb_records">Recipient delivery records</string>
+    <string name="mb_search">Search by email</string>
+    <string name="mb_count">Matches %1$d</string>
+    <string name="mb_safe">Only delivery IDs are shown. No actions are available for uncertain outcomes.</string>
+    <string name="mb_retry">Retry failed delivery</string>
+    <string name="mb_cancel">Cancel pending delivery</string>
+    <string name="mb_retry_note">Queue this message again for this recipient only. Check the delivery ID to avoid duplicates.</string>
+    <string name="mb_cancel_note">Cancel this pending message only. Other recipients will be unaffected.</string>
+</resources>

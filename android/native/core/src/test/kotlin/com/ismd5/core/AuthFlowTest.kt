@@ -2511,4 +2511,46 @@ class AuthFlowTest {
         server.enqueue(response(data=snapshot.replace("\"score\":0","\"score\":201")))
         assertThrows(ProtocolFailure::class.java) { api.drill(section,access,customer,content,query) }
     }
+
+    @Test fun batchRecordsRedactMessagesAndRequireFreshRowAndWriteGrant() {
+        guest()
+        val section = AdminSection.OUTBOX
+        val read = AdminAccess(true,setOf("email.read"))
+        val write = AdminAccess(true,setOf("email.write"))
+        val batch = ActivityEntry(section,sku,"failed","",batch=true)
+        val page = AdminContent(emptyList(),listOf(AdminRow("","",activity=batch)))
+        server.enqueue(response(data="""{"_id":"$sku","subject":"private-value",
+            "batch":{"prepared":true,"selected":2,"total":1,"skipped":1,"counts":{"failed":1}}}"""))
+        val report = api.drill(section,read,customer,page,AdminDrill.MailSummary(sku)) as DrillResult.MailSummary
+        assertEquals(1L,report.report.skipped)
+        assertFalse(report.toString().contains("private-value"))
+        assertEquals("/api/admin/email-batches/$sku/summary",server.takeRequest().path)
+        val query = AdminDrill.Recipients(sku,state="failed",term="private-value")
+        assertThrows(IllegalArgumentException::class.java) { api.drill(section,read,customer,page,query.copy(batch=customer)) }
+        val records = """{"total":1,"items":[{"_id":"$customer","batchParent":"$sku","to":"private-value",
+            "attempts":1,"updatedAt":"2027-01-01T00:00:00Z","status":"failed"}]}"""
+        server.enqueue(response(data=records))
+        val recordsPage = api.drill(section,read,customer,page,query) as DrillResult.Recipients
+        assertFalse(recordsPage.toString().contains("private-value"))
+        assertEquals("/api/admin/email-batches/$sku/recipients?page=1&limit=10&status=failed&q=private-value",
+            server.takeRequest().path)
+        val row = recordsPage.rows.single()
+        assertFalse(row.copy(status="unknown").permits(write,true))
+        assertFalse(row.copy(status="sent").permits(write,false))
+        assertTrue(row.copy(status="pending").permits(write,false))
+        val retry = AdminDrill.ChangeRecipient(row,true)
+        val shown = page.copy(drill=recordsPage)
+        assertThrows(IllegalArgumentException::class.java) { api.drill(section,read,customer,shown,retry) }
+        server.enqueue(response(data=records.replace("2027","2028")))
+        assertThrows(DeskChanged::class.java) { api.drill(section,write,customer,shown,retry) }
+        assertEquals("GET",server.takeRequest().method)
+        server.enqueue(response(data=records))
+        server.enqueue(response(data="""{"_id":"$customer","batchParent":"$sku","status":"pending"}"""))
+        assertEquals(DrillResult.Updated,api.drill(section,write,customer,shown,retry))
+        assertEquals("GET",server.takeRequest().method)
+        val sent = server.takeRequest()
+        assertEquals("/api/admin/outbox/$customer/retry",sent.path)
+        assertEquals("csrf-one",sent.getHeader("X-CSRF-Token"))
+        assertEquals("{}",sent.body.readUtf8())
+    }
 }

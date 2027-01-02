@@ -1,0 +1,14 @@
+<resources>
+    <string name="mb_summary">Tiến độ lô thư</string>
+    <string name="mb_selected">Đã chọn ban đầu %1$d</string>
+    <string name="mb_wait">Danh sách nhận thư chưa sẵn sàng.</string>
+    <string name="mb_total">Số người nhận %1$d · Bỏ qua %2$d</string>
+    <string name="mb_records">Trạng thái gửi theo người nhận</string>
+    <string name="mb_search">Tìm theo email</string>
+    <string name="mb_count">Số kết quả %1$d</string>
+    <string name="mb_safe">Chỉ hiển thị mã lượt gửi. Không thể thao tác khi chưa rõ kết quả.</string>
+    <string name="mb_retry">Thử lại lượt gửi lỗi</string>
+    <string name="mb_cancel">Hủy lượt đang chờ</string>
+    <string name="mb_retry_note">Đưa lại thư vào hàng đợi cho riêng người nhận này. Kiểm tra mã lượt gửi để tránh gửi trùng.</string>
+    <string name="mb_cancel_note">Chỉ hủy thư đang chờ này. Các người nhận khác không bị ảnh hưởng.</string>
+</resources>

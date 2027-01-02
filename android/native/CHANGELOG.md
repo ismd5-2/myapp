@@ -2,6 +2,7 @@
 
 ## Chưa phát hành
 
+- Xem tiến độ lô thư, tìm lượt gửi theo địa chỉ, lọc theo trạng thái, thử lại một lượt lỗi hoặc hủy một lượt đang chờ. Đọc lại trước khi ghi, yêu cầu email.write và xác nhận, không thử lại kết quả chưa rõ.
 - Xem trạng thái bảo vệ, mẫu lưu lượng, hạn mức hiện hành so với mặc định, thời hạn dừng đăng ký hoặc tải tệp và thay đổi tỷ lệ lỗi quanh mốc triển khai, cập nhật chính sách. Chỉ đọc và không lưu cấu hình nhạy cảm trong giao diện.
 - Xem tổng hợp webhook trong 24 giờ, xu hướng trong 7 hoặc 30 ngày, lọc lượt gửi theo 24 giờ hoặc điểm nhận và kiểm tra từng lần thử. Giới hạn thông tin lịch sử ở thời gian và mã HTTP. Không hiển thị URL, nội dung, lỗi thô hoặc phản hồi từ điểm nhận.
 - Soạn một bản dịch hoặc chọn gợi ý trên cùng trang để tạo nháp riêng. Xem lại, xuất bản hoặc hủy bản nháp sau khi xác nhận. Không ghi đè nháp có sẵn. Chặn xuất bản khi nguồn, mã nháp hoặc phiên bản đã đổi.

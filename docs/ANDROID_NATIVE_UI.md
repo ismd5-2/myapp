@@ -252,3 +252,7 @@ Với quyền đọc webhook, xem tổng hợp 24 giờ toàn hệ thống và x
 ## Quản trị → Vận hành → Bảo mật → Giám sát bảo vệ
 
 Mở lần lượt trạng thái bảo vệ, lưu lượng, giới hạn yêu cầu, hạn chế khẩn cấp và tỷ lệ lỗi quanh các thay đổi. Thống kê lưu lượng chỉ phản ánh tiến trình phục vụ yêu cầu. Mốc triển khai phụ thuộc quyền xem của tài khoản. Thiếu mẫu khác với tỷ lệ lỗi 0%. Các báo cáo chỉ đọc, không gửi lệnh thay đổi chính sách. Danh sách IP cho phép, tên máy và cấu hình nhà cung cấp không xuất hiện trong báo cáo.
+
+## Quản trị → Vận hành → Thư chờ gửi → Tiến độ lô thư
+
+Xem số người nhận được chọn, số bị bỏ qua và số lượt theo trạng thái. Chọn một trạng thái hoặc xem danh sách từng trang 10 lượt gửi, tìm theo email và đối chiếu mã từng lượt gửi. Ứng dụng không đưa địa chỉ, tiêu đề hoặc nội dung thư vào kết quả. Với quyền ghi, có thể xác nhận thử lại một lượt lỗi hoặc hủy một lượt đang chờ. Kiểm tra lại trạng thái ngay trước khi gửi lệnh. Không hỗ trợ thao tác hàng loạt hoặc gửi lại khi chưa rõ kết quả.

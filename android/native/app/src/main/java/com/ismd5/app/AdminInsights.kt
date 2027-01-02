@@ -128,6 +128,8 @@ import com.ismd5.core.*
                 }
             }
         }
+        is DrillResult.MailSummary -> MailBatchDialog(result,busy,drill)
+        is DrillResult.Recipients -> RecipientsDialog(result,access,busy,drill)
         is DrillResult.Defense -> DefenseDialog(result.report) { drill(null) }
         is DrillResult.HookTargets -> Unit // The dashboard applies the chosen endpoint to its active filter.
         is DrillResult.HookHistory -> HookHistoryDialog(result) { drill(null) }

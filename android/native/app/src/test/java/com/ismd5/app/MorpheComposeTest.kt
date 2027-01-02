@@ -527,6 +527,17 @@ class MorpheComposeTest {
         compose.runOnIdle { Assert.assertEquals(50000L, price) }
     }
 
+    @Test fun batchSummaryDrillsIntoSelectedDeliveryStatus() {
+        var sent: AdminDrill? = null
+        val batch = "b".repeat(24)
+        val report = MailBatchSummary(4,1,3,true,mapOf("failed" to 3L))
+        activity.setContent { NativeTheme {
+            MailBatchDialog(DrillResult.MailSummary(batch,report),false) { sent=it }
+        } }
+        compose.onNodeWithText(activity.getString(deskLabel("failed"))+" · 3").performClick()
+        compose.runOnIdle { Assert.assertEquals(AdminDrill.Recipients(batch,state="failed"),sent) }
+    }
+
     @Test fun defenseSummaryOnlyRequestsTheSelectedReport() {
         var sent: AdminDrill? = null
         activity.setContent { NativeTheme { MorphePanel { DefensePanel(false) { sent=it } } } }

@@ -49,6 +49,9 @@ import com.ismd5.core.*
         color = if (item.state in setOf("failed","error")) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
     if (item.at.isNotEmpty()) Caption(localTime(item.at))
     if (item.batch) Text(stringResource(R.string.act_batch))
+    if (item.batch && item.section==AdminSection.OUTBOX) OutlinedButton({
+        drill(AdminDrill.MailSummary(item.id))
+    },enabled=!busy) { Text(stringResource(R.string.mb_summary)) }
     when (item.section) {
         AdminSection.TRASH -> {
             if (item.name.isNotEmpty()) Text(item.name)

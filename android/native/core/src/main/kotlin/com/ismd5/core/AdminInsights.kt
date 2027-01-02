@@ -34,6 +34,11 @@ internal fun insight(section: AdminSection, row: JsonObject): Insight? = when (s
 }
 
 sealed interface AdminDrill {
+    data class MailSummary(val batch: String) : AdminDrill
+    data class Recipients(val batch: String,val page: Int = 1,val state: String = "",val term: String = "") : AdminDrill {
+        override fun toString() = "Recipients(page=" + page + ", state=" + state + ")"
+    }
+    data class ChangeRecipient(val row: MailRecipient,val retry: Boolean) : AdminDrill
     data class Defense(val view: DefenseView) : AdminDrill
     sealed interface Hook : AdminDrill {
         data object Summary : Hook
@@ -84,6 +89,8 @@ sealed interface AdminDrill {
 
 data class RunSummary(val start: String, val state: String, val trigger: String, val duration: Long?)
 sealed interface DrillResult {
+    data class MailSummary(val batch: String,val report: MailBatchSummary) : DrillResult
+    data class Recipients(val query: AdminDrill.Recipients,val rows: List<MailRecipient>,val total: Long) : DrillResult
     data class Defense(val report: DefenseReport) : DrillResult
     data class HookSummary(val at: String,val counts: Map<String,Long>) : DrillResult
     data class HookTargets(val term: String,val targets: List<HookTarget>) : DrillResult
@@ -108,6 +115,9 @@ fun NativeApi.drill(section: AdminSection, access: AdminAccess, viewer: String,
                     content: AdminContent, command: AdminDrill): DrillResult {
     require(section.permitted(access) && objectId.matches(viewer))
     return when (command) {
+        is AdminDrill.MailSummary -> batchSummary(section,content,command.batch)
+        is AdminDrill.Recipients -> batchRecipients(section,content,command)
+        is AdminDrill.ChangeRecipient -> changeRecipient(section,access,content,command)
         is AdminDrill.Defense -> defenseReport(section,command.view)
         is AdminDrill.Hook -> webhookInfo(section,content,command)
         is AdminDrill.Translation -> translationDraft(section,access,content,command)
