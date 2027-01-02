@@ -1,11 +1,23 @@
+<% const current = languages.find(item => item.code === lang) || languages[0]; %>
+<% if (current) { %>
 <div class="dropup mobile-language-dropdown">
-  <button type="button" class="btn btn-sm btn-light border footer-language-toggle dropdown-toggle d-inline-flex align-items-center gap-2" data-bs-toggle="dropdown" aria-expanded="false" aria-label="<%=t('admin.languages')%>">
-    <span aria-hidden="true" class="footer-language-globe">🌐</span>
-    <span><%=(languages.find(item => item.code === lang) || languages[0]).name%></span>
+  <button type="button" class="btn btn-sm btn-outline footer-language-toggle d-inline-flex align-items-center gap-3"
+          data-bs-toggle="dropdown" data-bs-reference="parent" data-bs-offset="0,8" aria-expanded="false">
+    <span class="visually-hidden"><%=t('admin.languages')%> </span>
+    <%- include("language-label", { item: current }) %>
+    <i class="ki-outline ki-up p-0" aria-hidden="true"></i>
   </button>
-  <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+  <ul class="dropdown-menu dropdown-menu-end" aria-label="<%=t('admin.languages')%>">
     <% for (const item of languages) { %>
-    <li><a class="dropdown-item disable-smooth <%=item.code === lang ? 'active' : ''%>" href="/change-language?lang=<%=encodeURIComponent(item.code)%>&redirect=<%=encodeURIComponent(typeof currentPath !== 'undefined' && currentPath ? currentPath : '/')%>" <%-item.code === lang ? 'aria-current="true"' : ''%>><%=item.name%></a></li>
+    <li>
+      <a class="dropdown-item disable-smooth d-flex align-items-center gap-3<%=item === current ? ' active' : ''%>"
+         href="/change-language?lang=<%=encodeURIComponent(item.code)%>&redirect=<%=encodeURIComponent(typeof currentPath !== 'undefined' && currentPath ? currentPath : '/')%>"
+         <% if (item === current) { %>aria-current="true"<% } %>>
+        <%- include("language-label", { item }) %>
+        <% if (item === current) { %><i class="ki-solid ki-check-circle ms-auto fs-2 text-reset" aria-hidden="true"></i><% } %>
+      </a>
+    </li>
     <% } %>
   </ul>
 </div>
+<% } %>

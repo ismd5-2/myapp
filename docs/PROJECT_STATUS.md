@@ -1,3 +1,7 @@
+## [Chọn ngôn ngữ ở chân trang · 1.216.3](FRONTEND_I18N.md#chọn-ngôn-ngữ-ở-chân-trang)
+
+Trang công khai, trang tài khoản và trang quản trị dùng chung nút chọn có cờ. Danh sách đánh dấu ngôn ngữ đang dùng và giữ nguyên liên kết đổi ngôn ngữ về trang hiện tại.
+
 ## [Giảm bộ nhớ Proxy & VPN · 1.216.2](OUTBOUND_PROXY_VPN.md)
 
 Gateway nạp Python một lần để tạo tiến trình VPN độc lập. Trong Docker cô lập, cùng 5 đường hầm OpenVPN và 200 yêu cầu HTTP qua CONNECT, tổng PSS sau tải giảm từ 104,5 xuống 57,4 MiB. PSS phân bổ trang bộ nhớ dùng chung theo số tiến trình sử dụng. Số đo này chỉ áp dụng cho bài thử. Đã thử mất tiến trình khởi tạo, bộ tiếp nhận, một worker và một đường hầm. Địa chỉ DNS chỉ được chia sẻ lúc truy vấn còn chờ.

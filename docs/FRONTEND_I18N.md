@@ -11,6 +11,10 @@
 
 # i18n cho JavaScript frontend
 
+## Chọn ngôn ngữ ở chân trang
+
+Nút hiển thị tên và cờ của ngôn ngữ đang dùng. Mở danh sách để xem các ngôn ngữ đang bật. Dấu tích đánh dấu lựa chọn hiện tại. Cờ dùng chung danh mục với trang quản trị. Mã có vùng như `en-GB` dùng cờ của vùng đó. Với mã như `en` hay `zh-Hans`, máy chủ suy ra vùng theo `Intl.Locale`. Khi thiếu ảnh cờ, nút dùng biểu tượng cờ Unicode hoặc quả địa cầu nếu không có quốc gia tương ứng.
+
 ## Chỉnh chữ trong Dashboard
 
 1. Vào **Quản trị → Hệ thống → Cấu hình → Ngôn ngữ**, chọn ngôn ngữ rồi tìm theo nhóm chức năng, khóa hoặc nội dung. Cần quyền `languages.read` để xem và `languages.write` để sửa.

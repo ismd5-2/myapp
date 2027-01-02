@@ -41,6 +41,33 @@ for (const lang of ["vi", "en"]) {
     assert.match(html, /data-bs-toggle="dropdown"/);
   });
 }
+test("footer flags follow the active catalog, including scripts, regions and missing artwork", async t => {
+  const view = require("../../services/view");
+  const store = require("../../services/localeStore");
+  t.mock.method(store, "read", () => ({
+    version: 1,
+    keys: [],
+    languages: {
+      "zh-Hans": { name: "简体中文" },
+      "zh-Hant": { name: "繁體中文" },
+      ja: { name: "日本語" },
+      "en-GB": { name: "English <UK>" },
+      "fr-RE": { name: "Français" },
+      "es-419": { name: "Español" },
+      de: { name: "Deutsch", enabled: false }
+    }
+  }));
+  const data = view.commonData({ lang: "zh-Hans", originalUrl: "/admin?tab=languages" });
+  const html = await ejs.renderFile(path.join(root, theme, "footer/language.ejs"), data);
+  const flags = [...html.matchAll(/src="\/media\/flags\/([\w-]+)\.svg"/g)].map(match => match[1]);
+  assert.deepEqual(flags, ["china", "vietnam", "united-states", "china", "taiwan", "japan", "united-kingdom"]);
+  assert.equal(html.match(/aria-current="true"/g).length, 1);
+  assert.match(html, /lang=zh-Hans&redirect=%2Fadmin%3Ftab%3Dlanguages"\s+aria-current="true"/);
+  assert.match(html, /English &lt;UK&gt;/);
+  assert.match(html, /🇷🇪/);
+  assert.match(html, /🌐/);
+  assert.doesNotMatch(html, /Deutsch|lang=de/);
+});
 test("home footers expose policies in both default and custom layouts", async () => {
   for (const homepage of [null, "<h1>Custom home</h1>"]) {
     const data = locals("vi");

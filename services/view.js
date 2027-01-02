@@ -10,6 +10,7 @@ const ejs = require("ejs");
 const navigation = require("./pageNavigation");
 const registration = require("./registrationPolicy");
 const siteTime = require("./siteTime");
+const languageCountries = require("./languageCountries.json");
 
 const preview = process.env.STAGING_SANDBOX === "true" && process.env.CODE_EDITOR_PREVIEW_SANDBOX === "true";
 const cache = process.env.NODE_ENV === "production" && !preview;
@@ -67,6 +68,15 @@ function siteConfig() {
     site_announcement_version: Number(c.site_announcement_version || 1) || 1
   };
 }
+function languageOption({ code, name }) {
+  // Use the same region and bundled flags as the language editor.
+  const region = new Intl.Locale(code).maximize().region;
+  const country = languageCountries[region];
+  if (country?.[0]) return { code, name, flag: country[0] };
+  const emoji = country ? String.fromCodePoint(...[...region].map(letter => 127397 + letter.charCodeAt(0))) : "🌐";
+  return { code, name, emoji };
+}
+
 function legacyData(req, data = {}, renderContent = "home/content") {
   const t = req?.t || (key => key);
   const user = req?.user || null;
@@ -76,9 +86,7 @@ function legacyData(req, data = {}, renderContent = "home/content") {
     ...data,
     user,
     configs: globalThis.configs || {},
-    languages: require("./i18n")
-      .languages()
-      .map(({ code, name }) => ({ code, name })),
+    languages: require("./i18n").languages().map(languageOption),
     lang: req?.lang || "vi",
     currentPath: req?.originalUrl || "/",
     t,
@@ -93,7 +101,6 @@ function legacyData(req, data = {}, renderContent = "home/content") {
       dynamicConfig: { ...siteConfig(), ...(data.pageDescription ? { site_description: data.pageDescription } : {}) },
       systemConfig: {
         app: { lang: req?.lang || "vi" },
-        langFlags: { vi: "vietnam", en: "united-states" },
         pusher: { key: "", cluster: "" }
       },
       loggedin: Boolean(user),

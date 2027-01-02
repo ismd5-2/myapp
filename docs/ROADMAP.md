@@ -1,3 +1,7 @@
+## [Kiểm tra menu ngôn ngữ · 1.216.3](FRONTEND_I18N.md#chọn-ngôn-ngữ-ở-chân-trang)
+
+Sau cập nhật, đối chiếu cờ với danh mục đang bật và thử đổi ngôn ngữ trên điện thoại. Kiểm tra tên dài, vị trí menu so với thanh điều hướng dưới và đường dẫn sau khi chọn.
+
 ## [Theo dõi Proxy & VPN · 1.216.2](OUTBOUND_PROXY_VPN.md)
 
 Sau cập nhật, đối chiếu số hồ sơ đang bật với các tiến trình `vpn-worker`, IP đầu ra và lần bắt tay WireGuard. So sánh RAM bằng cùng công cụ trong các khoảng tải tương đương. Dùng môi trường thử riêng khi mô phỏng lỗi đường hầm.
