@@ -1,0 +1,37 @@
+<resources>
+    <string name="def_title">Giám sát bảo vệ</string>
+    <string name="def_state">Trạng thái bảo vệ</string>
+    <string name="def_traffic">Mẫu lưu lượng</string>
+    <string name="def_limits">Giới hạn yêu cầu</string>
+    <string name="def_emergency">Hạn chế khẩn cấp</string>
+    <string name="def_comparison">Tỷ lệ lỗi trước và sau thay đổi</string>
+    <string name="def_no_sample">Chưa có mẫu</string>
+    <string name="def_percent">%1$.2f%%</string>
+    <string name="def_active">Đang bảo vệ</string>
+    <string name="def_monitor">Chỉ giám sát</string>
+    <string name="def_normal">Bình thường</string>
+    <string name="def_suspicious">Đáng ngờ</string>
+    <string name="def_attack">Phát hiện tấn công</string>
+    <string name="def_critical">Nghiêm trọng</string>
+    <string name="def_score">Điểm rủi ro %1$d</string>
+    <string name="def_isolated">Số địa chỉ bị cách ly %1$d</string>
+    <string name="def_fresh">Danh sách cách ly đã đồng bộ</string>
+    <string name="def_stale">Danh sách cách ly có thể đã cũ</string>
+    <string name="def_proxy">Đã thấy lưu lượng qua Cloudflare trong 15 phút qua</string>
+    <string name="def_no_proxy">Chưa thấy lưu lượng qua Cloudflare trong 15 phút qua</string>
+    <string name="def_local">Chỉ tính tiến trình máy chủ đang xử lý</string>
+    <string name="def_base">Mức cơ sở %1$.1f yêu cầu/giây</string>
+    <string name="def_rate">%1$d yêu cầu · %2$.1f/giây · Lỗi %3$s</string>
+    <string name="def_revision">Chính sách phiên bản %1$d</string>
+    <string name="def_current">Đang áp dụng · %1$d yêu cầu trong %2$d phút</string>
+    <string name="def_default">Mặc định · %1$d yêu cầu trong %2$d phút</string>
+    <string name="def_sign_up">Đăng ký</string>
+    <string name="def_upload">Tải tệp lên</string>
+    <string name="def_until">Tạm ngưng đến %1$s</string>
+    <string name="def_open">Không có hạn chế khẩn cấp</string>
+    <string name="def_window">Dữ liệu trong vòng 5 phút trước và sau thay đổi. Tối đa 20 mốc gần nhất.</string>
+    <string name="def_no_deploy">Chưa có dữ liệu triển khai</string>
+    <string name="def_deploy">Triển khai</string>
+    <string name="def_policy">Cập nhật chính sách</string>
+    <string name="def_pair">Trước %1$s · Sau %2$s</string>
+</resources>

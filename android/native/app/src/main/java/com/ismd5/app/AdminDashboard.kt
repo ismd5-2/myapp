@@ -606,6 +606,8 @@ internal fun metricLabel(key: String) = when (key) {
                 } else if (data != null) {
                     if (section == AdminSection.WEBHOOKS && section.permitted(access))
                         MorphePanel { HookPanel(deskFilter,busy,filterDesk,drill) }
+                    if (section == AdminSection.SECURITY && section.permitted(access))
+                        MorphePanel { DefensePanel(busy,drill) }
                     data.apiSummary?.let { MorphePanel { ApiSummaryCard(it,access,busy,drill) } }
                     if (section == AdminSection.PRODUCTS && access.can("commerce.write"))
                         MorphePanel { CatalogTools(access,busy,drill) }

@@ -34,6 +34,7 @@ internal fun insight(section: AdminSection, row: JsonObject): Insight? = when (s
 }
 
 sealed interface AdminDrill {
+    data class Defense(val view: DefenseView) : AdminDrill
     sealed interface Hook : AdminDrill {
         data object Summary : Hook
         data class Targets(val term: String = "") : Hook
@@ -83,6 +84,7 @@ sealed interface AdminDrill {
 
 data class RunSummary(val start: String, val state: String, val trigger: String, val duration: Long?)
 sealed interface DrillResult {
+    data class Defense(val report: DefenseReport) : DrillResult
     data class HookSummary(val at: String,val counts: Map<String,Long>) : DrillResult
     data class HookTargets(val term: String,val targets: List<HookTarget>) : DrillResult
     data class HookTrend(val days: List<HookDay>) : DrillResult
@@ -106,6 +108,7 @@ fun NativeApi.drill(section: AdminSection, access: AdminAccess, viewer: String,
                     content: AdminContent, command: AdminDrill): DrillResult {
     require(section.permitted(access) && objectId.matches(viewer))
     return when (command) {
+        is AdminDrill.Defense -> defenseReport(section,command.view)
         is AdminDrill.Hook -> webhookInfo(section,content,command)
         is AdminDrill.Translation -> translationDraft(section,access,content,command)
         is AdminDrill.Catalog -> readLanguage(section,content,command)
