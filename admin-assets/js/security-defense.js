@@ -7,46 +7,91 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
     el.className = cls;
     return el;
   };
-  const tablist = node("div", "", "nav nav-tabs mb-6");
+  const t = (key, vars) => App.t(`frontend.security_defense.center.${key}`, vars);
+  const icon = name => {
+    const el = node("i", "", "ki-outline ki-" + name);
+    el.setAttribute("aria-hidden", "true");
+    return el;
+  };
+  const levelName = level => (level === "disabled" ? App.t("security_defense.mode_disabled") : t("levels." + level));
+  const root = container.closest("[data-admin-root]");
+  const sheet = node("link");
+  sheet.rel = "stylesheet";
+  sheet.href = "/api/admin/assets/css/security-defense.css?v=" + encodeURIComponent(root?.dataset.release || "dev");
+  const center = node("div", "", "defense-center");
+  const tablist = node("div", "", "nav nav-tabs nav-line-tabs defense-tabs");
   tablist.setAttribute("role", "tablist");
-  const overviewTab = node("button", App.t("frontend.admin.security_defense_center"), "nav-link active");
-  const rulesTab = node("button", App.t("url_blocklist.title"), "nav-link");
-  const panel = node("div");
-  const rulesPanel = node("div");
-  const tabs = [
-    [overviewTab, panel, "overview"],
-    [rulesTab, rulesPanel, "blocklist"]
-  ];
+  tablist.setAttribute("aria-label", App.t("frontend.admin.security_defense_center"));
+  const content = node("div", "", "tab-content");
+  const tabs = {};
+  const panes = {};
+  let activeTab = "overview";
   let closeRules;
-  for (const [tab, pane, id] of tabs) {
+  for (const [id, label, symbol] of [
+    ["overview", t("overview"), "element-11"],
+    ["quarantines", App.t("frontend.security_defense.quarantined_ips_2"), "shield-cross"],
+    ["events", t("events"), "time"],
+    ["policy", t("policy"), "setting-2"],
+    ["blocklist", App.t("url_blocklist.title"), "shield-slash"]
+  ]) {
+    const active = id === activeTab;
+    const tab = node("button", label, active ? "nav-link active" : "nav-link");
+    tab.prepend(icon(symbol));
     tab.type = "button";
     tab.id = "defense-tab-" + id;
     tab.dataset.bsToggle = "tab";
     tab.dataset.bsTarget = "#defense-pane-" + id;
     tab.setAttribute("role", "tab");
+    tab.setAttribute("aria-controls", "defense-pane-" + id);
+    tab.setAttribute("aria-selected", String(active));
+    tab.tabIndex = active ? 0 : -1;
+    const pane = node("section", "", active ? "tab-pane active" : "tab-pane");
     pane.id = "defense-pane-" + id;
     pane.setAttribute("role", "tabpanel");
     pane.setAttribute("aria-labelledby", tab.id);
-    pane.className = id === "overview" ? "tab-pane active" : "tab-pane";
+    if (!active) pane.dataset.uiInactive = "";
     tablist.append(tab);
+    content.append(pane);
+    tabs[id] = tab;
+    panes[id] = pane;
+    tab.addEventListener("hidden.bs.tab", () => {
+      if (id === "blocklist") {
+        closeRules?.();
+        closeRules = null;
+        pane.replaceChildren();
+      }
+      if (id === "quarantines" || id === "events") closeTable(id);
+      pane.dataset.uiInactive = "";
+      App.ui.unmount(pane);
+    });
+    tab.addEventListener("shown.bs.tab", () => {
+      activeTab = id;
+      refresh.hidden = id === "blocklist";
+      delete pane.dataset.uiInactive;
+      if (id === "blocklist") void openRules();
+      if (id === "overview") overview.draw();
+      if (id === "quarantines" || id === "events") openTable(id);
+      App.adminUI.refresh(pane);
+    });
   }
-  const content = node("div", "", "tab-content");
-  content.append(panel, rulesPanel);
-  container.replaceChildren(tablist, content);
-  rulesTab.addEventListener("shown.bs.tab", async () => {
-    rulesPanel.textContent = App.t("url_blocklist.loading");
+  function showTab(id) {
+    bootstrap.Tab.getOrCreateInstance(tabs[id]).show();
+    tabs[id].focus();
+  }
+  async function openRules() {
+    const pane = panes.blocklist;
+    pane.textContent = App.t("url_blocklist.loading");
     try {
       await loadBlocklist();
-      if (!destroyed && rulesTab.classList.contains("active") && !closeRules)
-        closeRules = window.renderUrlBlocklist(rulesPanel);
+      if (!destroyed && activeTab === "blocklist" && !closeRules) closeRules = window.renderUrlBlocklist(pane);
     } catch (error) {
-      if (!destroyed) App.toast(error.message, true);
+      if (destroyed || activeTab !== "blocklist") return;
+      const retry = node("button", App.t("table_presentation.retry"), "btn btn-sm btn-light-primary");
+      retry.type = "button";
+      retry.onclick = openRules;
+      pane.replaceChildren(node("p", error.message), retry);
     }
-  });
-  rulesTab.addEventListener("hidden.bs.tab", () => {
-    closeRules?.();
-    closeRules = null;
-  });
+  }
 
   const readController = new AbortController();
   const request = async (url, options = {}) => {
@@ -73,7 +118,6 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
   const notify = (...args) => {
     if (!destroyed) App.toast(...args);
   };
-  const root = document.querySelector("[data-admin-root]");
   const grants = JSON.parse(root?.dataset.adminGrants || "[]");
   const canWrite = grants.includes("*") || grants.includes("security.write");
   const fmt = value => (value ? App.formatDateTime(value, vi ? "vi-VN" : "en-US") : "—");
@@ -116,6 +160,7 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
     })[value] || value;
   const reasonText = value =>
     ({
+      "Manual administrator quarantine": t("manual_reason"),
       "security_defense.sensitive_path_quarantine": App.t("security_defense.sensitive_path_quarantine"),
       "Repeated authentication failures and abusive traffic": App.t(
         "frontend.security_defense.repeated_authentication_failures_and_abusive_traffic"
@@ -131,9 +176,13 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
     el.className = "form-control";
     return el;
   };
+  let fieldId = 0;
   const field = (label, control, cls = "col-md-6", hint = "") => {
     const col = node("div", "", cls);
-    col.append(node("label", label, "form-label fw-semibold"), control);
+    const caption = node("label", label, "form-label fw-semibold");
+    control.id ||= "defense-field-" + ++fieldId;
+    caption.htmlFor = control.id;
+    col.append(caption, control);
     if (hint) col.append(node("div", hint, "form-text"));
     return col;
   };
@@ -147,7 +196,7 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
     const body = node("tbody");
     table.append(thead, body);
     wrap.append(table);
-    return { wrap, body };
+    return { wrap, body, headers };
   };
 
   let destroyed = false;
@@ -158,43 +207,57 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
   let formsReady = false;
   let limitSettings = null;
   let limitDirty = false;
-  let quarantinePager = null;
-  let eventPager = null;
-
-  const header = node("div", "", "d-flex flex-wrap align-items-start justify-content-between gap-4 mb-6");
-  const title = node("div");
-  title.append(
-    node("h2", App.t("frontend.admin.security_defense_center"), "fs-2 fw-bold mb-1"),
-    node(
-      "div",
-      App.t("frontend.security_defense.detect_anomalies_automatically_throttle_quarantine_and_escalate_c"),
-      "text-muted fs-7"
-    )
-  );
+  const socket = App.socket;
+  const header = node("div", "", "admin-view-heading defense-heading");
+  header.dataset.defenseToolbar = "1";
+  const title = node("div", "", "me-auto");
+  const name = node("div", "", "defense-line");
+  const mode = node("span", "", "defense-mode");
+  name.append(node("h2", App.t("frontend.admin.security_defense_center"), "fs-2 fw-bold mb-0"), mode);
+  const meta = node("div", "", "defense-meta");
+  const connection = node("span", "", "defense-connection");
+  const scope = node("span");
+  const updateConnection = () => {
+    connection.dataset.connected = String(Boolean(socket?.connected));
+    connection.textContent = socket?.connected ? t("connected") : t("disconnected");
+  };
+  updateConnection();
+  meta.append(connection, scope);
+  title.append(name, meta);
   const refresh = node("button", App.t("login_security.refresh"), "btn btn-sm btn-light-primary");
+  refresh.prepend(icon("arrows-circle"));
   refresh.type = "button";
-  header.append(title, refresh);
+  header.append(title);
   if (grants.some(grant => ["*", "updates.read", "updates.write"].includes(grant))) {
-    const packages = node("a", App.t("packages.security"), "btn btn-sm btn-light-primary");
+    const packages = node("a", App.t("packages.security"), "btn btn-sm btn-light");
     packages.href = "/admin?tab=core&coreTab=packages&packageFilter=risks";
+    packages.prepend(icon("security-check"));
     header.append(packages);
   }
-  header.dataset.defenseToolbar = "1";
-  panel.replaceChildren(header);
-
-  const stateHost = node("div");
-  stateHost.dataset.defenseSummary = "1";
-  panel.append(stateHost);
-  const loadStatus = node("div", "", "text-muted mb-4");
+  header.append(refresh);
+  const loadStatus = node("div", "", "defense-caption");
   loadStatus.dataset.defenseStatus = "1";
   loadStatus.setAttribute("role", "status");
-  panel.append(loadStatus);
+  center.append(header, tablist, loadStatus, content);
+  container.replaceChildren(sheet, center);
+  bootstrap.Tab.getOrCreateInstance(tabs.overview);
 
-  const alertHost = node("div", "", "mb-6");
-  panel.append(alertHost);
-
-  const controls = node("div", "", "row g-5 mb-6");
-  panel.append(controls);
+  const overview = window.createDefenseOverview({
+    node,
+    icon,
+    t,
+    fmt,
+    vi,
+    showTab,
+    levelName,
+    providerStatus,
+    mode,
+    scope,
+    scoreLabel: App.t("frontend.security_defense.threat_score")
+  });
+  panes.overview.append(overview.host);
+  const controls = node("div", "", "row g-5 mb-5");
+  panes.policy.append(controls);
 
   const settingsCard = node("div", "", "card border border-gray-200 h-100");
   const settingsHead = node("div", "", "card-header border-0 pt-5");
@@ -245,38 +308,50 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
   const observeLabel = node("label", "", "form-label");
   observeLabel.append(observe, document.createTextNode(App.t("frontend.security_defense.observe_proposed_limits")));
   const previousPolicy = node("select", "", "form-select");
+  previousPolicy.setAttribute("aria-label", t("revision"));
   previousPolicy.disabled = !canWrite;
   const nodeStatus = node("div", "", "mt-3 text-break");
-  limitsForm.append(observeLabel, limitsGrid, previousPolicy, limitActions);
+  limitsForm.append(observeLabel, limitsGrid, field(t("revision"), previousPolicy, "col-12"), limitActions);
   limitsBody.append(nodeStatus);
   limitsBody.append(limitsForm);
   limitsCard.append(limitsHead, limitsBody);
-  panel.append(limitsCard);
-  const emergencyCard = node("section", "", "card card-body mb-6");
-  const emergencyBody = node("div");
-  const trend = node("div");
-  emergencyCard.append(
-    node("h3", App.t("frontend.security_defense.emergency_controls")),
-    emergencyBody,
-    node("h3", App.t("frontend.security_defense.error_rates_before_and_after_changes")),
-    trend
-  );
-  panel.append(emergencyCard);
+  panes.policy.append(limitsCard);
+  const emergencyCard = node("section", "", "defense-box defense-emergency");
+  emergencyCard.hidden = true;
+  const emergencyBody = node("div", "", "defense-gates");
+  const comparison = node("details");
+  const trend = node("div", "", "defense-comparison");
+  comparison.append(node("summary", App.t("frontend.security_defense.error_rates_before_and_after_changes")), trend);
+  emergencyCard.append(node("h3", App.t("frontend.security_defense.emergency_controls")), emergencyBody, comparison);
+  panes.overview.append(emergencyCard);
   function renderEmergency(data) {
+    emergencyCard.hidden = false;
     emergencyBody.replaceChildren();
     for (const gate of data.emergency || []) {
       const label =
         gate.feature === "registration"
           ? App.t("frontend.security_defense.public_registration")
           : App.t("frontend.security_defense.file_manager_upload");
-      const row = node("p", label + " · " + (gate.active ? fmt(gate.until) : App.t("frontend.security_defense.open")));
+      const row = node("div", "", "defense-gate");
+      const info = node("div", "", "me-auto");
+      info.append(
+        node("strong", label),
+        node(
+          "div",
+          gate.active ? t("paused", { until: fmt(gate.until) }) : App.t("frontend.security_defense.open"),
+          gate.active ? "text-warning" : "text-success"
+        )
+      );
+      row.append(icon(gate.feature === "registration" ? "people" : "cloud"), info);
       if (canWrite && (grants.includes("*") || grants.includes("settings.write"))) {
         const button = node(
           "button",
           gate.active ? App.t("frontend.security_defense.reopen") : App.t("frontend.security_defense.pause"),
-          "btn btn-sm btn-light ms-2"
+          gate.active ? "btn btn-sm btn-light-success" : "btn btn-sm btn-light"
         );
+        button.type = "button";
         button.onclick = async () => {
+          button.disabled = true;
           try {
             const value = gate.active
               ? 0
@@ -285,7 +360,8 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
             const minutes = Number(value);
             if (!Number.isInteger(minutes) || minutes > 1440 || minutes < (gate.active ? 0 : 1))
               throw Error(App.t("errors.validation"));
-            if (!(await App.confirm([label, button.textContent, minutes ? minutes + " min" : ""].join(" ")))) return;
+            if (!(await App.confirm([label, button.textContent, minutes ? t("duration", { minutes }) : ""].join(" "))))
+              return;
             await request("/api/admin/security-defense/emergency/" + gate.feature, {
               method: "PUT",
               body: { minutes, revision: gate.revision }
@@ -294,6 +370,8 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
             await load();
           } catch (error) {
             if (error.name !== "AbortError") notify(error.message, true);
+          } finally {
+            button.disabled = false;
           }
         };
         row.append(button);
@@ -302,9 +380,14 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
     }
     trend.replaceChildren();
     const missing = App.t("frontend.security_defense.insufficient_data");
-    if (!data.deploymentData) trend.append(node("p", "Deploy · " + missing));
+    if (!data.deploymentData) trend.append(node("p", t("deploy") + " · " + missing));
+    else if (!data.markers?.length) trend.append(node("p", missing));
     for (const marker of data.markers || []) {
-      const row = node("div", [fmt(marker.at), marker.kind, marker.label].join(" · "), "mb-3");
+      const row = node(
+        "div",
+        [fmt(marker.at), marker.kind === "deploy" ? t("deploy") : t("policy"), marker.label].join(" · "),
+        "mb-3"
+      );
       for (const [title, value] of [
         [App.t("frontend.security_defense.before"), marker.before],
         [App.t("frontend.security_defense.after"), marker.after]
@@ -328,15 +411,17 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
   const qTitle = node("h3", App.t("frontend.security_defense.quarantined_ips"), "card-title fw-bold");
   quarantineHead.append(qTitle);
   const quarantineBody = node("div", "", "card-body pt-0");
+  const disabledHint = node("p", t("inactive_local"), "alert alert-light-warning text-warning");
+  disabledHint.hidden = true;
   quarantineCard.append(quarantineHead, quarantineBody);
-  panel.append(quarantineCard);
+  panes.quarantines.append(quarantineCard);
 
   const eventCard = node("div", "", "card border border-gray-200");
   const eventHead = node("div", "", "card-header border-0 pt-5");
   eventHead.append(node("h3", App.t("frontend.security_defense.defense_timeline"), "card-title fw-bold"));
   const eventBody = node("div", "", "card-body pt-0");
   eventCard.append(eventHead, eventBody);
-  panel.append(eventCard);
+  panes.events.append(eventCard);
 
   const quarantineTable = tableShell([
     "IP",
@@ -347,7 +432,6 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
     App.t("login_security.actions")
   ]);
   quarantineTable.body.dataset.defenseQuarantines = "1";
-  quarantineTable.wrap.querySelector("table").style.minWidth = "820px";
   quarantineBody.append(quarantineTable.wrap);
 
   const eventTable = tableShell([
@@ -359,7 +443,6 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
     App.t("login_security.time")
   ]);
   eventTable.body.dataset.defenseEvents = "1";
-  eventTable.wrap.querySelector("table").style.minWidth = "820px";
   eventBody.append(eventTable.wrap);
 
   function switchControl(labelText) {
@@ -376,6 +459,16 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
   const globalRps = input("", "number");
   const quarantineMinutes = input("", "number");
   const recoveryMinutes = input("", "number");
+  for (const [control, min, max] of [
+    [perIpRps, 2, 1000],
+    [globalRps, 10, 100000],
+    [quarantineMinutes, 1, 1440],
+    [recoveryMinutes, 1, 180]
+  ]) {
+    control.min = min;
+    control.max = max;
+    control.required = true;
+  }
   const allowlist = document.createElement("textarea");
   allowlist.className = "form-control";
   allowlist.rows = 3;
@@ -386,7 +479,7 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
   switches.append(localEnabled.wrap, autoLocal.wrap);
   localGrid.append(
     switches,
-    field("RPS / IP", perIpRps, "col-md-6"),
+    field(t("per_ip"), perIpRps, "col-md-6"),
     field(App.t("frontend.security_defense.global_rps"), globalRps, "col-md-6"),
     field(App.t("frontend.security_defense.quarantine_minutes"), quarantineMinutes, "col-md-6"),
     field(App.t("frontend.security_defense.stable_recovery_minutes"), recoveryMinutes, "col-md-6"),
@@ -415,6 +508,7 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
   const zoneId = input();
   zoneId.placeholder = App.t("frontend.security_defense.32_character_zone_id");
   const apiToken = input("", "password");
+  apiToken.autocomplete = "new-password";
   apiToken.placeholder = App.t("frontend.security_defense.leave_blank_to_keep_current_token");
   const edgeMode = document.createElement("select");
   edgeMode.className = "form-select";
@@ -453,12 +547,15 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
   cfForm.append(cfGrid, node("div", "", "d-flex flex-wrap justify-content-end gap-2 mt-5"));
   cfForm.lastElementChild.append(testCf, underAttack, saveCf);
 
-  const manualWrap = node("div", "", "border rounded p-4 mb-5 bg-light");
+  const manualWrap = node("details", "", "defense-manual mb-4");
+  manualWrap.append(node("summary", App.t("frontend.security_defense.quarantine_ip")));
   const manualForm = document.createElement("form");
-  const manualGrid = node("div", "", "row g-3 align-items-end");
+  const manualGrid = node("div", "", "row g-3 align-items-end mt-2");
   const manualIp = input();
   manualIp.placeholder = "203.0.113.10";
+  manualIp.required = true;
   const manualMinutes = input("30", "number");
+  manualMinutes.required = true;
   manualMinutes.min = "1";
   manualMinutes.max = "1440";
   const manualMode = document.createElement("select");
@@ -473,35 +570,24 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
     manualMode.append(option);
   }
   const manualReason = input();
+  manualReason.maxLength = 500;
   manualReason.placeholder = App.t("frontend.security_defense.quarantine_reason");
   const submitQ = node("button", App.t("frontend.security_defense.quarantine_ip"), "btn btn-sm btn-danger");
   submitQ.type = "submit";
   manualGrid.append(
-    field("IP", manualIp, "col-lg-3"),
-    field(App.t("minutes"), manualMinutes, "col-lg-2"),
-    field(App.t("mode"), manualMode, "col-lg-3"),
-    field(App.t("frontend.security_defense.reason"), manualReason, "col-lg-3")
+    field("IP", manualIp, "col-md-5"),
+    field(App.t("minutes"), manualMinutes, "col-md-3"),
+    field(App.t("mode"), manualMode, "col-md-4"),
+    field(App.t("frontend.security_defense.reason"), manualReason, "col-md-8")
   );
-  const actionCol = node("div", "", "col-lg-1");
+  const actionCol = node("div", "", "col-md-4 text-end");
   actionCol.append(submitQ);
   manualGrid.append(actionCol);
   manualForm.dataset.defenseManual = "1";
   manualForm.append(manualGrid);
   manualWrap.append(manualForm);
   if (canWrite) quarantineBody.prepend(manualWrap);
-
-  function stateColor(value) {
-    return (
-      {
-        disabled: "secondary",
-        normal: "success",
-        suspicious: "warning",
-        attack: "danger",
-        critical: "danger",
-        recovery: "info"
-      }[value] || "secondary"
-    );
-  }
+  quarantineBody.prepend(disabledHint);
 
   function eventColor(value) {
     return (
@@ -510,136 +596,19 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
     );
   }
 
-  function renderSummary(data) {
-    stateHost.replaceChildren();
-    const mode =
-      data.state.mode || (!data.settings.enabled ? "disabled" : data.settings.autoLocal ? "active" : "monitor");
-    const modeName =
-      mode === "disabled"
-        ? App.t("security_defense.mode_disabled")
-        : mode === "monitor"
-          ? App.t("security_defense.mode_monitor")
-          : App.t("security_defense.mode_active");
-    const context = node(
-      "div",
-      modeName + " · " + App.t("security_defense.process_scope", { node: data.state.nodeId || "—" }),
-      "text-muted text-break mb-3"
-    );
-    context.dataset.defenseMode = mode;
-    const sync = node(
-      "div",
-      App.t("security_defense.sync_state", {
-        status:
-          data.state.quarantineSyncStatus === "ready"
-            ? App.t("security_defense.sync_ready")
-            : App.t("security_defense.sync_stale"),
-        at: fmt(data.state.quarantineSyncedAt)
-      }),
-      "text-muted text-break mb-4"
-    );
-    stateHost.append(context, sync);
-    updateProvider(data.cloudflare);
-    const row = node("div", "", "row g-4 mb-6");
-    const values = [
-      [
-        App.t("login_security.state"),
-        data.state.level === "disabled" ? App.t("security_defense.mode_disabled") : data.state.level.toUpperCase(),
-        stateColor(data.state.level)
-      ],
-      [
-        App.t("frontend.security_defense.threat_score"),
-        data.state.score,
-        data.state.score >= data.settings.criticalScore
-          ? "danger"
-          : data.state.score >= data.settings.throttleScore
-            ? "warning"
-            : "success"
-      ],
-      ["RPS", data.metrics.rps, "primary"],
-      [App.t("frontend.security_defense.baseline_rps"), data.metrics.baselineRps, "info"],
-      [
-        App.t("frontend.security_defense.attack_type"),
-        data.metrics.attackType || "none",
-        data.metrics.attackType === "none" ? "success" : "warning"
-      ],
-      [App.t("frontend.security_defense.current_ips"), data.metrics.uniqueIps, "primary"],
-      [
-        App.t("frontend.security_defense.quarantined_ips_2"),
-        data.metrics.quarantined,
-        data.metrics.quarantined ? "danger" : "success"
-      ]
-    ];
-    for (const [label, value, color] of values) {
-      const col = node("div", "", "col-6 col-xl-2");
-      const card = node("div", "", "card card-flush border border-gray-200 h-100");
-      const body = node("div", "", "card-body p-4");
-      body.append(
-        node("div", label, "text-muted fs-8 fw-semibold mb-2"),
-        node("div", String(value), "fs-3 fw-bold text-" + color)
-      );
-      card.append(body);
-      col.append(card);
-      row.append(col);
-    }
-    stateHost.append(row);
-
-    const scoreCard = node("div", "", "card border border-gray-200 mb-6");
-    const body = node("div", "", "card-body p-5");
-    body.append(
-      node("div", App.t("frontend.security_defense.aggregate_threat_level"), "fw-bold mb-3"),
-      (() => {
-        const progress = node("div", "", "progress h-8px mb-3");
-        const bar = node("div", "", "progress-bar");
-        bar.style.width = Math.min(100, data.state.score) + "%";
-        bar.classList.add("bg-" + stateColor(data.state.level));
-        progress.append(bar);
-        return progress;
-      })(),
-      node(
-        "div",
-        App.t("frontend.security_defense.score_combines_traffic_spikes_rps_auth_404_429_5xx_errors_and_abu"),
-        "text-muted fs-7"
-      )
-    );
-    scoreCard.append(body);
-    stateHost.append(scoreCard);
-
-    alertHost.replaceChildren();
-    if (
-      data.state.quarantineEvents?.dropped ||
-      data.state.quarantineEscalation?.degraded ||
-      data.state.quarantineEscalation?.dropped
-    )
-      alertHost.append(
-        node("div", App.t("frontend.security_defense.quarantine_counters_degraded"), "alert alert-light-warning mb-0")
-      );
-    if (mode !== "disabled" && !data.state.cloudflareProxyObserved) {
-      const alert = node(
-        "div",
-        App.t("frontend.security_defense.no_recent_cloudflare_proxy_signal_was_observed_verify_proxied_dns"),
-        "alert alert-light-warning mb-0"
-      );
-      alertHost.append(alert);
-    } else if (mode !== "disabled" && data.state.level === "critical") {
-      alertHost.append(
-        node(
-          "div",
-          App.t("frontend.security_defense.critical_traffic_anomaly_detected_local_defense_is_active_and_clo"),
-          "alert alert-light-danger mb-0"
-        )
-      );
-    }
+  function providerStatus(cf) {
+    return cf.actionStatus === "pending" || cf.actionStatus === "unknown"
+      ? App.t("security_defense.provider_pending")
+      : cf.actionStatus === "error"
+        ? App.t("security_defense.provider_error")
+        : cf.actionStatus === "confirmed"
+          ? App.t("security_defense.provider_confirmed")
+          : App.t("security_defense.provider_unverified");
   }
 
+  let changingProtection = false;
   function updateProvider(cf = {}) {
-    const status =
-      cf.actionStatus === "pending" || cf.actionStatus === "unknown"
-        ? App.t("security_defense.provider_pending")
-        : cf.actionStatus === "error"
-          ? App.t("security_defense.provider_error")
-          : cf.actionStatus === "confirmed"
-            ? App.t("security_defense.provider_confirmed")
-            : App.t("security_defense.provider_unverified");
+    const status = providerStatus(cf);
     cfStatus.textContent = App.t("security_defense.provider_state", {
       status,
       level: cf.observedSecurityLevel || "—",
@@ -653,20 +622,23 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
     underAttack.className = cf.managedUnderAttack ? "btn btn-sm btn-light-success" : "btn btn-sm btn-light-danger";
     underAttack.disabled =
       !canWrite ||
+      changingProtection ||
       ["pending", "unknown"].includes(cf.actionStatus) ||
       (cf.observedSecurityLevel === "under_attack" && !cf.managedUnderAttack);
   }
 
   function fillForms(data) {
-    const s = data.settings;
-    localEnabled.check.checked = s.enabled;
-    autoLocal.check.checked = s.autoLocal;
-    perIpRps.value = s.perIpRps;
-    globalRps.value = s.globalRps;
-    quarantineMinutes.value = s.quarantineMinutes;
-    recoveryMinutes.value = s.recoveryMinutes;
-    allowlist.value = (s.allowlist || []).join("\n");
-
+    if (!dirtyForms.has(settingsForm)) {
+      const s = data.settings;
+      localEnabled.check.checked = s.enabled;
+      autoLocal.check.checked = s.autoLocal;
+      perIpRps.value = s.perIpRps;
+      globalRps.value = s.globalRps;
+      quarantineMinutes.value = s.quarantineMinutes;
+      recoveryMinutes.value = s.recoveryMinutes;
+      allowlist.value = (s.allowlist || []).join("\n");
+    }
+    if (dirtyForms.has(cfForm)) return;
     const cf = data.cloudflare;
     cfEnabled.check.checked = cf.enabled;
     cfAuto.check.checked = cf.autoUnderAttack;
@@ -679,11 +651,11 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
     apiToken.placeholder = cf.hasToken
       ? App.t("frontend.security_defense.token_saved_leave_blank_to_keep")
       : App.t("frontend.security_defense.cloudflare_api_token");
-    updateProvider(cf);
   }
 
   function fillRequestLimits(settings) {
     if (!settings?.limits?.length) return;
+    observe.disabled = previousPolicy.disabled = saveLimits.disabled = defaultsButton.disabled = !canWrite;
     limitSettings = settings;
     limitDirty = false;
     observe.checked = Boolean(settings.proposal);
@@ -710,9 +682,7 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
         control.max = max;
         control.required = true;
         control.readOnly = !canWrite;
-        const column = field(label, control, "col-6");
-        column.firstElementChild.htmlFor = control.id;
-        row.append(column);
+        row.append(field(label, control, "col-6"));
       }
       group.append(row);
       col.append(group);
@@ -720,11 +690,117 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
     }
   }
 
+  const levels = ["critical", "attack", "suspicious", "recovery", "info"];
+  const tables = {
+    quarantines: {
+      ...quarantineTable,
+      key: "source",
+      values: ["automatic", "manual"],
+      label: t("all_sources"),
+      searchLabel: t("find_ip"),
+      emptyLabel: App.t("frontend.security_defense.no_quarantined_ips"),
+      append: renderQuarantines,
+      query: {}
+    },
+    events: {
+      ...eventTable,
+      key: "level",
+      values: levels,
+      label: t("all_levels"),
+      searchLabel: t("find_event"),
+      emptyLabel: App.t("frontend.security_defense.no_defense_events_yet"),
+      append: renderEvents,
+      query: {}
+    }
+  };
+  let pager;
+  function openTable(id) {
+    const table = tables[id];
+    const { key, values, label, body, wrap, query, emptyLabel, searchLabel, append } = table;
+    const toolbar = node("div", "", "defense-filters");
+    table.toolbar = toolbar;
+    const select = node("select", "", "form-select form-select-sm");
+    select.id = "defense-filter-" + key;
+    const caption = node("label", label, "visually-hidden");
+    caption.htmlFor = select.id;
+    select.append(new Option(label, ""));
+    for (const value of values) select.append(new Option(key === "level" ? levelName(value) : t(value), value));
+    select.value = query[key] || "";
+    const reset = node("button", t("reset"), "btn btn-sm btn-light");
+    reset.type = "button";
+    reset.dataset.defenseReset = id;
+    wrap.before(toolbar);
+    pager = App.ui.dataTable({
+      tableId: id === "events" ? "admin.security-events" : "admin.security-quarantines",
+      emptyLabel,
+      target: body,
+      mode: "cursor",
+      search: true,
+      query,
+      searchLabel,
+      isActive: () => !destroyed && activeTab === id && body.isConnected,
+      fetchPage: ({ page, cursor, limit, query: filters, signal, numbered }) => {
+        const params = new URLSearchParams({ limit, ...filters, ...(numbered ? { page } : cursor ? { cursor } : {}) });
+        return request("/api/admin/security-defense/" + id + "?" + params, { signal });
+      },
+      append
+    });
+    const search = wrap.parentElement.querySelector('input[type="search"]');
+    search.classList.remove("mb-3", "mw-350px");
+    const choice = node("div");
+    choice.append(caption, select);
+    toolbar.append(search, choice, reset);
+    const ipFilter = node("button", query.ip, "btn btn-sm btn-light-primary defense-ip-filter");
+    if (query.ip) {
+      ipFilter.type = "button";
+      toolbar.append(ipFilter);
+      ipFilter.append(icon("cross"));
+      ipFilter.setAttribute("aria-label", t("clear_ip", { ip: query.ip }));
+      ipFilter.onclick = () => apply("");
+    }
+    function apply(ip, q = search.value.trim()) {
+      ipFilter.hidden = !ip;
+      void pager.reload({ q, ...(ip ? { ip } : {}), ...(select.value ? { [key]: select.value } : {}) });
+    }
+    select.onchange = () => apply(pager.getQuery().ip);
+    reset.onclick = () => {
+      select.value = "";
+      apply("", "");
+      search.focus();
+    };
+  }
+  function closeTable(id) {
+    const table = tables[id];
+    table.query = { ...pager.getQuery(), q: table.toolbar.querySelector("input[type=search]").value.trim() };
+    pager.destroy();
+    pager = null;
+    table.toolbar.remove();
+    table.toolbar = null;
+    table.body.replaceChildren();
+  }
+  function viewIp(ip) {
+    const button = node("button", ip, "defense-ip font-monospace");
+    button.type = "button";
+    button.title = t("inspect_events", { ip });
+    button.setAttribute("aria-label", button.title);
+    button.append(icon("arrow-right"));
+    button.onclick = () => {
+      tables.events.query = { ip };
+      showTab("events");
+    };
+    return button;
+  }
+  function labelCells(tr, headers) {
+    for (const [index, cell] of Array.from(tr.cells).entries()) cell.dataset.label = headers[index];
+  }
+
   function renderQuarantines(items, { target }) {
     for (const item of items) {
       const tr = node("tr");
       tr.dataset.defenseQuarantine = String(item._id);
-      tr.append(node("td", item.ip, "fw-bold font-monospace"));
+      const ip = node("td");
+      ip.append(viewIp(item.ip), node("div", t(item.source === "manual" ? "manual" : "automatic"), "defense-caption"));
+      tr.append(ip);
       tr.append(node("td", reasonText(item.reason) || "—", "text-muted text-break mw-300px"));
       const score = node("td");
       score.append(badge(String(item.score || 0), item.score >= 90 ? "danger" : "warning"));
@@ -732,7 +808,11 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
       const mode = node("td");
       mode.append(
         badge(
-          item.mode || "local",
+          item.mode === "block"
+            ? App.t("frontend.security_defense.block")
+            : item.mode === "managed_challenge"
+              ? App.t("frontend.security_defense.managed_challenge")
+              : App.t("frontend.security_defense.local_only"),
           item.mode === "block" ? "danger" : item.mode === "managed_challenge" ? "warning" : "secondary"
         )
       );
@@ -755,7 +835,7 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
                       body: { ip: item.ip, expectedId: String(item._id), expectedRevision: item.revision || 0 }
                     });
                     notify(App.t("frontend.security_defense.ip_released"));
-                    await refreshAll(false);
+                    await refreshAll();
                   } catch (error) {
                     if (error.name !== "AbortError") notify(error.message, true);
                   }
@@ -767,6 +847,7 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
         );
       } else actions.append("—");
       tr.append(actions);
+      labelCells(tr, quarantineTable.headers);
       target.append(tr);
     }
   }
@@ -777,7 +858,7 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
       tr.dataset.defenseEvent = String(item._id);
       tr.append(node("td", eventName(item.type), "fw-bold"));
       const levelCell = node("td");
-      levelCell.append(badge(item.level, eventColor(item.level)));
+      levelCell.append(badge(levelName(item.level), eventColor(item.level)));
       tr.append(levelCell, node("td", item.ip || "—", "font-monospace fs-7"), node("td", String(item.score || 0)));
       tr.append(
         node(
@@ -793,12 +874,14 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
               ]
                 .filter(Boolean)
                 .join(" · ")
-            : messageText(item.message) || "—",
+            : messageText(reasonText(item.message)) || "—",
           "text-muted text-break mw-300px"
         ),
         node("td", fmt(item.createdAt), "text-nowrap")
       );
       const cell = tr.children[4];
+      if (item.type !== "quarantine.request" && item.requestId)
+        cell.append(node("div", item.requestId, "font-monospace fs-8 mt-1"));
       if (item.occurrences) cell.append(node("div", "× " + item.occurrences));
       if (item.lastSeenAt && item.lastSeenAt !== item.createdAt)
         cell.append(
@@ -829,7 +912,7 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
             if (!(await App.confirm(label + " · " + scope.target))) return;
             await request(url, { method: "POST", body: scope });
             notify(label + " · " + scope.target);
-            await refreshAll(false);
+            await refreshAll();
           } catch (error) {
             if (error.name !== "AbortError") notify(error.message, true);
           } finally {
@@ -838,32 +921,40 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
         };
         cell.append(button);
       }
+      labelCells(tr, eventTable.headers);
       target.append(tr);
     }
   }
 
-  function acceptSummary(data, fill = false) {
-    if (destroyed || !data?.state || !data.metrics) return;
-    current = data;
-    renderSummary(data);
-    if (!formsReady || fill) {
-      fillForms(data);
-      formsReady = true;
-      if (canWrite)
-        for (const el of panel.querySelectorAll("form input,form textarea,form select,form button"))
-          el.disabled = false;
-    }
-    updateProvider(data.cloudflare);
-    loadStatus.replaceChildren();
+  const dirtyForms = new Set();
+  for (const form of [settingsForm, cfForm]) {
+    const mark = () => dirtyForms.add(form);
+    form.addEventListener("input", mark);
+    form.addEventListener("change", mark);
   }
 
-  async function load(first = false) {
+  function acceptSummary(data, fromHttp = false) {
+    if (destroyed || !data?.state || !data.metrics) return;
+    current = data;
+    disabledHint.hidden = data.settings.enabled;
+    overview.update(data);
+    if (!formsReady || fromHttp) fillForms(data);
+    if (!formsReady && canWrite) {
+      for (const form of [settingsForm, cfForm, manualForm])
+        for (const control of form.elements) control.disabled = false;
+    }
+    formsReady = true;
+    updateProvider(data.cloudflare);
+  }
+
+  async function load() {
     if (destroyed) return;
     summaryController?.abort();
     const controller = new AbortController();
     summaryController = controller;
     const generation = ++summaryGeneration,
       version = metricsVersion;
+    refresh.disabled = true;
     if (!formsReady) loadStatus.textContent = App.t("frontend.security_defense.loading_snapshot");
     try {
       const data = await request("/api/admin/security-defense?summary=1", { signal: controller.signal });
@@ -894,26 +985,30 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
         })
       );
       if (!rows.length) nodeStatus.textContent = App.t("frontend.security_defense.no_server_data_available");
-      if (version === metricsVersion) acceptSummary(data, first);
+      if (version === metricsVersion) acceptSummary(data, true);
+      loadStatus.replaceChildren();
     } catch (error) {
-      if (destroyed || controller.signal.aborted || generation !== summaryGeneration || version !== metricsVersion)
-        return;
+      if (destroyed || controller.signal.aborted || generation !== summaryGeneration) return;
       const retry = node("button", App.t("frontend.security_defense.retry_snapshot"), "btn btn-sm btn-light-primary");
       retry.type = "button";
       retry.dataset.defenseRetry = "1";
-      retry.addEventListener("click", () => void load(!formsReady));
+      retry.addEventListener("click", () => void load());
       loadStatus.replaceChildren(node("span", error.message, "me-3"), retry);
+    } finally {
+      if (generation === summaryGeneration) refresh.disabled = false;
     }
   }
 
-  async function refreshAll(fill = false) {
+  async function refreshAll() {
     if (destroyed) return;
-    await Promise.all([load(fill), quarantinePager?.refresh(), eventPager?.refresh()]);
+    await Promise.all([load(), pager?.refresh()]);
   }
 
-  limitsForm.addEventListener("input", () => {
+  const markLimitDirty = () => {
     limitDirty = true;
-  });
+  };
+  limitsForm.addEventListener("change", markLimitDirty);
+  limitsForm.addEventListener("input", markLimitDirty);
   defaultsButton.addEventListener("click", () => {
     for (const { scope, defaults } of limitSettings?.limits || [])
       for (const [name, value] of Object.entries(defaults))
@@ -959,7 +1054,7 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
 
   settingsForm.addEventListener("submit", async event => {
     event.preventDefault();
-    if (!canWrite || destroyed) return;
+    if (!canWrite || destroyed || saveLocal.disabled) return;
     saveLocal.disabled = true;
     try {
       await request("/api/admin/security-defense/settings", {
@@ -977,8 +1072,9 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
             .filter(Boolean)
         }
       });
+      dirtyForms.delete(settingsForm);
       notify(App.t("frontend.security_defense.defense_policy_saved"));
-      await refreshAll(true);
+      await refreshAll();
     } catch (error) {
       if (error.name !== "AbortError") notify(error.message, true);
     } finally {
@@ -987,19 +1083,23 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
   });
 
   resetBaseline.addEventListener("click", async () => {
-    if (!canWrite || destroyed) return;
+    if (!canWrite || destroyed || resetBaseline.disabled) return;
+    resetBaseline.disabled = true;
     try {
+      if (!(await App.confirm(t("reset_baseline_confirm"))) || destroyed) return;
       await request("/api/admin/security-defense/baseline/reset", { method: "POST", body: {} });
       notify(App.t("frontend.security_defense.traffic_baseline_reset"));
-      await refreshAll(false);
+      await refreshAll();
     } catch (error) {
       if (error.name !== "AbortError") notify(error.message, true);
+    } finally {
+      resetBaseline.disabled = false;
     }
   });
 
   cfForm.addEventListener("submit", async event => {
     event.preventDefault();
-    if (!canWrite || destroyed) return;
+    if (!canWrite || destroyed || saveCf.disabled) return;
     saveCf.disabled = true;
     try {
       await request("/api/admin/security-defense/cloudflare", {
@@ -1017,8 +1117,9 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
         }
       });
       apiToken.value = "";
+      dirtyForms.delete(cfForm);
       notify(App.t("frontend.security_defense.cloudflare_settings_saved"));
-      await refreshAll(true);
+      await refreshAll();
     } catch (error) {
       if (error.name !== "AbortError") notify(error.message, true);
     } finally {
@@ -1027,6 +1128,7 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
   });
 
   testCf.addEventListener("click", async () => {
+    if (!canWrite || destroyed || testCf.disabled) return;
     testCf.disabled = true;
     try {
       const result = await request("/api/admin/security-defense/cloudflare/test", { method: "POST", body: {} });
@@ -1039,7 +1141,7 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
   });
 
   underAttack.addEventListener("click", async () => {
-    if (!canWrite || !current || destroyed) return;
+    if (!canWrite || !current || destroyed || underAttack.disabled) return;
     const enabled = current.cloudflare?.managedUnderAttack !== true;
     if (
       enabled &&
@@ -1048,7 +1150,8 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
       ))
     )
       return;
-    if (destroyed) return;
+    if (destroyed || underAttack.disabled || current.cloudflare.managedUnderAttack === enabled) return;
+    changingProtection = true;
     underAttack.disabled = true;
     try {
       const result = await request("/api/admin/security-defense/cloudflare/under-attack", {
@@ -1062,17 +1165,18 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
             : App.t("frontend.security_defense.under_attack_enabled")
           : App.t("frontend.security_defense.under_attack_disabled")
       );
-      await refreshAll(true);
+      await refreshAll();
     } catch (error) {
       if (error.name !== "AbortError") notify(error.message, true);
     } finally {
+      changingProtection = false;
       if (current) updateProvider(current.cloudflare);
     }
   });
 
   manualForm.addEventListener("submit", async event => {
     event.preventDefault();
-    if (!canWrite || destroyed) return;
+    if (!canWrite || destroyed || submitQ.disabled) return;
     submitQ.disabled = true;
     try {
       await request("/api/admin/security-defense/quarantine", {
@@ -1086,8 +1190,9 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
       });
       manualIp.value = "";
       manualReason.value = "";
+      manualWrap.open = false;
       notify(App.t("frontend.security_defense.ip_quarantined"));
-      await refreshAll(false);
+      await refreshAll();
     } catch (error) {
       if (error.name !== "AbortError") notify(error.message, true);
     } finally {
@@ -1095,68 +1200,39 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
     }
   });
 
-  if (!canWrite) {
-    for (const control of settingsForm.querySelectorAll("input,textarea,select,button")) control.disabled = true;
-    for (const control of cfForm.querySelectorAll("input,textarea,select,button")) control.disabled = true;
-  }
-
-  // Disable writes until a valid snapshot, preserving read-only grants.
-  for (const el of panel.querySelectorAll("form input,form textarea,form select,form button")) el.disabled = true;
-  quarantinePager = App.ui.dataTable({
-    tableId: "admin.security-quarantines",
-    emptyLabel: App.t("frontend.security_defense.no_quarantined_ips"),
-    target: quarantineTable.body,
-    mode: "cursor",
-    search: true,
-    isActive: () => !destroyed && quarantineCard.isConnected,
-    fetchPage: ({ page, cursor, limit, query: filters, signal, numbered }) => {
-      const query = new URLSearchParams({ limit, ...filters, ...(numbered ? { page } : cursor ? { cursor } : {}) });
-      return request("/api/admin/security-defense/quarantines?" + query, { signal });
-    },
-    append: renderQuarantines
-  });
-  eventPager = App.ui.dataTable({
-    tableId: "admin.security-events",
-    emptyLabel: App.t("frontend.security_defense.no_defense_events_yet"),
-    target: eventTable.body,
-    mode: "cursor",
-    search: true,
-    isActive: () => !destroyed && eventCard.isConnected,
-    fetchPage: ({ page, cursor, limit, query: filters, signal, numbered }) => {
-      const query = new URLSearchParams({ limit, ...filters, ...(numbered ? { page } : cursor ? { cursor } : {}) });
-      return request("/api/admin/security-defense/events?" + query, { signal });
-    },
-    append: renderEvents
-  });
-  const socket = App.socket;
+  // A socket frame has no request limits. Enable each form only when its data arrives.
+  for (const form of [settingsForm, cfForm, manualForm, limitsForm])
+    for (const control of form.elements) control.disabled = true;
   const onMetrics = data => {
     if (destroyed || !data?.state || !data.metrics) return;
     metricsVersion += 1;
     acceptSummary(data);
   };
   const onChanged = () => {
-    void refreshAll(false);
+    updateConnection();
+    void refreshAll();
   };
   socket?.on("security:defense:metrics", onMetrics);
   const stopFeed = App.watchAdminFeed?.("defense", onChanged);
   socket?.on("security:defense", onChanged);
   socket?.on("connect", onChanged);
+  socket?.on("disconnect", updateConnection);
   refresh.addEventListener("click", onChanged);
-  void load(true);
+  void load();
 
   return () => {
     destroyed = true;
     closeRules?.();
-    bootstrap.Tab.getInstance(overviewTab)?.dispose();
-    bootstrap.Tab.getInstance(rulesTab)?.dispose();
+    overview.destroy();
+    for (const tab of Object.values(tabs)) bootstrap.Tab.getInstance(tab)?.dispose();
     summaryGeneration += 1;
     readController.abort();
     summaryController?.abort();
-    quarantinePager?.destroy();
-    eventPager?.destroy();
+    pager?.destroy();
     stopFeed?.();
     socket?.off("security:defense:metrics", onMetrics);
     socket?.off("security:defense", onChanged);
     socket?.off("connect", onChanged);
+    socket?.off("disconnect", updateConnection);
   };
 };

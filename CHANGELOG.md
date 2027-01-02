@@ -1,5 +1,6 @@
 ## Chưa phát hành
 
+- [Trung tâm phòng thủ 1.217.0](docs/ADMIN_SYSTEM_USER_GUIDE.md#23-trung-tâm-phòng-thủ) tách tổng quan, cách ly IP, sự kiện, chính sách và danh sách chặn URL. Biểu đồ hiển thị lưu lượng và tỷ lệ lỗi theo tiến trình. Bấm IP để tra đúng lịch sử, lọc theo mức độ hoặc nguồn cách ly. Chỉ tải bảng đang mở và giữ bộ lọc, bản nháp khi đổi thẻ. Học lại mức cơ sở cần xác nhận.
 - [Cập nhật hệ thống 1.216.3](docs/PRODUCTION_UPDATE.md) cho phép Admin tiếp tục theo dõi hệ thống khi triển khai. Hộp thoại “Hệ thống đang cập nhật” vẫn bảo vệ bản nháp của người dùng thường và khách.
 - [Proxy & VPN 1.216.2](docs/OUTBOUND_PROXY_VPN.md) giảm RAM khi chạy nhiều VPN, kiểm tra trạng thái giao diện mạng trực tiếp trong kernel và gộp các truy vấn DNS đồng thời cho cùng tên máy. Mỗi VPN vẫn được phục hồi độc lập.
 - Fleet 1.216.1 giảm lỗi 503 khi đầu dò tạm mất kết nối. Chỉ giữ tuyến đang chạy thêm một vòng nếu backend xác nhận đúng SHA và sẵn sàng. Sai phiên bản vẫn bị chặn ngay.

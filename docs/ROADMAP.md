@@ -1,3 +1,7 @@
+## [Nghiệm thu Trung tâm phòng thủ · 1.217.0](ADMIN_SYSTEM_USER_GUIDE.md#23-trung-tâm-phòng-thủ)
+
+Sau triển khai, đối chiếu tiến trình, mốc đồng bộ và trạng thái Cloudflare trên các máy phục vụ. Thử tra IP có địa chỉ gần giống nhau và lọc theo mức độ với quyền chỉ đọc. So sánh số liệu trong cùng cửa sổ thời gian. Dùng môi trường thử riêng để kiểm tra thao tác thay đổi chính sách.
+
 ## [Kiểm tra hộp thoại cập nhật · 1.216.3](PRODUCTION_UPDATE.md)
 
 Trong lần triển khai kế tiếp, theo dõi tiến trình bằng tài khoản Admin trên điện thoại và giữ một bản nháp ở phiên người dùng thường. Kiểm tra Admin vẫn dùng được trang sau khi kết nối lại và người dùng tiếp tục nhập đúng vị trí khi hộp thoại tự đóng.

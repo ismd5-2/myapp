@@ -1,0 +1,249 @@
+.defense-center {
+  container: defense / inline-size;
+  color: var(--ops-ink);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.defense-center [hidden] { display: none !important; }
+.defense-center [data-tone="blue"] { --signal: var(--ops-blue); }
+.defense-center [data-tone="amber"] { --signal: var(--ops-amber); }
+.defense-center [data-tone="green"] { --signal: var(--ops-green); }
+.defense-center [data-tone="red"] { --signal: var(--ops-red); }
+.defense-center [data-tone="neutral"] { --signal: var(--ops-muted); }
+.defense-center :is(.defense-box, .defense-metric, .defense-gate, .defense-reading, .defense-line) > * { min-width: 0; }
+.defense-heading { margin-bottom: 1rem; }
+.defense-heading .btn i { color: inherit; }
+.defense-line, .defense-meta, .defense-gate, .defense-filters, .defense-history-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .7rem;
+}
+.defense-line { justify-content: space-between; }
+.defense-heading .defense-line { justify-content: flex-start; }
+.defense-mode:not(:empty) {
+  display: inline-flex;
+  align-items: center;
+  padding: .25rem .7rem;
+  font-size: .88rem;
+  font-weight: 650;
+  border-radius: 2rem;
+  color: var(--ops-muted);
+  background: color-mix(in srgb, currentColor 10%, var(--ops-card));
+}
+.defense-mode[data-defense-mode="active"] { color: var(--ops-green); }
+.defense-mode[data-defense-mode="monitor"] { color: var(--ops-amber); }
+.defense-meta { gap: .22rem .8rem; margin-top: .38rem; }
+.defense-caption, .defense-meta, .defense-history-stats, .defense-comparison {
+  color: var(--ops-muted);
+  font-size: .95rem;
+  line-height: 1.5;
+}
+.defense-connection { display: inline-flex; align-items: center; gap: .45rem; }
+.defense-connection::before {
+  content: "";
+  width: .55rem;
+  height: .55rem;
+  border-radius: 50%;
+  background: var(--ops-amber);
+}
+.defense-connection[data-connected="true"]::before { background: var(--ops-green); }
+.defense-tabs.nav {
+  display: flex;
+  border-color: var(--ops-line);
+  margin-bottom: var(--ops-gap);
+}
+.defense-tabs.nav .nav-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .42rem;
+  font-weight: 550;
+  font-size: 1rem;
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+}
+.defense-tabs.nav .nav-link i { font-size: 1.35rem; color: inherit; }
+.defense-tabs.nav .nav-link.active { color: var(--ops-blue); }
+.defense-heading .btn, .defense-tabs.nav .nav-link { min-height: 2.7rem; }
+.defense-center [data-defense-status]:not(:empty) { margin-bottom: var(--ops-gap); }
+.defense-alerts:not(:empty) { display: grid; gap: .65rem; margin-bottom: var(--ops-gap); }
+.defense-alerts .alert { display: flex; gap: .6rem; align-items: center; padding: .85rem 1rem; }
+.defense-alerts .alert i { color: inherit; font-size: 1.6rem; }
+.defense-alerts .alert-light-danger { color: var(--ops-red); }
+.defense-alerts .alert-light-warning { color: var(--ops-amber); }
+.defense-metrics, .defense-panels, .defense-gates {
+  display: grid;
+  gap: var(--ops-gap);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.defense-metrics { gap: .9rem; }
+.defense-metric, .defense-box {
+  border-radius: 1rem;
+  background: var(--ops-card);
+  border: 1px solid var(--ops-line);
+  padding: 1.2rem 1.35rem;
+  min-width: 0;
+}
+.defense-metric {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  text-align: start;
+  padding: 1rem 1.15rem;
+  font: inherit;
+  row-gap: .32rem;
+  background: linear-gradient(115deg, color-mix(in srgb, var(--signal) 5%, var(--ops-card)), var(--ops-card));
+}
+.defense-metric .defense-line { color: var(--ops-muted); font-weight: 580; flex-wrap: nowrap; }
+.defense-metric .defense-line i {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.35rem;
+  height: 2.35rem;
+  color: var(--signal);
+  background: color-mix(in srgb, var(--signal) 11%, var(--ops-card));
+  border-radius: .7rem;
+  font-size: 1.5rem;
+}
+.defense-metric strong { line-height: 1.2; font-size: 2.1rem; letter-spacing: -.03em; color: var(--ops-ink); }
+.defense-metric .defense-caption { margin-top: auto; }
+.defense-metric:first-child .defense-caption { color: var(--signal); font-weight: 600; }
+.defense-metric:first-child { position: relative; }
+.defense-score-bar {
+  position: absolute;
+  inset-inline-end: 1.15rem;
+  bottom: 1.55rem;
+  width: 33%;
+  height: .4rem;
+  border-radius: 1rem;
+  background: linear-gradient(to right, var(--signal) var(--score), var(--ops-line) var(--score));
+}
+.defense-score-bar::after {
+  content: "";
+  position: absolute;
+  inset-block: -.15rem;
+  left: var(--critical);
+  width: 2px;
+  background: var(--ops-red);
+}
+.defense-metric:has(.defense-score-bar:not([hidden])) .defense-caption { width: 60%; }
+button.defense-metric:hover { border-color: var(--ops-blue); }
+button.defense-metric .defense-caption, .defense-ip {
+  display: inline-flex;
+  align-items: center;
+  gap: .25rem;
+  color: var(--ops-blue);
+  font-weight: 600;
+}
+button.defense-metric .defense-caption i, .defense-ip i { color: inherit; font-size: 1.15rem; }
+.defense-panels { margin-block: var(--ops-gap); grid-template-columns: minmax(0, 1.85fr) minmax(19rem, 1fr); }
+.defense-box h3 { margin: 0; color: var(--ops-ink); font-size: 1.2rem; font-weight: 660; }
+.defense-history { display: flex; flex-direction: column; }
+.defense-chart-switch { display: inline-flex; background: var(--ops-soft); border-radius: .68rem; padding: .25rem; }
+.defense-chart-switch .btn { font-weight: 600; color: var(--ops-muted); padding: .38rem .85rem !important; }
+.defense-chart-switch input:checked + .btn {
+  background: var(--ops-card);
+  color: var(--ops-blue);
+  box-shadow: 0 1px 4px #14284620;
+}
+.defense-chart-switch input:focus-visible + .btn { outline: 2px solid var(--ops-blue); }
+.defense-plot { min-width: 0; margin-block: .75rem .3rem; overflow: clip; }
+.defense-no-samples {
+  flex: 1;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: .85rem;
+  min-height: 10rem;
+  color: var(--ops-muted);
+  text-align: center;
+}
+.defense-no-samples i { font-size: 2.5rem; color: var(--ops-blue); }
+.defense-history-stats:not(:empty) { padding-top: .85rem; border-top: 1px solid var(--ops-line); margin-top: auto; gap: .45rem 1.1rem; }
+.defense-history-stats strong { color: var(--ops-ink); }
+.defense-history-stats span:last-child { margin-left: auto; }
+.defense-health { display: flex; flex-direction: column; gap: .3rem; }
+.defense-reading { display: flex; align-items: center; gap: .85rem; padding: .66rem 0; flex: 1; }
+.defense-reading + .defense-reading { border-top: 1px dashed var(--ops-line); }
+.defense-reading:last-child { padding-bottom: 0; }
+.defense-reading i, .defense-gate > i { color: var(--ops-blue); font-size: 1.7rem; }
+.defense-reading strong { color: var(--signal, var(--ops-ink)); font-size: 1.06rem; font-weight: 620; }
+.defense-gates { grid-template-columns: repeat(2,minmax(0,1fr)); margin: 1rem 0; }
+.defense-gate { background: var(--ops-soft); border-radius: .8rem; padding: .85rem 1rem; }
+.defense-gate .btn { border: 1px solid var(--ops-line) !important; background: var(--ops-card) !important; }
+.defense-comparison { margin-top: .9rem; max-height: 24rem; overflow: auto; }
+.defense-comparison meter { vertical-align: middle; margin-left: .7rem; }
+.defense-center .form-check-label { color: var(--ops-muted); }
+.defense-center :is(.text-muted, .form-text) { color: var(--ops-muted) !important; }
+.defense-center :is([data-defense-settings], [data-defense-cloudflare]) .form-check-input { flex-shrink: 0; }
+.defense-center :is([data-defense-settings], [data-defense-cloudflare]) .row { align-items: end; }
+.defense-center [data-defense-request-limits] > .form-label { display: flex; align-items: center; gap: .6rem; }
+.defense-center [data-defense-request-limits] .row { margin-bottom: .8rem; }
+.defense-manual { border-radius: .8rem; padding: .9rem 1rem; background: var(--ops-soft); }
+.defense-manual summary { color: var(--ops-blue) !important; }
+.defense-filters { margin-bottom: 1rem; }
+.defense-filters > input { flex: 2 1 17rem; }
+.defense-filters > div { min-width: 0; flex: 1 1 11rem; }
+.defense-filters .defense-ip-filter { display: flex; gap: .5rem; align-items: center; }
+.defense-ip { padding: 0; border: 0; background: none; max-width: 100%; text-align: start; }
+.defense-ip:hover { text-decoration: underline; }
+.defense-center :is(#defense-pane-quarantines,#defense-pane-events) table { width: 100% !important; }
+.defense-center tbody [data-label] { overflow-wrap: anywhere; }
+.defense-center [data-defense-event] .badge { white-space: nowrap; }
+@container defense (max-width: 740px) {
+  .defense-score-bar { display: none; }
+  .defense-metric:has(.defense-score-bar:not([hidden])) .defense-caption { width: auto; }
+  .defense-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .defense-panels { grid-template-columns: minmax(0, 1fr); }
+  .defense-gates { grid-template-columns: minmax(0, 1fr); gap: .65rem; }
+  .defense-tabs.nav .nav-link { flex: 1 0 auto; }
+  .defense-center :is(#defense-pane-quarantines, #defense-pane-events) thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .defense-center :is(#defense-pane-quarantines, #defense-pane-events) :is(table, tbody, tr) { display: block; }
+  .defense-center :is([data-defense-quarantine], [data-defense-event]) { padding: .7rem 0; }
+  .defense-center .table > tbody > tr > td[data-label] {
+    display: grid;
+    grid-template-columns: minmax(0, 28%) minmax(0,1fr);
+    gap: .22rem .5rem;
+    border: 0;
+    width: auto !important;
+    max-width: none !important;
+    padding: .37rem .15rem;
+    white-space: normal !important;
+    color: var(--ops-ink);
+  }
+  .defense-center td[data-label]::before {
+    content: attr(data-label);
+    color: var(--ops-muted);
+    font: 550 .92rem/1.55 var(--bs-font-sans-serif);
+  }
+  .defense-center td[data-label] > * { grid-column: 2; justify-self: start; min-width: 0; }
+}
+@container defense (max-width: 480px) {
+  .defense-heading > :first-child { flex-basis: 100%; }
+  .defense-heading .btn { flex-grow: 1; }
+  .defense-tabs.nav .nav-link { font-size: .95rem; flex-basis: 26%; }
+  .defense-tabs.nav .nav-link:nth-child(2) { flex-basis: 34%; }
+  .defense-tabs.nav .nav-link:nth-last-child(-n+2) { flex-basis: 42%; }
+  .defense-tabs.nav .nav-link i { display: none; }
+  .defense-metric, .defense-box { padding: .9rem; }
+  .defense-metric .defense-line { font-size: .92rem; gap: .35rem; }
+  .defense-metric .defense-line i { width: 1.8rem; height: 1.8rem; font-size: 1.25rem; }
+  .defense-metric strong { font-size: 1.8rem; }
+  .defense-metrics { gap: .65rem; }
+  .defense-center :is(#defense-pane-quarantines,#defense-pane-events) .card-body { padding-inline: .9rem; }
+  .defense-history-stats span:last-child { margin: 0; }
+}
+@container defense (max-width: 300px) {
+  .defense-metric .defense-line i { display: none; }
+  .defense-metric { padding: .75rem; }
+  .defense-connection { width: 100%; }
+}

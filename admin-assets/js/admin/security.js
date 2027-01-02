@@ -13,7 +13,10 @@
     return {
       views: {
         defense: async () => {
-          await ctx.loadScript("/api/admin/assets/js/security-defense.js");
+          await Promise.all([
+            ctx.loadScript("/api/admin/assets/js/security-defense.js"),
+            ctx.loadScript("/api/admin/assets/js/defense-overview.js")
+          ]);
           if (disposed || !ctx.isActive("defense")) return;
           own(
             await window.renderSecurityDefense(ctx.panel, ctx.vi, () =>

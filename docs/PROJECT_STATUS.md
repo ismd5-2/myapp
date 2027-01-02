@@ -1,3 +1,7 @@
+## [Trung tâm phòng thủ · 1.217.0](ADMIN_SYSTEM_USER_GUIDE.md#23-trung-tâm-phòng-thủ)
+
+Admin có năm thẻ, biểu đồ RPS và tỷ lệ lỗi từ tối đa 60 mẫu đã kết thúc, trạng thái đồng bộ IP và xác minh Cloudflare. Bảng cách ly và sự kiện tải riêng theo nhu cầu, hỗ trợ lọc trên máy chủ với cả hai chế độ phân trang và cuộn. Giao diện giữ bản nháp khi nhận dữ liệu mới. Quyền, ngưỡng và cơ chế thực thi giữ nguyên.
+
 ## [Theo dõi khi cập nhật · 1.216.3](PRODUCTION_UPDATE.md)
 
 Tab của Admin tiếp tục nhận dữ liệu khi triển khai. Hộp thoại cập nhật vẫn bảo vệ bản nháp của người dùng thường và khách. Giữ nguyên quyền truy cập API và chế độ bảo trì thủ công.

@@ -80,13 +80,14 @@ test(
         Array.from({ length: 107 }, (_, i) => ({
           ip: "203.0.113." + (i + 1),
           reason: "<img src=x onerror=alert(1)>",
-          source: "manual",
+          source: i === 0 ? "automatic" : "manual",
           expiresAt: new Date(Date.now() + 3600000)
         }))
       );
       await DefenseEvent.create(
         Array.from({ length: 107 }, (_, i) => ({
           type: "fixture.event",
+          level: i === 0 ? "critical" : "info",
           message: "<img src=x onerror=alert(2)>",
           ip: "203.0.113." + (i + 1)
         }))
@@ -116,6 +117,23 @@ test(
         assert.equal(new Set(ids).size, 107);
         assert.equal((await client.request("/api/admin/security-defense/" + kind + "?cursor=!!")).status, 400);
       }
+      const find = async path => (await client.request("/api/admin/security-defense/" + path)).payload.data;
+      const filtered = await find("events?limit=10&page=2&q=fixture&level=info");
+      assert.equal(filtered.total, 106);
+      assert.equal(filtered.items.length, 10);
+      assert.equal((await find("events?ip=203.0.113.1&level=critical&q=fixture")).items.length, 1);
+      assert.equal((await find("events?ip=203.0.113.1&level=info")).items.length, 0);
+      assert.equal((await find("quarantines?source=automatic&limit=10&page=1")).total, 1);
+      assert.equal((await find("quarantines?ip=203.0.113.254")).items.length, 0);
+      for (const path of [
+        "events?ip=203.0.113",
+        "events?level=unknown",
+        "events?level=critical&level=info",
+        "events?source=manual",
+        "quarantines?source=unknown",
+        "quarantines?level=info"
+      ])
+        assert.equal((await client.request("/api/admin/security-defense/" + path)).status, 400, path);
       await Quarantine.deleteOne({ _id: expired._id });
       const legacy = (await client.request("/api/admin/security-defense?limit=30")).payload.data;
       assert.equal(legacy.quarantines.length, 100);
@@ -133,6 +151,10 @@ test(
       const leave = async page => {
         await page.evaluate(() => document.querySelector('[data-admin-tab="users"]').click());
         await page.waitForSelector("[data-admin-users-body]");
+      };
+      const open = async (page, id) => {
+        await page.click("#defense-tab-" + id);
+        await page.waitForSelector("#defense-pane-" + id + ".active");
       };
       const press = async (page, selector, key) =>
         page.evaluate(
@@ -175,12 +197,16 @@ test(
               });
             }
             await page.goto(base + "/admin?tab=defense", { waitUntil: "networkidle0" });
-            if (retry)
-              for (const sel of ["[data-defense-quarantines]", "[data-defense-events]"]) {
-                await page.$eval(sel, el =>
-                  el.closest(".card-body").querySelector("[data-app-infinite-status] button").click()
-                );
-              }
+            assert.equal(
+              urls.some(url => /\/(quarantines|events)\?/.test(url)),
+              false
+            );
+            await page.waitForSelector("[data-defense-mode]");
+            assert.equal(
+              await page.$eval(".defense-no-samples", el => el.textContent),
+              await page.evaluate(() => App.t("frontend.security_defense.center.collection_off"))
+            );
+            await open(page, "policy");
             await page.waitForFunction(() => !!document.querySelector("[data-defense-settings] input:not(:disabled)"));
             await page.waitForSelector("#defense-limit-dynamic-requests");
             const limitsSummary = "details:has([data-defense-request-limits]) > summary";
@@ -264,10 +290,22 @@ test(
             } finally {
               await defense.init();
             }
+            await open(page, "overview");
             await page.screenshot({ path: "/tmp/ui3-defense35-" + lang + "-" + theme + "-" + width + "-top.png" });
-            assert.equal(await page.$eval("[data-defense-quarantines]", el => el.querySelectorAll("img").length), 0);
-            for (const selector of ["[data-defense-quarantine]", "[data-defense-event]"]) {
+            for (const [id, selector] of [
+              ["quarantines", "[data-defense-quarantine]"],
+              ["events", "[data-defense-event]"]
+            ]) {
+              await open(page, id);
+              if (retry) {
+                const retryButton = "#defense-pane-" + id + " [data-app-infinite-status] button";
+                await page.waitForSelector(retryButton, { visible: true });
+                await page.$eval(retryButton, button => button.scrollIntoView({ block: "center" }));
+                await page.click(retryButton);
+              }
               await page.waitForSelector(selector);
+              assert.equal(await page.$$eval(selector + " img", els => els.length), 0);
+              assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
               await page.$eval(selector + ":last-child", el => el.scrollIntoView({ block: "end" }));
               for (let i = 0; i < 4; i++) await page.mouse.wheel({ deltaY: 1400 });
               await page.waitForFunction(
@@ -308,8 +346,49 @@ test(
               fullPage: true
             });
             if (width === 320) {
+              await open(page, "quarantines");
+              await page.waitForSelector("[data-defense-quarantine]");
               await page.$eval("[data-defense-quarantines]", el => el.scrollIntoView({ block: "start" }));
               await page.screenshot({ path: "/tmp/ui3-defense35-" + lang + "-" + theme + "-table-viewport.png" });
+            }
+            if (lang === "vi" && theme === "light" && width === 390) {
+              await open(page, "quarantines");
+              await page.waitForSelector("[data-defense-quarantine]");
+              await page.select("#defense-filter-source", "automatic");
+              await page.waitForFunction(() => document.querySelector(".defense-ip")?.textContent === "203.0.113.1");
+              await page.click(".defense-ip");
+              await page.waitForSelector("[data-defense-event]");
+              assert.equal(await page.$$eval("[data-defense-event]", els => els.length), 1);
+              assert.equal(await page.$eval(".defense-ip-filter", el => el.textContent), "203.0.113.1");
+              await page.select("#defense-filter-level", "info");
+              await page.waitForFunction(() =>
+                document
+                  .querySelector("[data-defense-events]")
+                  .textContent.includes(App.t("frontend.security_defense.no_defense_events_yet"))
+              );
+              await page.click(".defense-ip-filter");
+              await page.waitForSelector("[data-defense-event]");
+              await page.type(".defense-filters input[type=search]", "fixture");
+              await page.keyboard.press("Enter");
+              await page.waitForSelector("[data-defense-event]");
+              await open(page, "policy");
+              await page.$eval("[data-defense-settings] input[type=number]", el => {
+                el.value = "37";
+                el.dispatchEvent(new Event("input", { bubbles: true }));
+              });
+              await open(page, "events");
+              await page.waitForSelector("[data-defense-event]");
+              assert.equal(await page.$eval("#defense-filter-level", el => el.value), "info");
+              assert.equal(await page.$eval(".defense-filters input[type=search]", el => el.value), "fixture");
+              await page.click("[data-defense-reset=events]");
+              assert.equal(await page.$eval("#defense-filter-level", el => el.value), "");
+              assert.equal(await page.$eval(".defense-filters input[type=search]", el => el.value), "");
+              await open(page, "quarantines");
+              await page.waitForSelector("[data-defense-quarantine]");
+              assert.equal(await page.$eval("#defense-filter-source", el => el.value), "automatic");
+              await page.click("[data-defense-toolbar] button");
+              await page.waitForSelector("[data-defense-toolbar] button:enabled");
+              assert.equal(await page.$eval("[data-defense-settings] input[type=number]", el => el.value), "37");
             }
             if (retry) {
               // Snapshot failure/retry while temporarily disconnected from server snapshots.
@@ -335,7 +414,7 @@ test(
               // assertion so a later real tick cannot overwrite its sentinel frame.
               await defense.stop();
               try {
-                // Hold all three initial reads on Refresh; real socket snapshot supersedes old HTTP.
+                // Only the summary and the active table reload. Socket metrics supersede older HTTP data.
                 await page.evaluate(() => {
                   window.defensePending = [];
                   App.request = (url, options = {}) =>
@@ -344,8 +423,19 @@ test(
                       : defenseOriginal(url, options);
                   document.querySelector("[data-defense-toolbar] button").click();
                 });
-                await page.waitForFunction(() => defensePending.length === 3);
+                await page.waitForFunction(() => defensePending.length === 2);
+                assert.ok(await page.evaluate(() => defensePending.some(item => item.url.includes("/quarantines?"))));
                 const live = defense.snapshot();
+                live.settings.enabled = true;
+                live.state.mode = "active";
+                live.state.level = "critical";
+                live.state.cloudflareProxyObserved = false;
+                live.cloudflare.enabled = true;
+                live.history = [0, 1, 2].map(i => ({
+                  at: new Date(Date.now() - (3 - i) * 10000).toISOString(),
+                  rps: 100 + i,
+                  errorRate: i * 3
+                }));
                 live.metrics.rps = 777;
                 services.realtime.emitLocalPermission("security.read", "security:defense:metrics", live);
                 await page.waitForFunction(() =>
@@ -356,6 +446,13 @@ test(
                   snapshot
                 );
                 assert.equal(await page.$eval("[data-defense-summary]", el => el.textContent.includes("777")), true);
+                await open(page, "overview");
+                await page.waitForSelector("[data-defense-plot] svg");
+                assert.equal(await page.$$eval(".defense-alerts .alert", rows => rows.length), 2);
+                await page.click('label[for="defense-chart-errorRate"]');
+                await page.waitForFunction(() =>
+                  document.querySelector(".defense-history-stats").textContent.includes("6%")
+                );
                 await leave(page);
                 assert.equal(await page.evaluate(() => defensePending.every(item => item.signal.aborted)), true);
                 await page.evaluate(() => {
@@ -394,12 +491,13 @@ test(
       await page.setCookie(...(await sessionCookies(base, auth.token)));
       await page.goto(base + "/admin?tab=defense", { waitUntil: "networkidle0" });
       await page.waitForFunction(() => !!document.querySelector("[data-defense-settings] input:not(:disabled)"));
+      await open(page, "policy");
       await page.$eval("[data-defense-settings] input[type=number]", el => {
         el.value = "18";
         el.closest("form").requestSubmit();
       });
       await page.waitForSelector('.swal2-popup input[autocomplete="one-time-code"]', { visible: true });
-      await page.click(".swal2-cancel");
+      await page.locator(".swal2-cancel").click();
       await page.waitForSelector(".swal2-popup", { hidden: true });
       assert.notEqual(defense.settings().perIpRps, 18);
       await page.$eval("[data-defense-settings] input[type=number]", el => {
@@ -409,9 +507,12 @@ test(
       await page.waitForSelector('.swal2-popup input[autocomplete="one-time-code"]', { visible: true });
       await page.type('.swal2-popup input[type="password"]', password);
       await page.type('.swal2-popup input[autocomplete="one-time-code"]', totp.totpAt(secret, Date.now()));
-      await page.click(".swal2-confirm");
+      await page.locator(".swal2-confirm").click();
       await until(() => defense.settings().perIpRps === 18);
       await page.waitForNetworkIdle({ idleTime: 200 });
+      await open(page, "quarantines");
+      await page.waitForSelector("[data-defense-quarantine]");
+      await page.click(".defense-manual > summary");
       await page.$eval("[data-defense-manual]", form => {
         form.querySelector("input").value = "203.0.113.210";
         const inputs = form.querySelectorAll("input");
@@ -425,10 +526,18 @@ test(
       await press(page, "[data-defense-quarantine] .dropdown-item", "frontend.security_defense.release");
       await page.waitForSelector(".swal2-confirm", { visible: true });
       assert.ok((await page.$eval(".swal2-popup", el => el.textContent)).includes("203.0.113.210"));
-      await page.click(".swal2-confirm");
+      await page.locator(".swal2-confirm").click();
       await until(async () => !(await Quarantine.exists({ ip: "203.0.113.210" })));
       await page.waitForNetworkIdle({ idleTime: 200 });
+      await open(page, "policy");
       await press(page, "[data-defense-settings] button", "frontend.security_defense.reset_baseline");
+      await page.waitForSelector(".swal2-cancel", { visible: true });
+      await page.locator(".swal2-cancel").click();
+      await page.waitForSelector(".swal2-popup", { hidden: true });
+      assert.equal(await require("../../models/AuditLog").exists({ action: "security.baseline_reset" }), null);
+      await press(page, "[data-defense-settings] button", "frontend.security_defense.reset_baseline");
+      await page.waitForSelector(".swal2-confirm", { visible: true });
+      await page.locator(".swal2-confirm").click();
       await page.waitForNetworkIdle({ idleTime: 200 });
       assert.ok(await require("../../models/AuditLog").exists({ action: "security.baseline_reset" }));
       await page.$eval("[data-defense-cloudflare]", form => {
@@ -487,6 +596,7 @@ test(
           await page.setViewport({ width: 320, height: 844 });
           await page.setCookie(...(await sessionCookies(base, session.token)));
           await page.goto(base + "/admin?tab=defense", { waitUntil: "networkidle0" });
+          await open(page, "quarantines");
           await page.waitForSelector("[data-defense-quarantine]");
           assert.equal(
             await page.$$eval("[data-defense-settings] input,[data-defense-cloudflare] input", els =>
@@ -535,11 +645,13 @@ test(
       const emptyPage = await browser.newPage();
       await emptyPage.setCookie(...(await sessionCookies(base, auth.token)));
       await emptyPage.goto(base + "/admin?tab=defense", { waitUntil: "networkidle0" });
+      await open(emptyPage, "quarantines");
       await emptyPage.waitForFunction(() =>
         document
           .querySelector("[data-defense-quarantines]")
           ?.textContent.includes(App.t("frontend.security_defense.no_quarantined_ips"))
       );
+      await open(emptyPage, "events");
       await emptyPage.waitForFunction(() =>
         document
           .querySelector("[data-defense-events]")
