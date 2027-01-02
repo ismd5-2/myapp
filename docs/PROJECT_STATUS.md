@@ -1,6 +1,6 @@
 ## [Gateway VPN dùng chung · 1.216.0](OUTBOUND_PROXY_VPN.md)
 
-Bộ điều phối tạo một gateway khi có VPN đang bật. Mỗi đường hầm có tiến trình và vùng mạng riêng. Kiểm thử trên mạng Docker cô lập với hai máy chủ OpenVPN cấp trùng IP nội bộ đã xác minh định tuyến, chặn sai thông tin xác thực và phục hồi từng tiến trình. Kiểm thử WireGuard dùng dữ liệu bắt tay mô phỏng. Cần đối chiếu kernel và IP nhà cung cấp trên máy đích.
+Bộ điều phối tạo một gateway khi có VPN đang bật. Mỗi đường hầm có tiến trình và vùng mạng riêng. Kiểm thử trên mạng Docker cô lập với hai máy chủ OpenVPN cấp trùng IP nội bộ đã xác minh định tuyến, chặn sai thông tin xác thực và phục hồi từng tiến trình. Đã thử thêm WireGuard bằng wireguard-go trong mạng cô lập với OpenVPN và mô phỏng thời hạn bắt tay. Image triển khai vẫn cần hỗ trợ WireGuard trong kernel. Cần đối chiếu kernel và IP nhà cung cấp trên máy đích.
 
 ## [Trang Liên hệ · 1.215.0](CORE_STUDIO.md#trang-liên-hệ)
 
