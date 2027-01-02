@@ -490,6 +490,23 @@ class MorpheComposeTest {
         compose.runOnIdle { Assert.assertEquals(1, approved) }
     }
 
+    @Test fun movingAListingToTrashNeedsBothGrantsAndConfirmation() {
+        var trash by mutableStateOf(false)
+        var submitted: AdminDrill? = null
+        val listing = exampleProduct.copy(active=false,sales=0)
+        activity.setContent { NativeTheme { MorphePanel {
+            val grants = setOf("commerce.read","commerce.write") + if (trash) setOf("trash.write") else emptySet()
+            CatalogTools(AdminAccess(true,grants),false,{ submitted=it },item=listing)
+        } } }
+        val move = hasClickAction() and hasText(activity.getString(R.string.catalog_archive))
+        compose.onNode(move).assertDoesNotExist()
+        compose.runOnIdle { trash = true }
+        compose.onNode(move).performClick()
+        compose.runOnIdle { Assert.assertNull(submitted) }
+        compose.onNodeWithText(activity.getString(R.string.admin_confirm)).performClick()
+        compose.runOnIdle { Assert.assertEquals(AdminDrill.ArchiveListing(item=listing),submitted) }
+    }
+
     @Test fun catalogEditorValidatesPriceBeforeConfirmation() {
         var price = 0L
         activity.setContent { NativeTheme {

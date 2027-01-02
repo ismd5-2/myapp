@@ -1,5 +1,8 @@
 # ISMD5 Native
 
+## Chưa phát hành
+
+- Tạo bản nháp sản phẩm ẩn, sửa mô tả, thay nội dung bàn giao cho đơn mới, đưa sản phẩm ẩn chưa bán hoặc danh mục trống vào thùng rác. Kiểm tra phiên bản khi sửa, xác nhận trước khi gửi và yêu cầu cả commerce.write lẫn trash.write khi đưa vào thùng rác. Không xóa vĩnh viễn.
 ## Android 0.11.0 · Mã phiên bản 21 · 31/12/2026
 
 - Trong Hồ sơ, bật thông báo trên điện thoại rồi chọn Thông báo thời gian thực. Kết nối trực tiếp nhận tín hiệu từ máy chủ và kiểm tra lại hộp thư. Có nút dừng trên thông báo thường trực và lịch kiểm tra định kỳ dự phòng.

@@ -31,6 +31,9 @@ internal fun insight(section: AdminSection, row: JsonObject): Insight? = when (s
 }
 
 sealed interface AdminDrill {
+    class CreateDraft(val draft: CatalogDraft) : AdminDrill
+    class EditCopy(val item: CatalogItem, val value: String, val delivery: Boolean) : AdminDrill
+    data class ArchiveListing(val item: CatalogItem? = null, val category: ShopCategory? = null) : AdminDrill
     data class SaveCategory(val draft: CategoryDraft) : AdminDrill
     data class CategoryProducts(val category: ShopCategory,val page: Int = 1,val term: String = "") : AdminDrill
     data class PickCategory(val product: CatalogItem,val delta: Int = 0) : AdminDrill
@@ -80,6 +83,9 @@ fun NativeApi.drill(section: AdminSection, access: AdminAccess, viewer: String,
         is AdminDrill.UserReview -> reviewUser(section, access, viewer, content, command)
         is AdminDrill.StreamHistory -> streamHistory(section,content,command)
         is AdminDrill.EditStream -> updateStream(section,access,content,command.change)
+        is AdminDrill.CreateDraft -> createDraft(section,access,command.draft)
+        is AdminDrill.EditCopy -> editCopy(section,access,content,command)
+        is AdminDrill.ArchiveListing -> archiveListing(section,access,content,command,viewer)
         is AdminDrill.SaveCategory -> saveCategory(section,access,content,command.draft)
         is AdminDrill.CategoryProducts -> browseCategory(section,content,command)
         is AdminDrill.PickCategory -> pickCategory(section,access,content,command)

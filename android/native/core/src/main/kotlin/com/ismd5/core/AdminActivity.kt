@@ -3,7 +3,8 @@ package com.ismd5.core
 import kotlinx.serialization.json.*
 
 enum class ActivityChange { RETRY_MAIL, CANCEL_MAIL, RETRY_HOOK, RESTORE }
-private val restoreGrants = mapOf("core.products" to "commerce.write", "core.cron-jobs" to "cron.write",
+private val restoreGrants = mapOf("core.products" to "commerce.write", "core.product-categories" to "commerce.write",
+    "core.cron-jobs" to "cron.write",
     "core.webhooks" to "webhooks.write", "core.incidents" to "incidents.write")
 private val trashId = Regex("[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}")
 private fun JsonObject.code(key: String) = display(key, 161).takeIf { it.matches(Regex("[a-zA-Z0-9_.:-]{1,160}")) }.orEmpty()
@@ -62,7 +63,7 @@ private fun JsonObject.entry(section: AdminSection, writable: Set<String>): Acti
             val resource = code("resource")
             val snapshot = this["snapshot"] as? JsonObject
             val name = when (resource) {
-                "core.products","core.webhooks","core.cron-jobs" -> snapshot?.display("name", 120)
+                "core.products","core.product-categories","core.webhooks","core.cron-jobs" -> snapshot?.display("name", 120)
                 "core.incidents" -> snapshot?.display("title", 120)
                 else -> null
             }
