@@ -206,11 +206,22 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
   resetFilters.dataset.productionReset = "";
   filterRow.append(resetFilters);
   const productionRuns = node("div");
+  const recoveryPanel = node("section");
+  recoveryPanel.hidden = true;
   const evidenceStatus = node("div");
   const productionNotice = node("div", "", "text-danger text-break");
   productionNotice.setAttribute("role", "status");
   evidenceStatus.setAttribute("role", "status");
-  runsBody.append(productionNotice, productionLive, activeRuns, runsHeading, filterRow, productionRuns, evidenceStatus);
+  runsBody.append(
+    productionNotice,
+    recoveryPanel,
+    productionLive,
+    activeRuns,
+    runsHeading,
+    filterRow,
+    productionRuns,
+    evidenceStatus
+  );
   runsCard.append(runsBody);
 
   const { productionActive, productionReadiness } = progressUI;
@@ -579,6 +590,12 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
   const renderProduction = data => {
     if (!active() || !data) return;
     productionSnapshot = data;
+    progressUI.sourceRecovery(
+      recoveryPanel,
+      data.recovery,
+      state?.release?.runtime?.deployedSha || state?.current?.sha,
+      date
+    );
     overview?.update(state, productionSnapshot);
     showCandidates();
     productionNotice.textContent = data.transportError

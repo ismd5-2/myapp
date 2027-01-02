@@ -1,3 +1,7 @@
+## [Khôi phục triển khai AWS · 1.214.0](AWS_SOURCE_RELEASE.md#automatic-source-recovery-12140)
+
+Đối chiếu ít nhất ba lượt triển khai bình thường sau khi cài bộ giám sát. Chỉ mở lần lượt xác nhận, quay lui dịch vụ và hàng đợi sau khi kiểm tra dữ liệu, định tuyến, hạn mức và cảnh báo.
+
 ## [Nghiệm thu quản lý ngôn ngữ · 1.213.0](FRONTEND_I18N.md#quản-lý-khóa-và-dịch-tự-động-từ-12130)
 
 Kiểm tra tên và cờ theo thị trường thực tế. Khi mở thêm ngôn ngữ, kiểm tra chi phí dịch trước khi bật, duyệt thử một nhóm qua nhiều trang và đối chiếu nội dung đã xuất bản. Trước khi xóa khóa tự tạo, kiểm tra nơi đang dùng khóa và giữ bản sao bản dịch.

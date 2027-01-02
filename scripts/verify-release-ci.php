@@ -394,6 +394,7 @@ function releaseCiStatus(string $sha, bool $forDispatch = false): array
                 'public_environment_policy_required', 'public_source_repository_rejected', 'public_source_run_unverified',
                 'source_workflow_unverified',
                 'main_sha_changed', 'source_selection_changed', 'current_source_mismatch', 'repository_id_mismatch',
+                'github_app_permissions_missing', 'source_approval_required',
             ], true) ? $error->reason : 'github_ci_unavailable'];
         } catch (RuntimeException|TypeError) {
             return ['verified' => false, 'reason' => 'github_ci_unavailable'];

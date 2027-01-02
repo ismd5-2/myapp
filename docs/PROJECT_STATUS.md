@@ -1,3 +1,7 @@
+## [Khôi phục triển khai AWS · 1.214.0](AWS_SOURCE_RELEASE.md#automatic-source-recovery-12140)
+
+Bộ điều khiển lưu riêng lỗi triển khai và lỗi quay lui. Bộ giám sát dùng chung khóa, kiểm tra bằng chứng phiên bản và mặc định chỉ quan sát. Xem biên nhận thực tế trước khi kết luận về trạng thái AWS.
+
 ## [Ngôn ngữ · 1.213.0](FRONTEND_I18N.md#quản-lý-khóa-và-dịch-tự-động-từ-12130)
 
 Admin có danh sách quốc gia, cờ và mã ngôn ngữ. Tạm dừng, tiếp tục và tắt dịch tự động tách riêng với hiển thị trên website. Các khóa mặc định thu gọn. Duyệt nhiều đề xuất dùng bản nháp riêng và xác nhận xuất bản. Chỉ xóa được khóa tự tạo đã kiểm tra phiên bản và không còn trong bản nháp.

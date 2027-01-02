@@ -1,5 +1,7 @@
 ## Chưa phát hành
 
+- [Khôi phục triển khai AWS 1.214.0](docs/AWS_SOURCE_RELEASE.md#automatic-source-recovery-12140) bổ sung bộ giám sát sau khởi động và mỗi phút, xác minh bản cũ, giới hạn hai lần quay lui dịch vụ, điều phối lượt chờ và cảnh báo trong Cập nhật. Mặc định chỉ quan sát.
+
 - [Ngôn ngữ 1.213.0](docs/FRONTEND_I18N.md#quản-lý-khóa-và-dịch-tự-động-từ-12130) thêm cờ và danh sách quốc gia theo mã ngôn ngữ. Admin có thể tạm dừng hoặc tắt dịch tự động riêng từng ngôn ngữ, duyệt hàng loạt qua bản nháp và xóa khóa tự tạo sau khi xác nhận. Danh sách khóa chỉ mở nội dung khi chọn xem hoặc sửa.
 - [Android Agent 0.7.0 và Dashboard 1.213.0](docs/ANDROID_AGENT_POSTMAN_RECORDER.md) thêm Tổng quan Morphe, năm mục điều hướng, chất lượng ảnh tự động, kết nối lại, ghi thao tác từ điện thoại hoặc Dashboard và thử từng bước. Video MP4 không âm thanh cần xác nhận trên điện thoại mỗi phiên và chỉ xuất khi người dùng chọn.
 
