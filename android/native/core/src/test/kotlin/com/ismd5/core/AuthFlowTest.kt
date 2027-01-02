@@ -2306,4 +2306,70 @@ class AuthFlowTest {
         server.enqueue(response(data=responseText.replace("manual","scheduled")))
         assertThrows(ProtocolFailure::class.java) { api.drill(section,grant,customer,page,runs) }
     }
+
+    @Test fun languageCatalogUsesZeroBasedPagesAndDropsOutdatedSuggestions() {
+        val section = AdminSection.LANGUAGES
+        val read = AdminAccess(true,setOf("languages.read"))
+        val language = SettingEntry.Language("zh-Hant-TW","Chinese",true,false,26,1,0,"builtin",3,"review")
+        val content = AdminContent(emptyList(),listOf(AdminRow("","",setting=language)))
+        val command = AdminDrill.Catalog(language,"stale","account",1)
+        assertThrows(IllegalArgumentException::class.java) {
+            api.drill(section,read,customer,content,command.copy(language=language.copy(code="../keys")))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            api.drill(section,read,customer,content,command.copy(page=-1))
+        }
+        val page = """{"rows":[{"key":"account","source":"Source","value":"Old","suggestion":"hidden",
+            "invalid":true,"stale":true}],"total":26,"page":1,"pageSize":25,"generation":"builtin","revision":3}"""
+        server.enqueue(response(data=page))
+        val result = api.drill(section,read,customer,content,command) as DrillResult.CatalogPage
+        assertTrue(result.lines.single().invalid)
+        assertFalse(result.toString().contains("hidden"))
+        assertEquals("/api/admin/languages/zh-Hant-TW/catalog?page=1&filter=stale&q=account",server.takeRequest().path)
+        server.enqueue(response(data=page.replace("\"revision\":3","\"revision\":4")))
+        assertThrows(DeskChanged::class.java) { api.drill(section,read,customer,content,command) }
+    }
+
+    @Test fun languageActionsBindGenerationRevisionAndDefaultVisibility() {
+        guest()
+        val section = AdminSection.LANGUAGES
+        val read = AdminAccess(true,setOf("languages.read"))
+        val write = AdminAccess(true,setOf("languages.write"))
+        val data = """{"total":2,"defaultLanguage":"vi","languages":[
+            {"name":"Vietnamese","code":"vi","enabled":true,"generation":"builtin",
+            "translation":{"missing":0,"review":0,"mode":"manual","revision":1}},
+            {"name":"French","code":"fr","enabled":true,"generation":"builtin",
+            "translation":{"missing":1,"review":0,"mode":"review","revision":3}}]}"""
+        server.enqueue(response(data=data))
+        val page = api.adminContent(section)
+        server.takeRequest()
+        val primary = page.rows.first().setting as SettingEntry.Language
+        val item = page.rows.last().setting as SettingEntry.Language
+        assertFalse(LanguageChange.HIDE in primary.controls(write))
+        assertFalse(LanguageChange.HIDE in item.copy(canHide=false).controls(write))
+        val change = AdminDrill.ChangeLanguage(item,LanguageChange.MANUAL)
+        assertThrows(IllegalArgumentException::class.java) { api.drill(section,read,customer,page,change) }
+        assertThrows(IllegalArgumentException::class.java) {
+            api.drill(section,write,customer,page,change.copy(action=LanguageChange.RESUME))
+        }
+        server.enqueue(response(data=data.replace("builtin","changed")))
+        assertThrows(DeskChanged::class.java) { api.drill(section,write,customer,page,change) }
+        assertEquals("GET",server.takeRequest().method)
+        for (action in listOf(LanguageChange.PAUSE,LanguageChange.HIDE,LanguageChange.MANUAL)) {
+            server.enqueue(response(data=data))
+            server.enqueue(response(data=when(action) {
+                LanguageChange.HIDE -> """{"code":"fr","enabled":false}"""
+                LanguageChange.MANUAL -> """{"mode":"manual","revision":4}"""
+                else -> "null"
+            }))
+            assertEquals(DrillResult.Updated,api.drill(section,write,customer,page,change.copy(action=action)))
+            assertEquals("GET",server.takeRequest().method)
+            val sent = server.takeRequest()
+            assertEquals(if (action == LanguageChange.PAUSE) "POST" else "PUT",sent.method)
+            assertEquals("csrf-one",sent.getHeader("X-CSRF-Token"))
+            val body = sent.body.readUtf8()
+            assertTrue(body.contains("\"generation\":\"builtin\""))
+            assertEquals(action==LanguageChange.MANUAL,body.contains("\"revision\":3"))
+        }
+    }
 }
