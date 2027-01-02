@@ -248,3 +248,7 @@ Trong **Website → Ngôn ngữ**, người có quyền `languages.write` có th
 ## Quản trị → Vận hành → Giám sát webhook
 
 Với quyền đọc webhook, xem tổng hợp 24 giờ toàn hệ thống và xu hướng 7 hoặc 30 ngày theo giờ Việt Nam. Ngày chưa có lượt gửi hoàn tất được tách khỏi ngày có lỗi. Số liệu tổng hợp không phụ thuộc các bộ lọc danh sách bên dưới. Chọn bộ lọc 24 giờ, tìm điểm nhận theo phần đầu của tên rồi đối chiếu mã trước khi chọn. Xem tối đa 10 lần thử gần nhất của từng lượt gửi. Ứng dụng chỉ hiển thị thời điểm, số thứ tự, mã HTTP và thời gian xử lý của mỗi lần thử. Xem lịch sử không gửi lại webhook.
+
+## Quản trị → Vận hành → Bảo mật → Giám sát bảo vệ
+
+Mở lần lượt trạng thái bảo vệ, lưu lượng, giới hạn yêu cầu, hạn chế khẩn cấp và tỷ lệ lỗi quanh các thay đổi. Thống kê lưu lượng chỉ phản ánh tiến trình phục vụ yêu cầu. Mốc triển khai phụ thuộc quyền xem của tài khoản. Thiếu mẫu khác với tỷ lệ lỗi 0%. Các báo cáo chỉ đọc, không gửi lệnh thay đổi chính sách. Danh sách IP cho phép, tên máy và cấu hình nhà cung cấp không xuất hiện trong báo cáo.

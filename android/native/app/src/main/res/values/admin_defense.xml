@@ -1,0 +1,37 @@
+<resources>
+    <string name="def_title">Protection monitoring</string>
+    <string name="def_state">Protection status</string>
+    <string name="def_traffic">Traffic samples</string>
+    <string name="def_limits">Request limits</string>
+    <string name="def_emergency">Emergency restrictions</string>
+    <string name="def_comparison">Error rates around changes</string>
+    <string name="def_no_sample">No sample</string>
+    <string name="def_percent">%1$.2f%%</string>
+    <string name="def_active">Active protection</string>
+    <string name="def_monitor">Monitoring only</string>
+    <string name="def_normal">Normal</string>
+    <string name="def_suspicious">Suspicious</string>
+    <string name="def_attack">Attack detected</string>
+    <string name="def_critical">Critical</string>
+    <string name="def_score">Risk score %1$d</string>
+    <string name="def_isolated">Quarantined addresses %1$d</string>
+    <string name="def_fresh">Quarantine list in sync</string>
+    <string name="def_stale">Quarantine list may be outdated</string>
+    <string name="def_proxy">Cloudflare proxy seen in the last 15 minutes</string>
+    <string name="def_no_proxy">No Cloudflare proxy observed in the last 15 minutes</string>
+    <string name="def_local">Current server process only</string>
+    <string name="def_base">Baseline %1$.1f requests/s</string>
+    <string name="def_rate">%1$d requests · %2$.1f/s · Errors %3$s</string>
+    <string name="def_revision">Policy revision %1$d</string>
+    <string name="def_current">Applied · %1$d requests per %2$d min</string>
+    <string name="def_default">Default · %1$d requests per %2$d min</string>
+    <string name="def_sign_up">Registration</string>
+    <string name="def_upload">File uploads</string>
+    <string name="def_until">Suspended until %1$s</string>
+    <string name="def_open">No emergency restriction</string>
+    <string name="def_window">Sampled within five minutes of the change. Up to 20 recent changes.</string>
+    <string name="def_no_deploy">Deployment data unavailable</string>
+    <string name="def_deploy">Deployment</string>
+    <string name="def_policy">Policy update</string>
+    <string name="def_pair">Before %1$s · After %2$s</string>
+</resources>
