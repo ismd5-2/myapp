@@ -2,6 +2,7 @@
 import asyncio
 import base64
 import configparser
+import fcntl
 import hmac
 import ipaddress
 import json
@@ -9,6 +10,7 @@ import os
 from pathlib import Path
 import re
 import socket
+import struct
 import subprocess
 import sys
 import time
@@ -235,8 +237,17 @@ async def dispatch(reader, writer):
 
 
 def has_address(dev):
-    links = json.loads(run("ip", "-j", "-4", "address", "show", "dev", dev))
-    return bool(links and "UP" in links[0]["flags"] and links[0]["addr_info"])
+    # Linux ifreq. Avoid running ip and decoding JSON on every heartbeat.
+    request = struct.pack("16s24x", dev.encode("ascii"))
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        try:
+            flags = fcntl.ioctl(sock, 0x8913, request)  # SIOCGIFFLAGS
+            if not struct.unpack_from("H", flags, 16)[0] & 1:  # IFF_UP
+                return False
+            fcntl.ioctl(sock, 0x8915, request)  # SIOCGIFADDR requires IPv4
+            return True
+        except OSError:
+            return False
 
 
 def check_tunnel(dev, process, started):
@@ -251,7 +262,7 @@ def check_tunnel(dev, process, started):
     require(has_address(dev))
 
 
-async def serve(job):
+async def serve(job, channel_socket):
     if job is None:
         server = await asyncio.start_server(dispatch, "0.0.0.0", 8181, limit=8192)
     else:
@@ -269,7 +280,7 @@ async def serve(job):
         while True:
             if job is not None:
                 check_tunnel(dev, process, started)
-            print("alive", flush=True)
+            channel_socket.sendall(b"alive\n")
             await asyncio.sleep(5)
 
 
@@ -278,11 +289,6 @@ if __name__ == "__main__":
     try:
         if sys.argv[1:] == ["check"]:
             parse(json.load(sys.stdin))
-        elif sys.argv[1:] == ["worker"]:
-            print("isolated", flush=True)
-            asyncio.run(serve(json.load(sys.stdin)))
-        elif sys.argv[1:] == ["dispatch"]:
-            asyncio.run(serve(None))
         else:
             sys.exit(2)
     except Exception:

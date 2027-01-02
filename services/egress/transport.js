@@ -20,9 +20,23 @@ function withSignal(work, signal) {
     work.then(resolve, reject).finally(() => signal.removeEventListener("abort", cancel));
   });
 }
+// Share only a lookup in flight. No TTL cache: the very next connection
+// after resolution must observe DNS changes and repeat the address checks.
+// Gateway and public lookups have different address-family requirements.
+const resolving = new Map();
+function lookup(host, signal, family = 0) {
+  signal.throwIfAborted();
+  const key = family + ":" + host;
+  let pending = resolving.get(key);
+  if (!pending) {
+    pending = dns.lookup(host, { all: true, family }).finally(() => resolving.delete(key));
+    resolving.set(key, pending);
+  }
+  return withSignal(pending, signal);
+}
 async function pin(name, signal) {
   const host = name.replace(/^\[|\]$/g, "");
-  const rows = net.isIP(host) ? [{ address: host }] : await withSignal(dns.lookup(host, { all: true }), signal);
+  const rows = net.isIP(host) ? [{ address: host }] : await lookup(host, signal);
   if (!rows.length || rows.some(r => !publicIp(r.address))) throw new AppError(400, "egress.destination");
   return (rows.find(r => net.isIPv4(r.address)) || rows[0]).address;
 }
@@ -63,7 +77,7 @@ async function tunnel(p, target, signal) {
   }
   let gateway;
   if (vpn(p)) {
-    const records = await withSignal(dns.lookup("qit-vpn-gateway", { all: true, family: 4 }), signal);
+    const records = await lookup("qit-vpn-gateway", signal, 4);
     if (
       records.length !== 1 ||
       !net.isIPv4(records[0].address) ||

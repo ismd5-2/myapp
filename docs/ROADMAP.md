@@ -1,3 +1,7 @@
+## [Theo dõi Proxy & VPN · 1.216.2](OUTBOUND_PROXY_VPN.md)
+
+Sau cập nhật, đối chiếu số hồ sơ đang bật với các tiến trình `vpn-worker`, IP đầu ra và lần bắt tay WireGuard. So sánh RAM bằng cùng công cụ trong các khoảng tải tương đương. Dùng môi trường thử riêng khi mô phỏng lỗi đường hầm.
+
 ## Nghiệm thu Fleet · 1.216.1
 
 Kiểm tra mất đầu dò một và hai vòng với Nginx tách biệt, phục hồi, sai SHA, hết hạn mẫu, lỗi backend và trạng thái rút node. Sau triển khai đối chiếu SHA của Fleet và ứng dụng, nhật ký watcher và trạng thái truy cập công khai.

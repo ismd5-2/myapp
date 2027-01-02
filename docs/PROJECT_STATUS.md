@@ -1,3 +1,7 @@
+## [Giảm bộ nhớ Proxy & VPN · 1.216.2](OUTBOUND_PROXY_VPN.md)
+
+Gateway nạp Python một lần để tạo tiến trình VPN độc lập. Trong Docker cô lập, cùng 5 đường hầm OpenVPN và 200 yêu cầu HTTP qua CONNECT, tổng PSS sau tải giảm từ 104,5 xuống 57,4 MiB. PSS phân bổ trang bộ nhớ dùng chung theo số tiến trình sử dụng. Số đo này chỉ áp dụng cho bài thử. Đã thử mất tiến trình khởi tạo, bộ tiếp nhận, một worker và một đường hầm. Địa chỉ DNS chỉ được chia sẻ lúc truy vấn còn chờ.
+
 ## Fleet · 1.216.1
 
 Watcher phân biệt mất kết nối đầu dò một lần với lỗi liên tiếp. Nginx chỉ giữ tuyến cũ khi backend xác nhận lại SHA và readiness. Các bước xác minh phát hành vẫn đọc kết quả gốc. Xem [vận hành Fleet](../DEPLOYMENT.md).
