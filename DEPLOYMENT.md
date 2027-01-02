@@ -8,11 +8,11 @@ Kết quả gốc vẫn nằm trong `nodes` của `status.json`. Trường `reta
 
 Dùng [quy trình GitHub Actions và GitHub Releases](docs/ANDROID_AGENT_OTA.md) cho APK Agent. Kênh OTA tại `quangit.pro` dùng chứng chỉ mới từ versionCode 29. Thiết bị dùng khóa cũ cần xuất dữ liệu trước khi gỡ và cài lại.
 
-## [Proxy & VPN · 1.216.0 · 02/01/2027](docs/OUTBOUND_PROXY_VPN.md)
+## [Proxy & VPN · 1.216.2 · 03/01/2027](docs/OUTBOUND_PROXY_VPN.md)
 
-Sao lưu MongoDB và khóa. Tạm dừng tác vụ bắt buộc đi VPN khi nâng cấp. Cập nhật web, worker và bộ điều phối VPN cùng bản. Dự án đã cài bộ điều phối được cập nhật qua bước `refresh` của deploy từ mã nguồn. Khi cài hoặc cập nhật thủ công, làm theo [hướng dẫn cài đặt và quay lui](docs/OUTBOUND_PROXY_VPN.md#cài-đặt-vpn-tách-biệt).
+Sao lưu MongoDB và khóa. Tạm dừng tác vụ cần VPN. Cập nhật web, worker và bộ điều phối cùng bản. Deploy từ mã nguồn dùng `refresh` nếu đã cài bộ điều phối. Xem [cài thủ công và quay lui](docs/OUTBOUND_PROXY_VPN.md#cài-đặt-vpn-tách-biệt).
 
-Docker Linux cần hỗ trợ vùng mạng riêng, veth, chuyển tiếp IPv4 và NAT trong container. Chỉ gateway cần thêm `SYS_ADMIN` để tạo vùng mạng và `NET_ADMIN` để thiết lập đường hầm. Không cấp quyền này cho web hay worker ứng dụng. Không công khai cổng 8181. Kiểm tra timer, đúng một container khi có VPN bật và IP từng tuyến trước khi mở lại tác vụ. Khi quay về bản cũ, thu hồi gateway dùng chung trước khi chạy lại bộ điều phối cũ.
+Docker Linux cần vùng mạng riêng, veth, chuyển tiếp IPv4 và NAT. Chỉ gateway cần `SYS_ADMIN` và `NET_ADMIN`. Không công khai cổng 8181. Đổi image sẽ tạo lại gateway. Kiểm tra timer, một gateway, một `vpn-worker` cho mỗi VPN bật và IP từng tuyến trước khi tiếp tục. Thu hồi gateway chung trước khi quay về bộ điều phối dùng container riêng.
 
 ## [Sao lưu · 1.196.1](docs/BACKUP_LIBRARY.md)
 

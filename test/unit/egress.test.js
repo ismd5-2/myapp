@@ -98,6 +98,47 @@ test("mixed DNS, metadata, mapped IP, documentation prefixes and 6to4 never ente
   t.mock.method(dns, "lookup", async () => [{ address: "8.8.8.8" }, { address: "::1" }]);
   await assert.rejects(transport.pin("api.example.org", AbortSignal.timeout(3000)), /destination/);
 });
+test("concurrent DNS lookups share work but isolate cancellation, failures and later address changes", async t => {
+  const host = "proxy.example.org";
+  const abort = new AbortController();
+  const signal = AbortSignal.timeout(3000);
+  let calls = 0;
+  t.mock.method(dns, "lookup", async () => {
+    calls++;
+    if (calls === 2) throw new Error("unavailable");
+    return calls === 1 ? [{ address: "8.8.8.8" }] : [{ address: "8.8.8.8" }, { address: "127.0.0.1" }];
+  });
+  const cancelled = transport.pin(host, abort.signal);
+  const batch = Array.from({ length: 32 }, () => transport.pin(host, signal));
+  abort.abort();
+  await assert.rejects(cancelled, { name: "AbortError" });
+  assert.deepEqual(await Promise.all(batch), Array(32).fill("8.8.8.8"));
+  assert.equal(calls, 1);
+  await assert.rejects(transport.pin(host, signal), /unavailable/);
+  await assert.rejects(transport.pin(host, signal), /destination/);
+  await assert.rejects(transport.pin(host, abort.signal), { name: "AbortError" });
+  assert.equal(calls, 3);
+});
+
+test("public and private gateway resolution never share DNS answers", async t => {
+  const signal = AbortSignal.timeout(3000);
+  const lookups = [];
+  t.mock.method(dns, "lookup", async (host, opts) => {
+    lookups.push([host, opts.family]);
+    return [{ address: opts.family === 4 ? "8.8.8.8" : "127.0.0.1" }];
+  });
+  const gateway = () => transport.tunnel({ type: "wireguard" }, { host: "8.8.8.8", port: 443 }, signal);
+  await Promise.all([
+    assert.rejects(transport.pin("qit-vpn-gateway", signal), /destination/),
+    assert.rejects(gateway(), /unavailable/),
+    assert.rejects(gateway(), /unavailable/)
+  ]);
+  assert.deepEqual(lookups, [
+    ["qit-vpn-gateway", 0],
+    ["qit-vpn-gateway", 4]
+  ]);
+});
+
 async function listen(t, server) {
   server.listen(0, "127.0.0.1");
   await once(server, "listening");

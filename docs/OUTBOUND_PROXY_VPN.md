@@ -100,6 +100,14 @@ Trước khi gỡ, hoàn nguyên quy tắc, dừng tác vụ cần bảo mật I
 - Mỗi tiến trình đang chạy báo trạng thái sau mỗi 5 giây. Quá 20 giây không có tín hiệu, mất thiết bị, OpenVPN dừng hoặc WireGuard quá 90 giây chưa bắt tay lần đầu hay quá 210 giây từ lần bắt tay gần nhất sẽ kích hoạt phục hồi. Thời gian thử lại tăng từ 1 tới 60 giây. Sau 120 giây hoạt động ổn định, thời gian thử lại trở về 1 giây. Quy tắc tự tắt sau ba lần kiểm tra kết nối định kỳ thất bại vẫn áp dụng. Hồ sơ đã tự tắt cần được Admin kiểm tra và bật lại.
 - Khi cả container dừng do lỗi, Docker dùng `unless-stopped`. Cấu hình trong RAM sẽ mất và timer nạp lại vào lượt đồng bộ kế tiếp. Nếu kênh điều khiển treo, bộ điều phối khởi động lại gateway và gửi lại danh sách. Tất cả VPN có thể gián đoạn trong thời gian này.
 
+### Bộ nhớ và DNS từ 1.216.2
+
+Dùng `docker top <tên-gateway> -eo pid,comm` để kiểm tra `vpn-launcher`, `vpn-dispatch` và một `vpn-worker` cho mỗi VPN đang bật. Đổi image sẽ tạo lại gateway và các đường hầm cần bắt tay lại. Kiểm tra IP trước khi tiếp tục tác vụ cần VPN.
+
+- Trước lần đồng bộ đầu tiên, gateway tạo `vpn-launcher` để chia sẻ các trang bộ nhớ của Python bằng cơ chế copy-on-write. Tiến trình này chỉ nhận vai trò và đầu kết nối nội bộ. Bộ giám sát gửi cấu hình riêng sau khi từng worker tách mạng và hạ quyền. Nếu bộ khởi tạo lỗi, lần thử tiếp theo dùng trình thông dịch mới, giữ nguyên các worker đang chạy.
+- Cứ 5 giây, worker đọc trạng thái hoạt động và địa chỉ IPv4 trực tiếp từ kernel. Ngưỡng bắt tay WireGuard và thời hạn phục hồi giữ nguyên. Khi đo bộ nhớ từng tiến trình, cộng PSS trong `/proc/<pid>/smaps_rollup` để tránh đếm lặp trang dùng chung.
+- Các kết nối proxy và VPN cùng chờ phân giải một tên máy và cùng nhóm địa chỉ dùng chung truy vấn DNS đang chạy. Khi có kết quả hoặc lỗi, ứng dụng xóa truy vấn đó. Hủy một yêu cầu không hủy các yêu cầu khác. Tên gateway nội bộ dùng truy vấn IPv4 riêng và vẫn phải trả về đúng một địa chỉ riêng.
+
 ### Nâng cấp từ container riêng
 
 1. Sao lưu dữ liệu và khóa, ghi nhận IP từng tuyến, tạm dừng công việc bắt buộc qua VPN. Cập nhật web, worker và bộ điều phối cùng bản. Không cần thay đổi hồ sơ, quy tắc, nhóm hay biến môi trường. Deploy từ mã nguồn giữ nguyên trạng thái timer đã cài. Nếu cài thủ công, chạy lệnh cài ở trên với đúng dự án.
