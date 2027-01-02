@@ -1,0 +1,16 @@
+<resources>
+    <string name="hook_days">Xu hướng %1$d ngày</string>
+    <string name="hook_summary">Tổng hợp lượt gửi trong 24 giờ</string>
+    <string name="hook_recent">Chỉ xem 24 giờ qua</string>
+    <string name="hook_find">Lọc theo điểm nhận</string>
+    <string name="hook_prefix">Phần đầu tên điểm nhận</string>
+    <string name="hook_clear">Bỏ lọc điểm nhận</string>
+    <string name="hook_limit">Hiển thị 20 kết quả đầu tiên. Nhập thêm ký tự để thu hẹp danh sách.</string>
+    <string name="hook_zone">Tổng theo ngày giờ Việt Nam (UTC+7). Chỉ tính lượt đã gửi thành công và thất bại.</string>
+    <string name="hook_idle">Chưa có lượt gửi hoàn tất</string>
+    <string name="hook_ratio">Thành công %1$d · Thất bại %2$d</string>
+    <string name="hook_latency">Thời gian trung bình %1$d ms</string>
+    <string name="hook_history">Lịch sử gửi</string>
+    <string name="hook_attempt">Lần %1$d · %2$d ms</string>
+    <string name="hook_no_code">Chưa ghi nhận mã HTTP</string>
+</resources>

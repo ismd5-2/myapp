@@ -2425,4 +2425,47 @@ class AuthFlowTest {
             assertTrue(sent.body.readUtf8().contains(id))
         }
     }
+
+    @Test fun webhookMetricsAndFiltersKeepOnlyVisibleDeliveryMetadata() {
+        val section = AdminSection.WEBHOOKS
+        val access = AdminAccess(true,setOf("webhooks.read"))
+        val initial = AdminContent(emptyList(),emptyList())
+        val at = "2027-01-01T01:00:00.000Z"
+        fun load(query: AdminDrill.Hook) = api.drill(section,access,customer,initial,query)
+        assertThrows(IllegalArgumentException::class.java) { load(AdminDrill.Hook.Trend(365)) }
+        assertThrows(IllegalArgumentException::class.java) {
+            api.drill(section,AdminAccess(true,emptySet()),customer,initial,AdminDrill.Hook.Summary)
+        }
+        server.enqueue(response(data="""{"asOf":"$at","counts":{"delivered":5,"failed":2,"queued":0,"cancelled":1,"retry":0,"running":0}}"""))
+        assertEquals(2L,(load(AdminDrill.Hook.Summary) as DrillResult.HookSummary).counts["failed"])
+        assertEquals("/api/admin/core/webhooks/summary",server.takeRequest().path)
+        val days = (1..7).joinToString(",") { """{"date":"2027-01-0$it","total":1,"delivered":1,"latency":null}""" }
+        server.enqueue(response(data="""{"days":[$days]}"""))
+        val report = load(AdminDrill.Hook.Trend(7)) as DrillResult.HookTrend
+        assertEquals(7,report.days.size)
+        assertNull(report.days.first().latency)
+        assertEquals("/api/admin/core/webhooks/trends?days=7",server.takeRequest().path)
+        server.enqueue(response(data="""{"items":[{"_id":"$sku","name":"Store","url":"private-value"}]}"""))
+        val targets = load(AdminDrill.Hook.Targets("Sto")) as DrillResult.HookTargets
+        assertFalse(targets.toString().contains("private-value"))
+        assertEquals("/api/admin/core/webhooks/options?limit=20&search=Sto",server.takeRequest().path)
+        val filter = DeskFilter(hookTarget=targets.targets.single(),hookDay=true)
+        assertFalse(filter.valid(AdminSection.OUTBOX))
+        assertFalse(filter.copy(hookTarget=HookTarget("../","bad")).valid(section))
+        val delivery = """{"_id":"$customer","endpoint":"$sku","status":"failed","updatedAt":"$at","body":"private-value",
+            "history":[{"attempt":1,"at":"$at","statusCode":503,"durationMs":45,"error":"private-value"}]}"""
+        server.enqueue(response(data="""{"total":1,"items":[$delivery]}"""))
+        val page = api.adminPage(section,1,"",null,desk=filter)
+        assertEquals("/api/admin/core/webhooks/deliveries?limit=20&period=24h&endpoint=$sku&page=1",server.takeRequest().path)
+        val attempts = AdminDrill.Hook.Attempts(requireNotNull(page.rows.single().activity))
+        assertThrows(IllegalArgumentException::class.java) { load(attempts) }
+        server.enqueue(response(data=delivery.replace("failed","delivered")))
+        assertThrows(DeskChanged::class.java) { api.drill(section,access,customer,page,attempts) }
+        server.takeRequest()
+        server.enqueue(response(data=delivery))
+        val history = api.drill(section,access,customer,page,attempts) as DrillResult.HookHistory
+        assertEquals("GET",server.takeRequest().method)
+        assertFalse(history.toString().contains("private-value"))
+        assertEquals(503L,history.attempts.single().http)
+    }
 }
