@@ -78,6 +78,10 @@ internal fun NativeApi.activityPage(section: AdminSection, page: Int, cursor: St
     val outbox = section == AdminSection.OUTBOX
     val result = request(section.path, extraQuery = buildList {
         add("limit" to "20")
+        if (section == AdminSection.WEBHOOKS) {
+            if (filter.hookDay) add("period" to "24h")
+            filter.hookTarget?.let { add("endpoint" to it.id) }
+        }
         if (!outbox) add("page" to page.toString())
         cursor?.let { add("cursor" to it) }
         if (filter.query.isNotBlank()) {
@@ -96,6 +100,7 @@ internal fun NativeApi.activityPage(section: AdminSection, page: Int, cursor: St
         .filter { it.yes("available") && it.yes("writable") }.map { it.code("resource") }.toSet() else emptySet()
     val rows = result.items().map {
         val entry = it.entry(section, writable)
+        if (filter.hookTarget != null && entry.source != filter.hookTarget.id) throw ProtocolFailure()
         AdminRow(entry.id, "", activity = entry)
     }
     if (rows.size > 20) throw ProtocolFailure()

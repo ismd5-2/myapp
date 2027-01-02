@@ -128,6 +128,13 @@ import com.ismd5.core.*
                 }
             }
         }
+        is DrillResult.HookTargets -> Unit // The dashboard applies the chosen endpoint to its active filter.
+        is DrillResult.HookHistory -> HookHistoryDialog(result) { drill(null) }
+        is DrillResult.HookTrend -> HookTrendDialog(result) { drill(null) }
+        is DrillResult.HookSummary -> DetailDialog(stringResource(R.string.hook_summary),{ drill(null) }) {
+            Caption(localTime(result.at))
+            for ((state,count) in result.counts) Text(activityLabel(state)+" · "+count)
+        }
         is DrillResult.Account -> Unit // Shown only while its selected user remains visible.
         is DrillResult.StreamReport -> StreamReportDialog(result,busy,drill)
         is DrillResult.CatalogPage -> CatalogDialog(result,access,busy,drill)

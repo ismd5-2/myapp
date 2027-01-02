@@ -64,6 +64,9 @@ import com.ismd5.core.*
         }
         AdminSection.LOGS -> if (item.name.isNotBlank()) Text(item.name)
         AdminSection.WEBHOOKS -> {
+            if (item.source.isNotEmpty()) OutlinedButton({ drill(AdminDrill.Hook.Attempts(item)) },enabled=!busy) {
+                Text(stringResource(R.string.hook_history))
+            }
             Ident(R.string.act_name, item.name)
             Ident(R.string.act_delivery, item.id)
         }

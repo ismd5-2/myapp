@@ -492,6 +492,9 @@ internal fun metricLabel(key: String) = when (key) {
         if (it is com.ismd5.core.DrillResult.Account) {
             if (section == AdminSection.USERS && selectedUser == it.report.user && section.permitted(access))
                 AccountReviewDialog(it.report,access,currentUserId,busy,drill)
+        } else if (it is com.ismd5.core.DrillResult.HookTargets) {
+            if (section == AdminSection.WEBHOOKS && section.permitted(access))
+                HookTargetDialog(it,busy,{ target -> filterDesk(deskFilter.copy(hookTarget=target)) },drill)
         } else InsightDialog(it, access, busy, drill)
     }
     if (selectedOperation != null) AlertDialog(onDismissRequest = closeOperation,
@@ -601,6 +604,8 @@ internal fun metricLabel(key: String) = when (key) {
                         OutlinedButton(onClick = retry, enabled = !busy) { Text(stringResource(R.string.retry)) }
                     }
                 } else if (data != null) {
+                    if (section == AdminSection.WEBHOOKS && section.permitted(access))
+                        MorphePanel { HookPanel(deskFilter,busy,filterDesk,drill) }
                     data.apiSummary?.let { MorphePanel { ApiSummaryCard(it,access,busy,drill) } }
                     if (section == AdminSection.PRODUCTS && access.can("commerce.write"))
                         MorphePanel { CatalogTools(access,busy,drill) }
