@@ -32,7 +32,7 @@ test("home renders Quang portfolio identity and contact actions", async () => {
   assert.match(html, /Nguyễn Thành Quang/);
   assert.match(html, /Full-Stack Developer/);
   assert.match(html, /Sẵn sàng hợp tác/);
-  assert.match(html, /href="\/support\/contact"/);
+  assert.match(html, /href="\/contact"/);
   assert.match(html, /href="\/support"/);
   const english = await render({ lang: "en" });
   assert.match(english, /Available for work/);
@@ -108,7 +108,7 @@ test("public navigation works with the mobile drawer and leaves member navigatio
   assert.match(guest, /id="kt_app_header_menu_toggle"/);
   assert.equal(guest.match(/data-kt-drawer-dismiss="true" data-native-navigation/g).length, 4);
   assert.match(guest, /href="\/" aria-current="page"/);
-  for (const url of ["/about", "/auth/login", "/support/guides", "/support/contact"]) {
+  for (const url of ["/about", "/auth/login", "/support/guides", "/contact"]) {
     assert.ok(guest.includes('href="' + url + '"'));
   }
   const user = { name: "Member", role: "user", accountControl: {} };

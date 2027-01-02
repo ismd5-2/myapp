@@ -35,7 +35,7 @@
         name,
         sources.map(source => source[name])
       );
-    for (const area of ["systemPages", "legalPages"]) {
+    for (const area of ["systemPages", "legalPages", "contact"]) {
       const keys = new Set(sources.flatMap(source => Object.keys(source[area] || {})));
       for (const key of keys)
         if (/^[a-zA-Z0-9_-]+$/.test(key) && !["__proto__", "constructor", "prototype"].includes(key))

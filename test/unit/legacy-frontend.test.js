@@ -71,19 +71,24 @@ test("AJAX navigation falls back to full page for HTTP errors", () => {
   assert.match(script, /return nativeFallback\(response\)/);
 });
 
-test("auth pages bypass smooth AJAX navigation", () => {
+test("auth pages and navigation into or out of Contact bypass smooth AJAX navigation", () => {
   const script = read("public/js/scripts.js");
   const policy = script.slice(
-    script.indexOf("const NATIVE_PAGE_PATHS ="),
+    script.indexOf("const documentNavigationPolicy ="),
     script.indexOf("function scrollToFragment(")
   );
-  const canLoadPage = require("node:vm").runInNewContext(policy + "\ncanLoadPage", {
-    URL,
-    location: new URL("https://example.com/"),
-    document: { querySelector: () => ({}) }
-  });
+  const from = scope =>
+    require("node:vm").runInNewContext(policy + "\ncanLoadPage", {
+      URL,
+      location: new URL(scope === "contact" ? "https://example.com/contact" : "https://example.com/"),
+      document: { querySelector: selector => (selector === 'meta[name="app-csp-scope"]' ? { content: scope } : {}) }
+    });
+  const canLoadPage = from("appearance");
   assert.equal(canLoadPage("/account"), true);
+  assert.equal(from("contact")("/account"), false);
   for (const route of [
+    "/contact",
+    "/contact/?lang=en",
     "/auth/login",
     "/auth/register",
     "/auth/forgot-password",

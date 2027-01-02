@@ -6,7 +6,7 @@ const view = require("./view");
 const layout = require("./siteLayout");
 const appearance = require("./appearance");
 
-// Only the full, script-free frame uses this path. The iframe and response CSP
+// Shared shell markup stays passive. The iframe and response CSP
 // still enforce the sandbox independently of the markup.
 function passive(html, stylesOnly = false) {
   if (!html) return html;
@@ -28,14 +28,17 @@ function passive(html, stylesOnly = false) {
   return serialize(doc.children, { encodeEntities: "utf8" });
 }
 
-async function render({ draft, theme, lang, slug, viewer, visual = false }) {
+async function render({ draft, theme, lang, slug, viewer, visual = false, slot, scripts = false }) {
+  const contact = slot === "contact";
   const t = require("./i18n").translator(lang);
   const user = viewer === "member" ? { name: t("studio_pro.sample_member"), role: "user" } : null;
-  const originalUrl = slug ? "/p/" + slug : "/";
+  const originalUrl = contact ? "/contact" : slug ? "/p/" + slug : "/";
   const selection = slug ? appearance.selectPage(draft, slug, user) : null;
-  const title = !selection
-    ? t("pages.home_title")
-    : (selection.page?.title ?? t(selection.status === "login" ? "pages.login_title" : "errors.page_not_found"));
+  const title = contact
+    ? t("contact_page.title")
+    : !selection
+      ? t("pages.home_title")
+      : (selection.page?.title ?? t(selection.status === "login" ? "pages.login_title" : "errors.page_not_found"));
   const context = { user, title };
   const sections = layout.resolve(draft, context);
   const siteLayout = {
@@ -61,6 +64,21 @@ async function render({ draft, theme, lang, slug, viewer, visual = false }) {
     // Use the same isolated, local static origin in both captures.
     data.systemData.dynamicConfig.site_url = "";
     data.systemData.analytics.enabled = false;
+  }
+  if (contact) {
+    const page = appearance.contact(draft, {
+      ...context,
+      t,
+      lang,
+      contactEmail: data.systemData.dynamicConfig.site_contact_email
+    });
+    if (!scripts) {
+      page.html = passive(page.html);
+      page.js = "";
+    }
+    siteLayout.contact = page;
+    data.studioFrame.contactScripts = scripts;
+    return view.renderPageFull("contact/content", data);
   }
   if (!selection) return view.renderPageFull("home", data);
   // Match view.content without sending a redirect or loading the live page.

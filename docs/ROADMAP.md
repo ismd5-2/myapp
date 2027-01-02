@@ -1,3 +1,7 @@
+## Kiểm tra hồi quy Liên hệ · 1.215.0
+
+Mở `/contact` bằng phiên khách và thành viên, có và không có email công khai. Kiểm tra tạo và tra cứu yêu cầu, chuyển ngôn ngữ, chỉnh bốn trường mã, xem trước an toàn và có JavaScript, quyền xuất bản, khôi phục và chuyển sang trang khác.
+
 ## [Khôi phục triển khai AWS · 1.214.0](AWS_SOURCE_RELEASE.md#automatic-source-recovery-12140)
 
 Đối chiếu ít nhất ba lượt triển khai bình thường sau khi cài bộ giám sát. Chỉ mở lần lượt xác nhận, quay lui dịch vụ và hàng đợi sau khi kiểm tra dữ liệu, định tuyến, hạn mức và cảnh báo.

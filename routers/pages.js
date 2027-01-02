@@ -179,6 +179,10 @@ router.get(
   "/about",
   page("legal/about", req => req.t("legal.about"))
 );
+router.get(
+  "/contact",
+  page("contact/content", req => req.t("contact_page.title"), { pageDescription: req => req.t("contact_page.intro") })
+);
 router.get("/about-us", (req, res) => res.redirect(308, "/about"));
 router.get("/terms-of-service", (req, res) => res.redirect(308, "/terms"));
 router.get("/privacy-policy", (req, res) => res.redirect(308, "/privacy"));

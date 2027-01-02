@@ -1,3 +1,7 @@
+## [Trang Liên hệ · 1.215.0](CORE_STUDIO.md#trang-liên-hệ)
+
+Trang chủ, menu khách và chân trang dẫn đến `/contact`. Studio có mục Liên hệ riêng. HTML dùng hai bản Việt và Anh, CSS và JavaScript dùng chung cho trang. Bản cũ tự dùng mẫu mặc định. Giữ nguyên `/support/contact`, xác minh email và xử lý phiếu hỗ trợ.
+
 ## [Khôi phục triển khai AWS · 1.214.0](AWS_SOURCE_RELEASE.md#automatic-source-recovery-12140)
 
 Bộ điều khiển lưu riêng lỗi triển khai và lỗi quay lui. Bộ giám sát dùng chung khóa, kiểm tra bằng chứng phiên bản và mặc định chỉ quan sát. Xem biên nhận thực tế trước khi kết luận về trạng thái AWS.

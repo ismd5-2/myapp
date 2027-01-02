@@ -1,0 +1,47 @@
+<section class="contact-sheet" aria-labelledby="contact-title">
+  <header class="contact-intro">
+    <div class="contact-copy">
+      <div class="contact-brand">{{siteName}}</div>
+      <h1 id="contact-title">[[title]]</h1>
+      <p>[[intro]]</p>
+      <a class="btn btn-primary" href="{{newTicketUrl}}">
+        <i class="ki-outline ki-send fs-3" aria-hidden="true"></i>[[send]]
+      </a>
+    </div>
+    <svg class="contact-flight" viewBox="0 0 400 236" fill="none" aria-hidden="true">
+      <circle cx="234" cy="118" r="108" fill="currentColor" opacity=".07" />
+      <circle cx="234" cy="118" r="82" fill="currentColor" opacity=".08" />
+      <path d="M6 180C65 217 151 174 123 146S71 179 138 178Q179 177 210 135" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-dasharray="5 9"/>
+      <path d="M139 96 337 32 264 191 217 139 185 164 189 119Z" fill="#fcfdff"/>
+      <path d="M139 96 337 32 189 119Z" fill="#80bbff"/>
+      <path d="M189 119 337 32 209 132 185 164Z" fill="#2356b8"/>
+      <path d="M185 164 209 132 227 148Z" fill="#649eef"/>
+      <path d="M209 132 337 32 264 191Z" fill="#3988fa"/>
+      <path d="M99 53h18m-9-9v18m220 101h22m-11-11v22" stroke="currentColor" stroke-width="4" stroke-linecap="round" opacity=".65"/>
+      <circle cx="175" cy="32" r="4" fill="#f5ac46"/>
+      <circle cx="311" cy="203" r="6" fill="#f5ac46"/>
+    </svg>
+  </header>
+  <div class="contact-links">
+    <div class="contact-channel" data-email="{{contactEmail}}">
+      <span class="contact-icon"><i class="ki-outline ki-sms" aria-hidden="true"></i></span>
+      <div>
+        <h2>[[email]]</h2>
+        <a class="contact-email" href="{{contactMailto}}">{{contactEmail}}</a>
+        <button type="button" class="btn btn-sm btn-light-primary" data-copy-email
+                data-copied="[[copied]]" data-failed="[[failed]]" hidden>[[copy]]</button>
+        <span class="visually-hidden" role="status"></span>
+      </div>
+    </div>
+    <a class="contact-channel" href="{{ticketsUrl}}">
+      <span class="contact-icon"><i class="ki-outline ki-messages" aria-hidden="true"></i></span>
+      <div><h2>[[tickets]]</h2><p>[[follow]]</p></div>
+      <i class="ki-outline ki-arrow-right fs-2" aria-hidden="true"></i>
+    </a>
+    <a class="contact-channel" href="/support/contact">
+      <span class="contact-icon"><i class="ki-outline ki-question-2" aria-hidden="true"></i></span>
+      <div><h2>[[help]]</h2><p>[[access]]</p></div>
+      <i class="ki-outline ki-arrow-right fs-2" aria-hidden="true"></i>
+    </a>
+  </div>
+</section>

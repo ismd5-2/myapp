@@ -118,6 +118,8 @@
     quick.type = "checkbox";
     quick.dataset.studioQuick = "1";
     const simulation = { slug: "", viewer: "guest", lang: vi ? "vi" : "en" };
+    let contactField = simulation.lang;
+    const sourceType = () => (slot !== "contact" ? slot : ["vi", "en"].includes(contactField) ? "html" : contactField);
     const previewClient = crypto.randomUUID();
     let previewNumber = 0,
       displayedTheme = "light",
@@ -193,7 +195,7 @@
       };
       try {
         const api = await monacoService(source.value);
-        if (!api || !current() || !api.supports(source.value) || !api.language(slot)) return;
+        if (!api || !current() || !api.supports(source.value) || !api.language(sourceType())) return;
         codeHost = el("div", "", "min-w-0");
         const host = el("div", "", "rounded border overflow-hidden");
         host.dataset.studioMonaco = slot;
@@ -205,7 +207,7 @@
         };
         codeHost.append(host, plain);
         source.after(codeHost);
-        codeView = api.attach({ host, source, slot, onLarge: fallback });
+        codeView = api.attach({ host, source, slot: sourceType(), onLarge: fallback });
       } catch {
         fallback();
       }
@@ -371,7 +373,14 @@
     }
     const isHtml = () => ["header", "footer", "homepage"].includes(slot) || slot.startsWith("page:");
     const section = () => (slot.startsWith("page:") ? draft.pages.find(p => p.slug === slot.slice(5)) : draft[slot]);
-    const getSource = () => (isHtml() ? section()?.html || "" : typeof draft[slot] === "string" ? draft[slot] : "");
+    const getSource = () =>
+      slot === "contact"
+        ? draft.contact[contactField]
+        : isHtml()
+          ? section()?.html || ""
+          : typeof draft[slot] === "string"
+            ? draft[slot]
+            : "";
 
     const builderMemory = new Map(),
       componentCache = {};
@@ -520,7 +529,10 @@
       codeView?.sync();
       sourceMeter?.refresh();
       if (value === getSource()) return;
-      if (isHtml()) section().html = value;
+      if (slot === "contact") {
+        if (!allowed("layout.code") || !allowed("layout.write")) return;
+        draft.contact[contactField] = value;
+      } else if (isHtml()) section().html = value;
       else draft[slot] = value;
       changed();
     };
@@ -686,7 +698,7 @@
         ? legalSelection
         : slot === "systemPages"
           ? "system:" + systemSelection
-          : isHtml()
+          : slot === "contact" || isHtml()
             ? slot
             : "all";
     async function showPreview(edit = false, forceSafe = false, target = previewSlot()) {
@@ -706,7 +718,8 @@
         themePreference: pro.themePreference(),
         renderMode
       };
-      if (renderMode === "metronic") options.simulation = { ...simulation };
+      if (target === "contact") options.simulation = { lang: simulation.lang, viewer: simulation.viewer };
+      else if (renderMode === "metronic") options.simulation = { ...simulation };
       lastPreview = options;
       let result;
       try {
@@ -1077,7 +1090,7 @@
       { label: App.t("frontend.layout_editor.save_draft"), action: () => run(save) },
       {
         label: App.t("frontend.layout_editor.preview_entire_page"),
-        action: () => run(() => showPreview(false, false, "all"))
+        action: () => run(() => showPreview(false, false, slot === "contact" ? "contact" : "all"))
       },
       {
         label: App.t("frontend.layout_editor.export_json"),
@@ -1150,6 +1163,7 @@
           run(async () => {
             if (!(await App.confirm(App.t("frontend.layout_editor.prepare_a_draft_using_the_original_theme")))) return;
             for (const k of ["header", "footer", "homepage"]) draft[k].enabled = false;
+            if (draft.contact) draft.contact.enabled = false;
             Object.values(draft.systemPages || {}).forEach(item => (item.enabled = false));
             draft.css = "";
             draft.js = "";
@@ -1246,7 +1260,11 @@
         clearVisual();
         simulation[key] = select.value;
         dirtyStatus();
-        if (lastPreview?.renderMode === "metronic") previewChanged();
+        if (lastPreview?.renderMode === "metronic" || lastPreview?.slot === "contact") previewChanged();
+        if (slot === "contact" && key === "lang" && ["vi", "en"].includes(contactField)) {
+          contactField = simulation.lang;
+          render();
+        }
       });
       for (const [value, text] of choices) select.add(new Option(text, value));
       select.value = simulation[key];
@@ -1254,25 +1272,36 @@
     };
     const pagePicker = picker("slug", App.t("studio_pro.simulation_page"), "studioPage", []);
     const updatePages = () => {
+      const contact = slot === "contact";
+      quickLabel.hidden = contact;
+      runScripts.disabled = contact && !allowed("layout.code");
+      if (runScripts.disabled) runScripts.checked = false;
+      pagePicker.disabled = contact;
+      if (contact) {
+        pagePicker.replaceChildren(new Option("/contact", ""));
+        window.jQuery?.(pagePicker).trigger("change.select2");
+        return;
+      }
       if (!draft.pages.some(page => page.slug === simulation.slug)) simulation.slug = "";
       pagePicker.replaceChildren(
         new Option(App.t("studio_pro.simulation_home"), ""),
         ...draft.pages.map(page => new Option("/p/" + page.slug, page.slug))
       );
       pagePicker.value = simulation.slug;
+      window.jQuery?.(pagePicker).trigger("change.select2");
     };
     picker("viewer", App.t("studio_pro.simulation_viewer"), "studioViewer", [
       ["guest", App.t("studio_pro.simulation_guest")],
       ["member", App.t("studio_pro.sample_member")]
     ]);
-    picker("lang", App.t("studio_pro.simulation_language"), "studioLanguage", [
+    const languagePicker = picker("lang", App.t("studio_pro.simulation_language"), "studioLanguage", [
       ["vi", App.t("legal.language_vi")],
       ["en", App.t("legal.language_en")]
     ]);
     const simulate = button(App.t("studio_pro.simulation_open"), () => {
       quick.checked = false;
       runScripts.checked = false;
-      return openPreview(true, "all");
+      return openPreview(true, slot === "contact" ? "contact" : "all");
     });
     simulate.dataset.studioSimulate = "1";
     const simulateBox = el("div", "", "col-12 col-sm-6 col-xl-3");
@@ -1292,7 +1321,13 @@
         ? parseInt(frame.style.width, 10)
         : Math.min(1440, Math.max(320, Math.round(preview.clientWidth || innerWidth)));
       if (width < 320 || width > 1440) throw new Error(tReview("visual_width"));
-      const scope = { ...simulation, revision: state.revision, width, theme: pro.previewTheme() };
+      const scope = {
+        ...simulation,
+        revision: state.revision,
+        width,
+        theme: pro.previewTheme(),
+        ...(slot === "contact" ? { slot } : {})
+      };
       clearVisual();
       const generation = visualGeneration;
       visualCheck.textContent = tReview("visual_progress");
@@ -1332,7 +1367,7 @@
         el(
           "p",
           [
-            scope.slug ? "/p/" + scope.slug : "/",
+            scope.slot === "contact" ? "/contact" : scope.slug ? "/p/" + scope.slug : "/",
             scope.lang,
             scope.viewer === "member" ? tReview("sample_member") : tReview("simulation_guest"),
             scope.theme,
@@ -1454,6 +1489,7 @@
         ...(loadScript ? [["themes", blockLabel("themes_title")]] : []),
         ["assets", App.t("frontend.layout_editor.assets")],
         ["systemPages", App.t("system_studio.tab")],
+        ["contact", App.t("legal.public_contact")],
         ["legalPages", App.t("legal.studio_tab")],
         ...(allowed("settings.read") ? [["errorPages", App.t("frontend.admin.http_error_pages")]] : [])
       ];
@@ -1478,6 +1514,7 @@
             )
               return;
             syncVisual();
+            if (slot === "contact" || id === "contact") runScripts.checked = false;
             slot = id;
             const url = new URL(location.href);
             url.searchParams.set("editor", id);
@@ -1489,7 +1526,31 @@
       }
       workspace?.renderNavigation();
       content.setAttribute("aria-labelledby", "studio-tab-" + encodeURIComponent(slot));
-      if (isHtml() || ["css", "js", "head"].includes(slot)) {
+      const contact = slot === "contact";
+      if (contact) {
+        if (["vi", "en"].includes(contactField)) contactField = simulation.lang;
+        window.renderStudioContact({
+          allowed,
+          content,
+          el,
+          input,
+          current: contactField,
+          getPage: () => draft.contact,
+          select(key) {
+            if (!active() || key === contactField) return;
+            pro.flushHistory();
+            contactField = key;
+            if (["vi", "en"].includes(key)) {
+              simulation.lang = key;
+              languagePicker.value = key;
+              window.jQuery?.(languagePicker).trigger("change.select2");
+            }
+            render();
+            content.querySelector("[data-contact-field=" + key + "]")?.focus();
+          }
+        });
+      }
+      if (contact || isHtml() || ["css", "js", "head"].includes(slot)) {
         window.renderStudioSource({
           allowed,
           blockLabel,
@@ -1509,7 +1570,7 @@
           section,
           setSource,
           showPreview,
-          slot,
+          slot: sourceType(),
           source,
           syncVisual,
           treeActive,
@@ -1527,7 +1588,7 @@
               canvas = false;
               setSource(source.value);
             };
-            field((isHtml() ? "HTML" : slot.toUpperCase()) + App.t("frontend.layout_editor.source"), source);
+            field((isHtml() ? "HTML" : sourceType().toUpperCase()) + App.t("frontend.layout_editor.source"), source);
             source.parentElement.classList.add("studio-source-field");
             sourceMeter ||= App.editors?.sourceMeter(source, () =>
               isHtml() && section()?.mode !== "full" ? state.sourceLimits?.fragment : state.sourceLimits?.code

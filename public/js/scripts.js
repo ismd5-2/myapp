@@ -662,6 +662,7 @@
     "/login",
     "/register",
     "/forgot-password",
+    "/contact",
     "/support/access",
     "/reset-password",
     "/verify-email"
@@ -697,6 +698,7 @@
   }
 
   function canLoadPage(value) {
+    if (documentNavigationPolicy.scope === "contact") return false;
     const url = routeUrl(value);
     if (!url || !["http:", "https:"].includes(url.protocol) || url.origin !== location.origin) return false;
     const path = url.pathname.toLowerCase();

@@ -127,7 +127,7 @@ async function capture(browser, html, settings, slugs) {
     let count = 0,
       blocked = 0,
       loaded = false;
-    const url = origin + (settings.slug ? "/p/" + settings.slug : "/");
+    const url = origin + (settings.slot === "contact" ? "/contact" : settings.slug ? "/p/" + settings.slug : "/");
     await page.setViewport({ width: settings.width, height, deviceScaleFactor: 1 });
     await page.setJavaScriptEnabled(false);
     await page.setCacheEnabled(false);
@@ -298,7 +298,15 @@ async function run(input) {
     preview = require("./studioPreview");
   const state = await layout.get();
   if (state.revision !== revision) throw new AppError(409, "layout.conflict");
-  const settings = { revision, width, lang, theme, viewer, slug };
+  const settings = {
+    revision,
+    width,
+    lang,
+    theme,
+    viewer,
+    slug,
+    ...(input.slot === "contact" ? { slot: "contact", slug: "" } : {})
+  };
   const pair = [state.published, state.draft];
   const html = await Promise.all(pair.map(draft => preview.render({ ...settings, draft, visual: true })));
   const slugs = pair.map(project => (project.pages || []).filter(page => page.enabled).map(page => page.slug));
